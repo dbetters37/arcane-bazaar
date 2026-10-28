@@ -87,6 +87,8 @@ var planner_cd: float = 0.0
 var access_cd: float = 0.0
 var started: bool = false
 var portal_id: String = ""
+var front_door_id: String = ""
+var meadow_portal_id: String = ""
 var sanctuary_id: String = ""
 var shelf_id: String = ""
 var stats := {
@@ -210,6 +212,8 @@ func _reset() -> void:
 	planner_cd = 0.0
 	stats = {"harvested": {}, "granted": {}, "refunded": {}, "crafted": {}, "sold": {}, "ticks": 0}
 	portal_id = ""
+	front_door_id = ""
+	meadow_portal_id = ""
 	sanctuary_id = ""
 	shelf_id = ""
 	day_running = false
@@ -233,9 +237,18 @@ func _build_starter() -> void:
 	for z in [-4, -2, 0, 2, 4, 6]:
 		_spawn("wall", "shop", Vector3(-8, 0, z), 1, 0, true)
 		_spawn("wall", "shop", Vector3(8, 0, z), 1, 0, true)
-	_spawn("door", "shop", Vector3(0, 0, -6), 0, 0, true)
+	var front := _spawn("door", "shop", Vector3(0, 0, -6), 0, 0, true)
+	front["name"] = "Front door"
+	front["open"] = false
+	front_door_id = str(front["id"])
+	for x in [-2, 0, 2]:
+		_spawn("floor", "shop", Vector3(x, 0, -8), 0, 0, true)
 	var door := _spawn("impossible_door", "shop", Vector3(0, 0, 5.2), 0, 0, true)
 	portal_id = str(door["id"])
+	shop_gate = door["pos"]
+	var back := _spawn("impossible_door", "meadow", meadow_gate, 0, 0, true)
+	back["name"] = "Shop door"
+	meadow_portal_id = str(back["id"])
 	var shelf := _spawn("shelf", "shop", Vector3(-4, 0, 2), 0, 0, true)
 	shelf_id = str(shelf["id"])
 	shelf["display"] = {"item": "wooden_charm", "target": 2}
@@ -439,8 +452,10 @@ func move_piece(id: String, pos: Vector3, rot: int = -1, floor: int = -1) -> Dic
 	piece["pos"] = pos
 	piece["rot"] = rot_use
 	piece["floor"] = floor_use
-	if str(piece["kind"]) == "impossible_door":
+	if str(piece["id"]) == portal_id:
 		shop_gate = pos
+	elif str(piece["id"]) == meadow_portal_id:
+		meadow_gate = pos
 	for sigil in sigils:
 		if str(sigil.get("piece_id", "")) == id:
 			sigil["pos"] = pos
@@ -477,8 +492,10 @@ func undo() -> bool:
 			piece["pos"] = b["pos"]
 			piece["rot"] = int(b["rot"])
 			piece["floor"] = int(b["floor"])
-			if str(piece["kind"]) == "impossible_door":
+			if str(piece["id"]) == portal_id:
 				shop_gate = b["pos"]
+			elif str(piece["id"]) == meadow_portal_id:
+				meadow_gate = b["pos"]
 			for sigil in sigils:
 				if str(sigil.get("piece_id", "")) == str(piece["id"]):
 					sigil["pos"] = b["pos"]
@@ -646,7 +663,7 @@ func _rebuild_nav() -> void:
 		var subset: Array = []
 		for piece in pieces:
 			if str(piece["area"]) == str(area):
-				subset.append(piece)
+				subset.append(_nav_stamp(piece))
 		nav.rebuild(subset)
 		if extra_blocked.has(area):
 			for key in extra_blocked[area]:
@@ -665,6 +682,14 @@ func nav_for(area: String) -> NavGrid:
 	if not navs.has(area):
 		_rebuild_nav()
 	return navs.get(area, NavGrid.new())
+
+func _nav_stamp(piece: Dictionary) -> Dictionary:
+	if str(piece.get("kind", "")) == "door" and not bool(piece.get("open", false)):
+		var copy := piece.duplicate()
+		copy["passage"] = false
+		copy["blocks"] = true
+		return copy
+	return piece
 
 # --- sigils ----------------------------------------------------------------
 
@@ -1931,7 +1956,8 @@ func start_day() -> String:
 	hours["close"] = int(DAY_CLOSE_HOUR)
 	hours["closed"] = false
 	hours["always"] = false
-	_post("The shop light is on. Day %d starts at 8:00 AM." % day_number)
+	_set_front_open(true)
+	_post("The shop light is on. Day %d starts at 8:00 AM. The front door is open." % day_number)
 	return "ok"
 
 func end_day(reason: String = "closed") -> String:
@@ -1940,6 +1966,7 @@ func end_day(reason: String = "closed") -> String:
 		return "already closed"
 	day_running = false
 	light_on = false
+	_set_front_open(false)
 	var report := {
 		"day": day_number,
 		"earned": day_earned,
@@ -1960,6 +1987,84 @@ func toggle_shop_light() -> String:
 		end_day("switch")
 		return "closed"
 	return "open" if start_day() == "ok" else "closed"
+
+func _set_front_open(open: bool) -> void:
+	var door := get_piece(front_door_id)
+	if door.is_empty():
+		return
+	if bool(door.get("open", false)) == open:
+		return
+	door["open"] = open
+	_rebuild_nav()
+
+func nearest_door(at: Vector3, area: String, radius: float) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := radius
+	for piece in pieces:
+		if str(piece["area"]) != area:
+			continue
+		var kind := str(piece["kind"])
+		if kind != "door" and kind != "impossible_door":
+			continue
+		var d: float = at.distance_to(piece["pos"])
+		if d <= best_d:
+			best_d = d
+			best = piece
+	return best
+
+func nearest_display(at: Vector3, area: String, radius: float) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := radius
+	for piece in pieces:
+		if str(piece["area"]) != area or not piece.has("display"):
+			continue
+		var d: float = at.distance_to(piece["pos"])
+		if d <= best_d:
+			best_d = d
+			best = piece
+	return best
+
+func use_door_id(id: String) -> String:
+	if bool(combat.get("active", false)):
+		return "in combat"
+	var piece := get_piece(id)
+	if piece.is_empty():
+		return "none"
+	var kind := str(piece["kind"])
+	if kind == "impossible_door":
+		return cross_door()
+	if kind == "door":
+		piece["open"] = not bool(piece.get("open", false))
+		_rebuild_nav()
+		return "open" if bool(piece["open"]) else "closed"
+	return "none"
+
+func use_nearest_door(at: Vector3, area: String, radius: float) -> String:
+	var door := nearest_door(at, area, radius)
+	if door.is_empty():
+		return "none"
+	return use_door_id(str(door["id"]))
+
+func _ensure_doors() -> void:
+	if front_door_id == "" or get_piece(front_door_id).is_empty():
+		for piece in pieces:
+			if str(piece["kind"]) == "door" and str(piece["area"]) == "shop":
+				front_door_id = str(piece["id"])
+				break
+	if meadow_portal_id == "" or get_piece(meadow_portal_id).is_empty():
+		var found := false
+		for piece in pieces:
+			if str(piece["kind"]) == "impossible_door" and str(piece["area"]) == "meadow":
+				meadow_portal_id = str(piece["id"])
+				found = true
+				break
+		if not found:
+			var back := _spawn("impossible_door", "meadow", meadow_gate, 0, 0, true)
+			back["name"] = "Shop door"
+			meadow_portal_id = str(back["id"])
+	var portal := get_piece(portal_id)
+	if not portal.is_empty():
+		shop_gate = portal["pos"]
 
 func catalog_kinds() -> Array:
 	var kinds: Array = content["pieces"].keys()
@@ -2008,6 +2113,76 @@ func order_box(kind: String, qty: int = 1) -> Dictionary:
 	deliveries.append(box)
 	_post("%s arrived in a box by the front door." % spec["name"])
 	return {"ok": true, "id": str(box["id"]), "stacked": false, "qty": qty, "error": ""}
+
+func stock_kinds() -> Array:
+	var out: Array = []
+	for item_id in content["items"].keys():
+		var spec: Dictionary = content["items"][item_id]
+		if str(spec.get("cat", "")) == "product":
+			out.append(str(item_id))
+	out.sort()
+	return out
+
+func wholesale_price(item: String) -> int:
+	return maxi(1, int(floor(float(fair_price(item)) * 0.5)))
+
+func order_stock(item: String, qty: int = 1) -> Dictionary:
+	if qty < 1:
+		return {"ok": false, "error": "nothing to order"}
+	if not content["items"].has(item):
+		return {"ok": false, "error": "unknown item"}
+	if str(content["items"][item].get("cat", "")) != "product":
+		return {"ok": false, "error": "not sold in boxes"}
+	var spec: Dictionary = content["items"][item]
+	var cost := wholesale_price(item) * qty
+	if ledger.gold < cost:
+		return {"ok": false, "error": "not enough gold"}
+	if cost > 0:
+		ledger.spend(cost)
+	gold_spent += cost
+	if day_running:
+		day_spent += cost
+	for box in deliveries:
+		if str(box.get("kind")) == "stock" and str(box.get("item")) == item and not bool(box["carried"]):
+			box["qty"] = int(box["qty"]) + qty
+			_post("%d more %s stacked on the box by the door." % [qty, spec["name"]])
+			return {"ok": true, "id": str(box["id"]), "stacked": true, "qty": int(box["qty"]), "error": ""}
+	var box := {
+		"id": _nid("box"),
+		"kind": "stock",
+		"item": item,
+		"name": str(spec["name"]),
+		"qty": qty,
+		"pos": _dock_pos(),
+		"carried": false,
+	}
+	deliveries.append(box)
+	_post("%s arrived in a box by the front door." % spec["name"])
+	return {"ok": true, "id": str(box["id"]), "stacked": false, "qty": qty, "error": ""}
+
+func restock_shelf(box_id: String, shelf_id: String) -> Dictionary:
+	var box := get_delivery(box_id)
+	var shelf := get_piece(shelf_id)
+	if box.is_empty() or str(box.get("kind")) != "stock":
+		return {"ok": false, "error": "that box is not shelf stock", "moved": 0}
+	if carried_box != box_id:
+		return {"ok": false, "error": "pick the box up first", "moved": 0}
+	if shelf.is_empty() or not shelf.has("display"):
+		return {"ok": false, "error": "that is not a shelf", "moved": 0}
+	var item := str(box.get("item", ""))
+	var loc := "loc:" + str(shelf["id"])
+	var moved := ledger.add(loc, item, int(box["qty"]))
+	if moved <= 0:
+		return {"ok": false, "error": "that shelf is full", "moved": 0}
+	if str(shelf["display"].get("item", "")) == "":
+		shelf["display"]["item"] = item
+		shelf["display"]["target"] = mini(8, moved)
+	box["qty"] = int(box["qty"]) - moved
+	var left := int(box["qty"])
+	if left <= 0:
+		_remove_delivery(box_id)
+	_post("Unloaded %d %s onto the shelf." % [moved, box["name"]])
+	return {"ok": true, "moved": moved, "left": left, "error": ""}
 
 func _dock_pos() -> Vector3:
 	var n := 0
@@ -2065,6 +2240,8 @@ func place_from_box(id: String, area: String, pos: Vector3, rot: int = 0, floor:
 		return {"ok": false, "error": "no box"}
 	if carried_box != id:
 		return {"ok": false, "error": "pick the box up first"}
+	if str(box.get("kind")) == "stock":
+		return {"ok": false, "error": "click a shelf to unload this box"}
 	if int(box["qty"]) <= 0:
 		return {"ok": false, "error": "empty"}
 	var placed: Dictionary = place_piece(str(box["kind"]), area, pos, rot, floor, false)
@@ -2332,6 +2509,7 @@ func _complete_sale(c: Dictionary) -> void:
 	add_shop_xp(int(spec.get("xp", 8)))
 	reputation = mini(100, reputation + 1)
 	stats["sold"][item] = int(stats["sold"].get(item, 0)) + 1
+	_post("A %s bought %s for %d gold." % [str(c["type"]), str(spec.get("name", item)), price])
 	sales.append({"item": item, "price": price, "type": str(c["type"]), "time": sim_time})
 	if sales.size() > 40:
 		sales.pop_front()
@@ -3365,6 +3543,8 @@ func to_dict() -> Dictionary:
 		"bounds": _pack_bounds(),
 		"next_id": next_id,
 		"portal_id": portal_id,
+		"front_door_id": front_door_id,
+		"meadow_portal_id": meadow_portal_id,
 		"sanctuary_id": sanctuary_id,
 		"shelf_id": shelf_id,
 		"stats": stats.duplicate(true),
@@ -3548,6 +3728,8 @@ func _apply_save(data: Dictionary) -> void:
 		bounds[str(area)] = {"min": Vector2(float(b["min"][0]), float(b["min"][1])), "max": Vector2(float(b["max"][0]), float(b["max"][1]))}
 	next_id = int(data.get("next_id", 1))
 	portal_id = str(data.get("portal_id", ""))
+	front_door_id = str(data.get("front_door_id", ""))
+	meadow_portal_id = str(data.get("meadow_portal_id", ""))
 	sanctuary_id = str(data.get("sanctuary_id", ""))
 	shelf_id = str(data.get("shelf_id", ""))
 	stats = data.get("stats", stats)
@@ -3557,6 +3739,7 @@ func _apply_save(data: Dictionary) -> void:
 	meadow_gate = _v3(data.get("meadow_gate", {"x": 0, "y": 0, "z": 0}))
 	rng.seed = int(data.get("rng", 1))
 	started = true
+	_ensure_doors()
 	_rebuild_nav()
 
 func effect_ops() -> PackedStringArray:

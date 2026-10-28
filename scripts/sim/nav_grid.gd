@@ -49,7 +49,15 @@ func _stamp(p: Dictionary) -> void:
 	if bool(p.get("passage", false)):
 		var cx := int(round(pos.x))
 		var cz := int(round(pos.z))
-		blocked.erase(_key(cx, cz, floor))
+		var span_x := x1 - x0
+		var span_z := z1 - z0
+		# A thin door still stamps two cells. Leave a one-cell gap through the whole footprint.
+		if span_x >= span_z:
+			for z in range(z0, z1 + 1):
+				blocked.erase(_key(cx, z, floor))
+		else:
+			for x in range(x0, x1 + 1):
+				blocked.erase(_key(x, cz, floor))
 
 func is_blocked(x: int, z: int, floor: int) -> bool:
 	return blocked.has(_key(x, z, floor))

@@ -17,7 +17,7 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 ### Play
 
 1. New game, and choose the first spirit. The other twenty-three stay locked until the shop levels up.
-2. Walk to the glowing door at the back of the shop and press E. The meadow is a different space with the same simulation.
+2. The Door button opens the nearest door. The front door swings. The glowing door at the back of the shop, and the matching door in the meadow, take you through. Press E when you are standing at one.
 3. Press B, pick Wood sigil, Sawmill, and Woodworking bench, and place them in the meadow. V switches between third-person and isometric. G toggles grid snap. R rotates the ghost. Click to place.
 4. The spirit harvests, the sawmill turns wood into planks, the bench turns planks into wooden charms, and restock carries charms to the shelf.
 5. Tab opens the ledger: stock, spirit jobs, product designs, research, contracts, and prices.
@@ -25,9 +25,11 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 
 The shop starts dark. Walk to the light switch beside the front door and press E (or click the switch). That opens the day at 8:00 AM. The clock in the upper right runs until 9:00 PM, then the light goes out and customers leave. Press the switch again to close early, or the next morning to start another day. Customers do not come in while the light is off. The meadow keeps working either way.
 
-Order opens the supplier. Each fixture is a large card with a picture, a price, and a quantity. Buying it spends gold and drops a box inside the front door. Buying more of the same item stacks that box. Walk up and press E to carry it, click to place one copy, and press E again to set the box down.
+Order opens the supplier. Stock cards buy goods at half of fair price. They arrive in a box inside the front door, and buying more of the same thing stacks that box. With empty hands, click the box (or press E beside it) to pick it up, carry it to a shelf, and click the shelf to unload it. Fixture cards work the same way, except a click places one copy in the room. The Door button still opens doors while you are carrying a box.
 
-Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 spirit moves, F switch spirit, X delete, Ctrl+Z undo, Ctrl+Y redo. On a phone the stick sits at the bottom left, the action buttons sit at the bottom right, and dragging the view orbits the camera.
+A villager who finds a charm on the shelf walks to the register and pays. The sale shows on the right, and the gold counter goes up.
+
+Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 spirit moves, F switch spirit, X delete, Ctrl+Z undo, Ctrl+Y redo. On a phone the stick sits at the bottom left, the action buttons sit at the bottom right, a tap picks up a box, and dragging the view orbits the camera.
 
 ## Android
 

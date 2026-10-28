@@ -49,5 +49,153 @@ func _go() -> void:
 		print("SMOKE_FAIL ahuizotl scale ", az_model.scale)
 		quit(1)
 		return
+	world.build_mode = false
+	await process_frame
+	if world.hud.build_scroll.visible:
+		print("SMOKE_FAIL build list covers the shop while build mode is off")
+		quit(1)
+		return
+	if not await _press(world, "Order") or not world.hud.catalog.visible:
+		print("SMOKE_FAIL Order button")
+		quit(1)
+		return
+	if not await _press(world, "Close") or world.hud.catalog.visible:
+		print("SMOKE_FAIL catalog Close button")
+		quit(1)
+		return
+	if not await _press(world, "Build") or not world.build_mode or not world.hud.build_scroll.visible:
+		print("SMOKE_FAIL Build button")
+		quit(1)
+		return
+	if not await _press(world, "Build") or world.build_mode:
+		print("SMOKE_FAIL Build button does not toggle off")
+		quit(1)
+		return
+	if not await _press(world, "Ledger") or not world.hud.notebook.visible:
+		print("SMOKE_FAIL Ledger button")
+		quit(1)
+		return
+	var stock_tab := _button_named(world.hud, "Stock")
+	if stock_tab == null:
+		print("SMOKE_FAIL ledger tabs")
+		quit(1)
+		return
+	stock_tab.pressed.emit()
+	await process_frame
+	if world.hud.current_page != "stock":
+		print("SMOKE_FAIL Stock tab opened ", world.hud.current_page)
+		quit(1)
+		return
+	if not await _press(world, "Ledger") or world.hud.notebook.visible:
+		print("SMOKE_FAIL Ledger does not close")
+		quit(1)
+		return
+	if not await _press(world, "Map") or not world.hud.map_panel.visible:
+		print("SMOKE_FAIL Map button")
+		quit(1)
+		return
+	if not await _press(world, "Map") or world.hud.map_panel.visible:
+		print("SMOKE_FAIL Map button does not close")
+		quit(1)
+		return
+	var mode_before: String = str(game.session.camera_mode)
+	if not await _press(world, "Camera") or str(game.session.camera_mode) == mode_before:
+		print("SMOKE_FAIL Camera button")
+		quit(1)
+		return
+	var jump := _button_named(world.hud, "Jump")
+	if jump == null:
+		print("SMOKE_FAIL Jump button")
+		quit(1)
+		return
+	jump.button_down.emit()
+	if not game.touch_down("jump"):
+		print("SMOKE_FAIL Jump does not register")
+		quit(1)
+		return
+	jump.button_up.emit()
+	if not await _press(world, "Menu") or not world.paused or not world.hud.pause_panel.visible:
+		print("SMOKE_FAIL Menu button")
+		quit(1)
+		return
+	if not await _press(world, "Resume") or world.paused:
+		print("SMOKE_FAIL Resume button")
+		quit(1)
+		return
+	game.session.player_pos = Vector3(0, 0, -4.4)
+	world._teleport_player()
+	var shut: bool = bool(game.session.get_piece(game.session.front_door_id).get("open", false))
+	if not await _press(world, "Door") or bool(game.session.get_piece(game.session.front_door_id).get("open", false)) == shut:
+		print("SMOKE_FAIL Door button did not open the front door")
+		quit(1)
+		return
+	game.session.player_pos = game.session.get_piece(game.session.portal_id)["pos"] + Vector3(0, 0, -1.4)
+	world._teleport_player()
+	if not await _press(world, "Door") or str(game.session.view_area) != "meadow":
+		print("SMOKE_FAIL meadow door ", game.session.view_area)
+		quit(1)
+		return
+	game.session.player_pos = game.session.meadow_gate + Vector3(0, 0, 1.3)
+	world._teleport_player()
+	if not await _press(world, "Door") or str(game.session.view_area) != "shop":
+		print("SMOKE_FAIL return door ", game.session.view_area)
+		quit(1)
+		return
+	var spin := SpinBox.new()
+	spin.value = 2
+	world.hud._buy_stock("wooden_charm", spin)
+	spin.free()
+	if game.session.deliveries.is_empty():
+		print("SMOKE_FAIL stock buy")
+		quit(1)
+		return
+	var box: Dictionary = game.session.deliveries[0]
+	game.session.player_pos = box["pos"] + Vector3(1.2, 0, 0)
+	world._teleport_player()
+	var origin: Vector3 = box["pos"] + Vector3(0, 1.6, 1.2)
+	var aim: Vector3 = box["pos"] + Vector3(0, 0.4, 0)
+	var pick: Dictionary = world._pick_along(origin, (aim - origin).normalized())
+	if str(pick.get("kind", "")) != "box":
+		print("SMOKE_FAIL click did not hit the box ", pick)
+		quit(1)
+		return
+	world._resolve_pick(pick, box["pos"])
+	if game.session.carried_box == "":
+		print("SMOKE_FAIL click did not pick up the box")
+		quit(1)
+		return
+	var shelf: Dictionary = game.session.get_piece(game.session.shelf_id)
+	var before_n: int = game.session.ledger.count("loc:" + game.session.shelf_id, "wooden_charm")
+	game.session.player_pos = shelf["pos"] + Vector3(0, 0, 1.4)
+	world._teleport_player()
+	var origin2: Vector3 = shelf["pos"] + Vector3(0, 2.0, 1.6)
+	var aim2: Vector3 = shelf["pos"] + Vector3(0, 0.8, 0)
+	var pick2: Dictionary = world._pick_along(origin2, (aim2 - origin2).normalized())
+	if str(pick2.get("kind", "")) != "shelf":
+		print("SMOKE_FAIL click did not hit the shelf ", pick2)
+		quit(1)
+		return
+	world._resolve_pick(pick2, shelf["pos"])
+	if game.session.ledger.count("loc:" + game.session.shelf_id, "wooden_charm") < before_n + 2:
+		print("SMOKE_FAIL shelf was not restocked")
+		quit(1)
+		return
 	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)
+
+func _press(world, text: String) -> bool:
+	var button := _button_named(world.hud, text)
+	if button == null:
+		return false
+	button.pressed.emit()
+	await process_frame
+	return true
+
+func _button_named(node: Node, text: String) -> Button:
+	if node is Button and str(node.text) == text:
+		return node
+	for child in node.get_children():
+		var found: Button = _button_named(child, text)
+		if found != null:
+			return found
+	return null

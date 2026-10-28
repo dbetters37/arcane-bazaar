@@ -37,6 +37,7 @@ var shown_area := ""
 var velocity_y := 0.0
 var look_delta := Vector2.ZERO
 var screen_look := false
+var tap_pos := Vector2(-9999, -9999)
 var exhibit_dog: Node3D
 
 var kind_color := {
@@ -182,24 +183,18 @@ func _play(delta: float) -> void:
 		session.copy_selection()
 	if Game.just("paste_layout") and not _typing() and not session.blueprints.is_empty():
 		session.paste_blueprint(session.blueprints.back(), Vector3(2, 0, 2))
-	if session.carried_box == "" and not build_mode and Game.just("attack") and not _over_ui() and session.view_area == "shop" and player.global_position.distance_to(session.switch_pos) < 1.55:
-		var state: String = session.toggle_shop_light()
-		hud.toast("Shop light on. The day starts at 8:00 AM." if state == "open" else "Shop light off. The day has stopped.")
-	elif session.carried_box != "" and Game.just("attack") and not _over_ui():
-		var carried_hit := _ground_hit()
-		var unpacked: Dictionary = session.place_from_box(session.carried_box, _build_area(), carried_hit, build_rot, session.player_floor)
-		if not bool(unpacked.get("ok", false)):
-			hud.toast(str(unpacked.get("error", "cannot place")))
-		else:
-			var left := int(unpacked.get("left", 0))
-			hud.toast("Placed. %d left in the box." % left if left > 0 else "Placed. The box is empty.")
-	elif build_mode and Game.just("attack") and not _over_ui():
+	if build_mode and session.carried_box == "" and Game.just("attack") and not _over_ui():
 		var hit := _ground_hit()
 		var res: Dictionary = session.place_piece(build_kind, _build_area(), hit, build_rot, session.player_floor, true)
 		if not bool(res.get("ok", false)):
 			hud.toast(str(res.get("error", "cannot place")))
 		else:
 			session.toggle_selection(str(res["id"]), false)
+	elif Game.just("attack") and not _typing():
+		if _over_ui():
+			_attack_button()
+		else:
+			_pointer_use(get_viewport().get_mouse_position())
 	if Input.is_action_just_pressed("look") and build_mode and not _over_ui():
 		var picked := _nearest_piece(_ground_hit(), 2.2)
 		if picked.is_empty():
@@ -208,15 +203,9 @@ func _play(delta: float) -> void:
 		else:
 			session.toggle_selection(str(picked["id"]), Input.is_key_pressed(KEY_SHIFT))
 	_camera()
-	near_door = false
-	near_switch = false
-	near_box = false
-	var door: Dictionary = session.get_piece(session.portal_id)
-	if not door.is_empty() and str(door["area"]) == session.view_area:
-		near_door = player.global_position.distance_to(door["pos"]) < 2.4
-	if session.view_area == "shop":
-		near_switch = player.global_position.distance_to(session.switch_pos) < 1.55
-		near_box = not session.nearest_delivery(player.global_position, 1.7).is_empty()
+	near_door = not session.nearest_door(player.global_position, session.view_area, 3.6).is_empty()
+	near_switch = session.view_area == "shop" and player.global_position.distance_to(session.switch_pos) < 1.55
+	near_box = session.view_area == "shop" and session.carried_box == "" and not session.nearest_delivery(player.global_position, 2.2).is_empty()
 
 func _combat(delta: float) -> void:
 	var move := Vector3.ZERO
@@ -256,6 +245,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		screen_look = true
 	elif event is InputEventMouseMotion:
 		look_delta += event.relative
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			tap_pos = event.position
+		else:
+			if tap_pos.x > -1000.0 and event.position.distance_to(tap_pos) < 24.0 and not _over_ui():
+				_pointer_use(event.position)
+			tap_pos = Vector2(-9999, -9999)
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			distance = maxf(2.5, distance - 0.6)
@@ -506,7 +502,7 @@ func _sync_area() -> void:
 func _sync_pieces() -> void:
 	var sig: String = str(session.view_area)
 	for piece in session.pieces:
-		sig += "|" + str(piece["id"]) + ":" + str(piece["pos"]) + ":" + str(piece["rot"]) + ":" + str(piece.get("district", ""))
+		sig += "|" + str(piece["id"]) + ":" + str(piece["pos"]) + ":" + str(piece["rot"]) + ":" + str(piece.get("open", false)) + ":" + str(piece.get("district", ""))
 	sig += "|" + str(session.selection)
 	if sig == piece_sig:
 		_pulse_door()
@@ -525,6 +521,8 @@ func _sync_pieces() -> void:
 	_pulse_door()
 
 func _piece_node(piece: Dictionary) -> Node3D:
+	if str(piece["kind"]) == "door":
+		return _swing_door(piece)
 	var root := Node3D.new()
 	root.name = "piece_%s" % piece["id"]
 	var pos: Vector3 = piece["pos"]
@@ -583,10 +581,78 @@ func _side_collider(root: Node3D, w: float, h: float, d: float) -> void:
 		body.add_child(shape)
 		root.add_child(body)
 
+func _swing_door(piece: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "piece_%s" % piece["id"]
+	root.position = piece["pos"]
+	root.rotation.y = float(piece["rot"]) * PI * 0.5
+	var w := float(piece["w"])
+	var h := float(piece["h"])
+	var d := float(piece["d"])
+	var open := bool(piece.get("open", false))
+	var wood: Color = kind_color.get("door", Color(0.42, 0.26, 0.14))
+	if session.selection.has(piece["id"]):
+		wood = wood.lightened(0.35)
+	for side in [-1.0, 1.0]:
+		var post := MeshInstance3D.new()
+		var post_box := BoxMesh.new()
+		post_box.size = Vector3(0.28, h, maxf(d, 0.18))
+		post.mesh = post_box
+		post.position = Vector3(side * (w * 0.5 - 0.14), h * 0.5, 0)
+		var post_mat := StandardMaterial3D.new()
+		post_mat.albedo_color = wood.darkened(0.15)
+		post.material_override = post_mat
+		root.add_child(post)
+		var post_body := StaticBody3D.new()
+		var post_shape := CollisionShape3D.new()
+		var post_bs := BoxShape3D.new()
+		post_bs.size = post_box.size
+		post_shape.shape = post_bs
+		post_shape.position = post.position
+		post_body.add_child(post_shape)
+		root.add_child(post_body)
+	var hinge := Node3D.new()
+	hinge.position = Vector3(-w * 0.5 + 0.28, 0, 0)
+	hinge.rotation.y = -1.25 if open else 0.0
+	root.add_child(hinge)
+	var leaf := MeshInstance3D.new()
+	var leaf_box := BoxMesh.new()
+	var leaf_w := w - 0.56
+	leaf_box.size = Vector3(leaf_w, h * 0.92, maxf(d * 0.85, 0.08))
+	leaf.mesh = leaf_box
+	leaf.position = Vector3(leaf_w * 0.5, h * 0.46, 0)
+	var leaf_mat := StandardMaterial3D.new()
+	leaf_mat.albedo_color = wood
+	leaf.material_override = leaf_mat
+	hinge.add_child(leaf)
+	if not open:
+		var slab := StaticBody3D.new()
+		var slab_shape := CollisionShape3D.new()
+		var slab_bs := BoxShape3D.new()
+		slab_bs.size = Vector3(leaf_w, h, maxf(d, 0.16))
+		slab_shape.shape = slab_bs
+		slab_shape.position = Vector3(0, h * 0.5, 0)
+		slab.add_child(slab_shape)
+		root.add_child(slab)
+	var label := Label3D.new()
+	label.text = str(piece["name"]) + ("  open" if open else "  shut")
+	label.font_size = 28
+	label.position = Vector3(0, h + 0.35, 0)
+	label.modulate = Color(0.95, 0.91, 0.84)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.pixel_size = 0.004
+	root.add_child(label)
+	return root
+
 func _pulse_door() -> void:
-	var parent: Node = areas.get("shop", null)
-	if parent == null:
-		return
+	for key in ["shop", "meadow"]:
+		var parent: Node = areas.get(key, null)
+		if parent == null:
+			continue
+		_pulse_door_root(parent)
+
+func _pulse_door_root(parent: Node) -> void:
 	for child in parent.get_children():
 		if not str(child.name).begins_with("piece_"):
 			continue
@@ -841,29 +907,242 @@ func piece_color(kind: String) -> Color:
 		return Color(0.42, 0.75, 0.62)
 	return kind_color.get(kind, Color(0.55, 0.42, 0.3))
 
+func press_door() -> void:
+	if bool(session.combat.get("active", false)):
+		hud.toast("The door stays shut during a fight.")
+		return
+	var result: String = session.use_nearest_door(player.global_position, session.view_area, 3.6)
+	_report_door(result)
+
+func _report_door(result: String) -> void:
+	if result == "ok":
+		_teleport_player()
+		hud.toast("The door opens onto the other side.")
+	elif result == "open":
+		hud.toast("The door swings open.")
+	elif result == "closed":
+		hud.toast("The door swings shut.")
+	elif result == "none":
+		hud.toast("Stand next to a door.")
+	else:
+		hud.toast(result)
+
 func _use_interact() -> void:
+	var here: Vector3 = player.global_position
 	if session.carried_box != "":
-		session.drop_carried(player.global_position)
+		var carried: Dictionary = session.get_delivery(session.carried_box)
+		if str(carried.get("kind")) == "stock":
+			var shelf: Dictionary = session.nearest_display(here, session.view_area, 2.4)
+			if not shelf.is_empty():
+				_unload_on(str(shelf["id"]))
+				return
+		session.drop_carried(here)
 		hud.toast("Box set down.")
 		return
 	if session.view_area == "shop":
-		var box: Dictionary = session.nearest_delivery(player.global_position, 1.7)
+		var box: Dictionary = session.nearest_delivery(here, 1.7)
 		if not box.is_empty():
-			var grabbed: String = session.grab_box(str(box["id"]))
-			if grabbed == "ok":
-				build_mode = false
-				hud.toast("Carrying %s ×%d. Click places one. E sets the box down." % [box["name"], int(box["qty"])])
+			_take_box(box)
+			return
+	var door: Dictionary = session.nearest_door(here, session.view_area, 2.8)
+	var door_d := 999.0
+	if not door.is_empty():
+		door_d = here.distance_to(door["pos"])
+	var switch_d := here.distance_to(session.switch_pos) if session.view_area == "shop" else 999.0
+	if not door.is_empty() and door_d <= switch_d:
+		_report_door(session.use_door_id(str(door["id"])))
+		return
+	if switch_d < 1.55:
+		_toggle_light()
+
+func _toggle_light() -> void:
+	var state: String = session.toggle_shop_light()
+	hud.toast("Shop light on. The day starts at 8:00 AM." if state == "open" else "Shop light off. The day has stopped.")
+
+func _take_box(box: Dictionary) -> void:
+	var grabbed: String = session.grab_box(str(box["id"]))
+	if grabbed != "ok":
+		hud.toast(grabbed)
+		return
+	build_mode = false
+	if str(box.get("kind")) == "stock":
+		hud.toast("Carrying %s ×%d. Click a shelf to unload it." % [box["name"], int(box["qty"])])
+	else:
+		hud.toast("Carrying %s ×%d. Click places one. E sets the box down." % [box["name"], int(box["qty"])])
+
+func _unload_on(shelf_id: String) -> void:
+	var stocked: Dictionary = session.restock_shelf(session.carried_box, shelf_id)
+	if not bool(stocked.get("ok", false)):
+		hud.toast(str(stocked.get("error", "cannot unload")))
+		return
+	var left := int(stocked.get("left", 0))
+	hud.toast("Unloaded %d onto the shelf. %d left in the box." % [int(stocked.get("moved", 0)), left] if left > 0 else "Unloaded %d onto the shelf. The box is empty." % int(stocked.get("moved", 0)))
+
+func _attack_button() -> void:
+	var here: Vector3 = player.global_position
+	if session.carried_box != "":
+		var carried: Dictionary = session.get_delivery(session.carried_box)
+		if str(carried.get("kind")) == "stock":
+			var shelf: Dictionary = session.nearest_display(here, session.view_area, 2.4)
+			if shelf.is_empty():
+				hud.toast("Carry the box up to a shelf.")
 			else:
-				hud.toast(grabbed)
+				_unload_on(str(shelf["id"]))
 			return
-		if player.global_position.distance_to(session.switch_pos) < 1.55:
-			var state: String = session.toggle_shop_light()
-			hud.toast("Shop light on. The day starts at 8:00 AM." if state == "open" else "Shop light off. The day has stopped.")
+		_place_carried(_ahead_point())
+		return
+	var box: Dictionary = session.nearest_delivery(here, 2.2)
+	if not box.is_empty():
+		_take_box(box)
+
+func _pointer_use(screen: Vector2) -> void:
+	if bool(session.combat.get("active", false)):
+		return
+	var from := cam.project_ray_origin(screen)
+	var dir := cam.project_ray_normal(screen)
+	var pick: Dictionary = _pick_along(from, dir)
+	_resolve_pick(pick, _ground_from(from, dir))
+
+func _resolve_pick(pick: Dictionary, ground: Vector3) -> void:
+	var kind := str(pick.get("kind", ""))
+	var here: Vector3 = player.global_position
+	if session.carried_box == "":
+		if kind == "box":
+			var box: Dictionary = pick["box"]
+			if here.distance_to(box["pos"]) > 8.0:
+				hud.toast("Move closer to the box.")
+			else:
+				_take_box(box)
 			return
-	var door: Dictionary = session.get_piece(session.portal_id)
-	if not door.is_empty() and str(door["area"]) == session.view_area and player.global_position.distance_to(door["pos"]) < 2.4:
-		session.cross_door()
-		_teleport_player()
+		if kind == "door":
+			if here.distance_to(pick["piece"]["pos"]) > 8.0:
+				hud.toast("Move closer to the door.")
+			else:
+				_report_door(session.use_door_id(str(pick["piece"]["id"])))
+			return
+		if kind == "switch":
+			if here.distance_to(session.switch_pos) > 4.0:
+				hud.toast("Move closer to the light switch.")
+			else:
+				_toggle_light()
+		return
+	var carried: Dictionary = session.get_delivery(session.carried_box)
+	if str(carried.get("kind")) == "stock":
+		if kind == "shelf":
+			if here.distance_to(pick["piece"]["pos"]) > 3.5:
+				hud.toast("Carry the box up to the shelf.")
+			else:
+				_unload_on(str(pick["piece"]["id"]))
+			return
+		if kind == "door":
+			_report_door(session.use_door_id(str(pick["piece"]["id"])))
+			return
+		hud.toast("Click a shelf to unload this box onto it.")
+		return
+	if kind == "door":
+		_report_door(session.use_door_id(str(pick["piece"]["id"])))
+		return
+	if kind == "switch":
+		_toggle_light()
+		return
+	_place_carried(ground)
+
+func _place_carried(at: Vector3) -> void:
+	var unpacked: Dictionary = session.place_from_box(session.carried_box, _build_area(), at, build_rot, session.player_floor)
+	if not bool(unpacked.get("ok", false)):
+		hud.toast(str(unpacked.get("error", "cannot place")))
+		return
+	var left := int(unpacked.get("left", 0))
+	hud.toast("Placed. %d left in the box." % left if left > 0 else "Placed. The box is empty.")
+
+func _pick_along(origin: Vector3, dir: Vector3) -> Dictionary:
+	var best_t := 80.0
+	var best: Dictionary = {}
+	for box in session.deliveries:
+		if bool(box["carried"]) or session.view_area != "shop":
+			continue
+		var stack_n := mini(maxi(int(box["qty"]), 1), 5)
+		var half := Vector3(0.42, 0.24 + float(stack_n) * 0.2, 0.42)
+		var center: Vector3 = box["pos"] + Vector3(0, half.y, 0)
+		var t := _ray_aabb(origin, dir, center, half)
+		if t >= 0.0 and t < best_t:
+			best_t = t
+			best = {"kind": "box", "box": box}
+	for piece in session.pieces:
+		if str(piece["area"]) != session.view_area:
+			continue
+		var piece_kind := str(piece["kind"])
+		var tag := ""
+		if piece_kind == "door" or piece_kind == "impossible_door":
+			tag = "door"
+		elif piece.has("display"):
+			tag = "shelf"
+		else:
+			continue
+		var t2 := _ray_piece(origin, dir, piece)
+		if t2 >= 0.0 and t2 < best_t:
+			best_t = t2
+			best = {"kind": tag, "piece": piece}
+	if session.view_area == "shop":
+		var t3 := _ray_aabb(origin, dir, session.switch_pos + Vector3(0, 1.25, -0.35), Vector3(0.35, 0.5, 0.35))
+		if t3 >= 0.0 and t3 < best_t:
+			best = {"kind": "switch"}
+	return best
+
+func _ray_piece(origin: Vector3, dir: Vector3, piece: Dictionary) -> float:
+	var yaw := float(piece["rot"]) * PI * 0.5
+	var c := cos(-yaw)
+	var s := sin(-yaw)
+	var local: Vector3 = origin - piece["pos"]
+	var local_o := Vector3(local.x * c - local.z * s, local.y, local.x * s + local.z * c)
+	var local_d := Vector3(dir.x * c - dir.z * s, dir.y, dir.x * s + dir.z * c)
+	var half := Vector3(float(piece["w"]) * 0.5, float(piece["h"]) * 0.5, float(piece["d"]) * 0.5)
+	return _ray_aabb(local_o, local_d, Vector3(0, float(piece["h"]) * 0.5, 0), half)
+
+func _ray_aabb(origin: Vector3, dir: Vector3, center: Vector3, half: Vector3) -> float:
+	var tmin := 0.0
+	var tmax := 80.0
+	for axis in 3:
+		var o: float = origin[axis]
+		var d: float = dir[axis]
+		var mn: float = center[axis] - half[axis]
+		var mx: float = center[axis] + half[axis]
+		if absf(d) < 0.00001:
+			if o < mn or o > mx:
+				return -1.0
+			continue
+		var t1 := (mn - o) / d
+		var t2 := (mx - o) / d
+		if t1 > t2:
+			var swap := t1
+			t1 = t2
+			t2 = swap
+		tmin = maxf(tmin, t1)
+		tmax = minf(tmax, t2)
+		if tmin > tmax:
+			return -1.0
+	return tmin
+
+func _ground_from(from: Vector3, dir: Vector3) -> Vector3:
+	if absf(dir.y) < 0.0001:
+		return focus
+	var t := -from.y / dir.y
+	if t < 0.0:
+		return focus
+	var hit := from + dir * t
+	if session.snap:
+		hit = Vector3(round(hit.x), 0.0, round(hit.z))
+	return hit
+
+func _ahead_point() -> Vector3:
+	var forward := -cam.global_transform.basis.z
+	forward.y = 0.0
+	if forward.length() < 0.2:
+		forward = Vector3(0, 0, -1)
+	var hit := player.global_position + forward.normalized() * 1.8
+	if session.snap:
+		hit = Vector3(round(hit.x), 0.0, round(hit.z))
+	return hit
 
 func _place_shop_switch() -> void:
 	var shop: Node3D = areas["shop"]

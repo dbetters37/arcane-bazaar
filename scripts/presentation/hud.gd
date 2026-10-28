@@ -9,6 +9,7 @@ var notebook: Panel
 var pages := {}
 var page_box: VBoxContainer
 var build_rail: VBoxContainer
+var build_scroll: ScrollContainer
 var pause_panel: Panel
 var map_panel: Panel
 var combat_box: VBoxContainer
@@ -40,6 +41,7 @@ func setup(owner) -> void:
 	_touch()
 	toast_label = Label.new()
 	toast_label.position = Vector2(24, 640)
+	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_label.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	toast_label.add_theme_font_size_override("font_size", 18)
 	add_child(toast_label)
@@ -47,15 +49,17 @@ func setup(owner) -> void:
 func _bar() -> void:
 	var panel := Panel.new()
 	panel.position = Vector2(8, 8)
-	panel.size = Vector2(1000, 36)
+	panel.size = Vector2(760, 32)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(panel)
 	bar = Label.new()
-	bar.position = Vector2(16, 14)
-	bar.size = Vector2(620, 24)
+	bar.position = Vector2(16, 12)
+	bar.size = Vector2(740, 24)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	add_child(bar)
 	var row := HBoxContainer.new()
-	row.position = Vector2(520, 12)
+	row.position = Vector2(8, 46)
 	row.add_theme_constant_override("separation", 6)
 	add_child(row)
 	row.add_child(_small("Order", func() -> void: _toggle_catalog()))
@@ -73,6 +77,7 @@ func _clock() -> void:
 	panel.offset_top = 8
 	panel.offset_right = -8
 	panel.offset_bottom = 92
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(panel)
 	clock_label = Label.new()
 	clock_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -84,13 +89,19 @@ func _clock() -> void:
 	clock_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	clock_label.add_theme_font_size_override("font_size", 22)
 	clock_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	clock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(clock_label)
 
 func _alerts() -> void:
 	alerts = Label.new()
-	alerts.position = Vector2(900, 52)
-	alerts.size = Vector2(360, 160)
+	alerts.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	alerts.offset_left = -300
+	alerts.offset_top = 100
+	alerts.offset_right = -12
+	alerts.offset_bottom = 260
+	alerts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	alerts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	alerts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alerts.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	add_child(alerts)
 
@@ -104,8 +115,7 @@ func _notebook() -> void:
 	tabs.position = Vector2(12, 8)
 	notebook.add_child(tabs)
 	for page in ["overview", "stock", "spirits", "craft", "research", "contracts", "prices"]:
-		var title: String = str(page)
-		tabs.add_child(_small(title.capitalize(), func() -> void: _show_page(title)))
+		tabs.add_child(_small(str(page).capitalize(), _show_page.bind(str(page))))
 	tabs.add_child(_small("Refresh", func() -> void: _show_page(current_page)))
 	page_box = VBoxContainer.new()
 	page_box.position = Vector2(12, 48)
@@ -113,13 +123,14 @@ func _notebook() -> void:
 	notebook.add_child(page_box)
 
 func _build_rail() -> void:
-	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(8, 52)
-	scroll.size = Vector2(168, 520)
-	add_child(scroll)
+	build_scroll = ScrollContainer.new()
+	build_scroll.position = Vector2(8, 96)
+	build_scroll.size = Vector2(188, 460)
+	build_scroll.visible = false
+	add_child(build_scroll)
 	build_rail = VBoxContainer.new()
-	build_rail.custom_minimum_size.x = 150
-	scroll.add_child(build_rail)
+	build_rail.custom_minimum_size.x = 170
+	build_scroll.add_child(build_rail)
 
 func _pause() -> void:
 	pause_panel = Panel.new()
@@ -155,6 +166,7 @@ func _combat() -> void:
 	combat_box = VBoxContainer.new()
 	combat_box.position = Vector2(220, 420)
 	combat_box.visible = false
+	combat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(combat_box)
 
 func _touch() -> void:
@@ -165,24 +177,41 @@ func _touch() -> void:
 	stick.offset_right = 184
 	stick.offset_bottom = -50
 	add_child(stick)
-	touch_row = HBoxContainer.new()
-	touch_row.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	touch_row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	touch_row.offset_left = -820
-	touch_row.offset_top = -58
-	touch_row.offset_right = -12
-	touch_row.offset_bottom = -8
-	touch_row.alignment = BoxContainer.ALIGNMENT_END
-	touch_row.add_theme_constant_override("separation", 4)
-	add_child(touch_row)
-	for pair in [["Jump", "jump"], ["Door", "interact"], ["Dodge", "dodge"], ["Attack", "attack"], ["1", "ability_1"], ["2", "ability_2"], ["3", "ability_3"], ["Switch", "switch_spirit"]]:
-		touch_row.add_child(_hold(str(pair[0]), str(pair[1])))
-	touch_row.add_child(_small("Menu", func() -> void: show_pause(true)))
+	var pad := VBoxContainer.new()
+	pad.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	pad.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	pad.offset_left = -420
+	pad.offset_top = -112
+	pad.offset_right = -8
+	pad.offset_bottom = -8
+	pad.alignment = BoxContainer.ALIGNMENT_END
+	pad.add_theme_constant_override("separation", 4)
+	add_child(pad)
+	var top := HBoxContainer.new()
+	var bottom := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_END
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	top.add_theme_constant_override("separation", 4)
+	bottom.add_theme_constant_override("separation", 4)
+	pad.add_child(top)
+	pad.add_child(bottom)
+	touch_row = top
+	top.add_child(_hold("Jump", "jump"))
+	var door_b := _small("Door", func() -> void: world.press_door())
+	door_b.custom_minimum_size = Vector2(84, 44)
+	top.add_child(door_b)
+	top.add_child(_hold("Dodge", "dodge"))
+	top.add_child(_hold("Attack", "attack"))
+	for pair in [["1", "ability_1"], ["2", "ability_2"], ["3", "ability_3"], ["Switch", "switch_spirit"]]:
+		bottom.add_child(_hold(str(pair[0]), str(pair[1])))
+	var menu := _small("Menu", func() -> void: show_pause(true))
+	menu.custom_minimum_size = Vector2(84, 44)
+	bottom.add_child(menu)
 
 func _hold(text: String, action: String) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(72, 32)
+	b.custom_minimum_size = Vector2(78, 44)
 	b.button_down.connect(func() -> void: Game.set_touch(action, true))
 	b.button_up.connect(func() -> void: Game.set_touch(action, false))
 	return b
@@ -190,6 +219,7 @@ func _hold(text: String, action: String) -> Button:
 func _small(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
+	b.custom_minimum_size = Vector2(72, 36)
 	b.pressed.connect(cb)
 	return b
 
@@ -237,13 +267,17 @@ func refresh() -> void:
 	for row in session.problems.slice(0, 4):
 		lines.append(str(row))
 	if session.carried_box != "":
-		lines.append("Click places one from the box. E sets it down.")
+		var carried: Dictionary = session.get_delivery(session.carried_box)
+		if str(carried.get("kind")) == "stock":
+			lines.append("Click a shelf to unload this box. E sets it down.")
+		else:
+			lines.append("Click places one from the box. E sets it down.")
 	elif world.near_box:
-		lines.append("E — pick up the delivery box")
+		lines.append("Click a box to pick it up.")
 	elif world.near_switch:
-		lines.append("E — light switch by the front door")
+		lines.append("Click the light switch, or press E.")
 	elif world.near_door:
-		lines.append("E — step through the meadow door")
+		lines.append("The Door button opens the nearest door.")
 	if not session.day_running and session.view_area == "shop":
 		lines.append("Customers wait until the shop light is on.")
 	if str(session.combat.get("result", "")) != "":
@@ -258,8 +292,11 @@ func refresh() -> void:
 	_refresh_report()
 
 func _refresh_build() -> void:
-	build_rail.visible = world.build_mode
-	if not world.build_mode:
+	var show_build: bool = world.build_mode
+	build_rail.visible = show_build
+	if build_scroll != null:
+		build_scroll.visible = show_build
+	if not show_build:
 		return
 	var sig: String = str(world._build_area()) + ":" + str(session.unlocked.size())
 	if sig == build_sig:
@@ -280,9 +317,7 @@ func _refresh_build() -> void:
 		if spec.has("unlock") and not session.unlocked.has(str(spec["unlock"])):
 			continue
 		var label := "%s (%d)" % [spec["name"], int(spec.get("cost", 0))]
-		var picked := str(kind)
-		var b := _small(label, func() -> void: world.build_kind = picked)
-		build_rail.add_child(b)
+		build_rail.add_child(_small(label, _pick_build.bind(str(kind))))
 
 func _show_page(page: String) -> void:
 	current_page = page
@@ -363,9 +398,7 @@ func _page_stock() -> void:
 			page_box.add_child(_line("%s holds %d" % [piece["name"], session._count_at("loc:" + id, str(piece["display"].get("item", "")))]))
 			page_box.add_child(item_edit)
 			page_box.add_child(qty)
-			page_box.add_child(_small("Set shelf " + id, func() -> void:
-				toast_text(session.set_display(id, item_edit.text.strip_edges(), int(qty.value)))
-			))
+			page_box.add_child(_small("Set shelf", _apply_shelf.bind(id, item_edit, qty)))
 		if piece.has("station"):
 			page_box.add_child(_line("%s  %s  %s" % [piece["name"], piece["station"].get("repeat", ""), piece["station"].get("paused", "")]))
 
@@ -378,23 +411,19 @@ func _page_spirits() -> void:
 		var row := HBoxContainer.new()
 		page_box.add_child(row)
 		for job in ["harvest", "mine", "haul", "craft", "research", "shopkeep", "restock", "follow", "roam"]:
-			var picked: String = str(job)
-			row.add_child(_small(picked, func() -> void:
-				var res: Dictionary = session.assign_job(wid, picked)
-				toast_text(str(res.get("error", "assigned")))
-			))
+			row.add_child(_small(str(job), _assign_job.bind(wid, str(job))))
 		var district := LineEdit.new()
 		district.placeholder_text = "district"
 		district.text = str(w.get("district", ""))
 		page_box.add_child(district)
-		page_box.add_child(_small("Set district", func() -> void: session.set_worker_district(wid, district.text.strip_edges())))
+		page_box.add_child(_small("Set district", _set_district.bind(wid, district)))
 	if session.grants_pending > 0:
 		page_box.add_child(_caption("Choose one"))
 		for id in session.spirits.keys():
 			if session.owned.has(id):
 				continue
 			var sid := str(id)
-			page_box.add_child(_small(str(session.spirits[id]["name"]), func() -> void: toast_text(session.choose_spirit(sid))))
+			page_box.add_child(_small(str(session.spirits[id]["name"]), _pick_spirit.bind(sid)))
 
 func _page_craft() -> void:
 	page_box.add_child(_caption("Design a product"))
@@ -436,9 +465,7 @@ func _page_craft() -> void:
 		page_box.add_child(_line(str(piece["name"])))
 		page_box.add_child(recipe)
 		page_box.add_child(cap)
-		page_box.add_child(_small("Apply", func() -> void:
-			toast_text(session.set_station_job(pid, recipe.text.strip_edges(), int(cap.value)))
-		))
+		page_box.add_child(_small("Apply", _apply_station.bind(pid, recipe, cap)))
 
 func _page_research() -> void:
 	page_box.add_child(_caption("Research"))
@@ -450,16 +477,16 @@ func _page_research() -> void:
 		var node: Dictionary = session.content["research"][id]
 		var rid := str(id)
 		page_box.add_child(_line("%s — %s (%dg)" % [node["name"], node["branch"], int(node.get("gold", 0))]))
-		page_box.add_child(_small("Queue", func() -> void: toast_text(session.queue_research(rid))))
+		page_box.add_child(_small("Queue", _queue_research.bind(rid)))
 
 func _page_contracts() -> void:
 	for c in session.contracts:
 		var cid := str(c["id"])
 		page_box.add_child(_line("%s  %s x%d %s  %s" % [c["title"], c["item"], int(c["qty"]), c["quality"], c["state"]]))
 		if str(c["state"]) == "offered":
-			page_box.add_child(_small("Accept", func() -> void: toast_text(session.accept_contract(cid))))
+			page_box.add_child(_small("Accept", _accept_contract.bind(cid)))
 		elif str(c["state"]) == "accepted":
-			page_box.add_child(_small("Deliver", func() -> void: toast_text(session.deliver_contract(cid))))
+			page_box.add_child(_small("Deliver", _deliver_contract.bind(cid)))
 
 func _page_prices() -> void:
 	page_box.add_child(_caption("Prices follow ingredients, quality, and your markup. The floor is half of fair. Customers walk away above triple."))
@@ -473,7 +500,7 @@ func _page_prices() -> void:
 		edit.value = float(session.price_of(iid))
 		page_box.add_child(_line("%s fair %d now %d" % [session.content["items"][iid]["name"], session.fair_price(iid), session.price_of(iid)]))
 		page_box.add_child(edit)
-		page_box.add_child(_small("Set " + iid, func() -> void: toast_text(session.set_price(iid, int(edit.value)))))
+		page_box.add_child(_small("Set price", _set_item_price.bind(iid, edit)))
 	var markup := SpinBox.new()
 	markup.min_value = 0.5
 	markup.max_value = 2.5
@@ -481,7 +508,7 @@ func _page_prices() -> void:
 	markup.value = float(session.markups.get("product", 1.0))
 	page_box.add_child(_line("Product markup"))
 	page_box.add_child(markup)
-	page_box.add_child(_small("Apply product markup", func() -> void: session.set_markup("product", float(markup.value))))
+	page_box.add_child(_small("Apply product markup", _apply_markup.bind(markup)))
 
 func _refresh_map() -> void:
 	if not map_panel.visible or not map_dirty:
@@ -502,15 +529,8 @@ func _refresh_map() -> void:
 		var rid: String = str(id)
 		box.add_child(_line("%s — %s" % [reg["name"], "open" if open else "sealed"]))
 		if open:
-			box.add_child(_small("Walk " + str(reg["name"]), func() -> void: toast_text(session.travel_to(rid))))
-			box.add_child(_small("Face " + str(reg["guardian"]), func() -> void:
-				var party: Array = []
-				if not session.owned.is_empty():
-					party.append(session.owned[0])
-				var res: Dictionary = session.start_expedition(rid, party)
-				toast_text("ok" if bool(res.get("ok", false)) else str(res.get("error", "")))
-				map_panel.visible = false
-			))
+			box.add_child(_small("Walk " + str(reg["name"]), _walk_region.bind(rid)))
+			box.add_child(_small("Face " + str(reg["guardian"]), _face_region.bind(rid)))
 
 func _refresh_combat() -> void:
 	var active := bool(session.combat.get("active", false))
@@ -550,8 +570,10 @@ func _catalog() -> void:
 	catalog.visible = false
 	add_child(catalog)
 	var title := Label.new()
-	title.text = "Supplier. Bought fixtures arrive in a box inside the front door."
+	title.text = "Supplier. Stock unloads onto a shelf. Fixtures place from the box."
 	title.position = Vector2(16, 10)
+	title.size = Vector2(900, 24)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	catalog.add_child(title)
 	var close := _small("Close", func() -> void: catalog.visible = false)
@@ -588,6 +610,8 @@ func _refresh_catalog() -> void:
 	catalog_sig = sig
 	for child in catalog_grid.get_children():
 		child.queue_free()
+	for item_id in session.stock_kinds():
+		catalog_grid.add_child(_stock_card(str(item_id)))
 	for kind in session.catalog_kinds():
 		catalog_grid.add_child(_catalog_card(str(kind)))
 
@@ -619,17 +643,105 @@ func _catalog_card(kind: String) -> Panel:
 	qty.value = 1
 	qty.custom_minimum_size = Vector2(140, 28)
 	box.add_child(qty)
-	var buy := _small("Buy", func() -> void:
-		var res: Dictionary = session.order_box(kind, int(qty.value))
-		if bool(res.get("ok", false)):
-			var where := "stacked on the box by the door" if bool(res.get("stacked", false)) else "in a box by the front door"
-			toast("Bought %s. It is %s." % [spec["name"], where])
-			catalog_sig = ""
-		else:
-			toast(str(res.get("error", "cannot buy")))
-	)
-	box.add_child(buy)
+	box.add_child(_small("Buy", _buy_fixture.bind(kind, qty)))
 	return card
+
+func _stock_card(item: String) -> Panel:
+	var spec: Dictionary = session.content["items"][item]
+	var card := Panel.new()
+	card.custom_minimum_size = Vector2(176, 248)
+	var box := VBoxContainer.new()
+	box.position = Vector2(8, 8)
+	box.custom_minimum_size = Vector2(160, 230)
+	card.add_child(box)
+	var swatch := FixtureSwatch.new()
+	swatch.tint = Color(0.62, 0.45, 0.24)
+	swatch.size3 = Vector3(0.7, 0.7, 0.7)
+	swatch.custom_minimum_size = Vector2(160, 108)
+	box.add_child(swatch)
+	var title_label := Label.new()
+	title_label.text = str(spec["name"])
+	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	box.add_child(title_label)
+	var price := Label.new()
+	price.text = "%d gold each\nUnloads onto a shelf" % session.wholesale_price(item)
+	price.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	box.add_child(price)
+	var qty := SpinBox.new()
+	qty.min_value = 1
+	qty.max_value = 20
+	qty.value = 1
+	qty.custom_minimum_size = Vector2(140, 28)
+	box.add_child(qty)
+	box.add_child(_small("Buy", _buy_stock.bind(item, qty)))
+	return card
+
+func _buy_fixture(kind: String, qty: SpinBox) -> void:
+	var res: Dictionary = session.order_box(kind, int(qty.value))
+	var spec: Dictionary = session.content["pieces"][kind]
+	if bool(res.get("ok", false)):
+		var where := "stacked on the box by the door" if bool(res.get("stacked", false)) else "in a box by the front door"
+		toast("Bought %s. It is %s." % [spec["name"], where])
+		catalog_sig = ""
+	else:
+		toast(str(res.get("error", "cannot buy")))
+
+func _buy_stock(item: String, qty: SpinBox) -> void:
+	var res: Dictionary = session.order_stock(item, int(qty.value))
+	var spec: Dictionary = session.content["items"][item]
+	if bool(res.get("ok", false)):
+		var where := "stacked on the box by the door" if bool(res.get("stacked", false)) else "in a box by the front door"
+		toast("Bought %s. It is %s. Carry it to a shelf and click the shelf." % [spec["name"], where])
+		catalog_sig = ""
+	else:
+		toast(str(res.get("error", "cannot buy")))
+
+func _pick_build(kind: String) -> void:
+	world.build_kind = kind
+
+func _apply_shelf(id: String, item_edit: LineEdit, qty: SpinBox) -> void:
+	toast_text(session.set_display(id, item_edit.text.strip_edges(), int(qty.value)))
+
+func _assign_job(wid: String, job: String) -> void:
+	var res: Dictionary = session.assign_job(wid, job)
+	toast_text(str(res.get("error", "assigned")))
+
+func _set_district(wid: String, district: LineEdit) -> void:
+	session.set_worker_district(wid, district.text.strip_edges())
+
+func _pick_spirit(sid: String) -> void:
+	toast_text(session.choose_spirit(sid))
+
+func _apply_station(pid: String, recipe: LineEdit, cap: SpinBox) -> void:
+	toast_text(session.set_station_job(pid, recipe.text.strip_edges(), int(cap.value)))
+
+func _queue_research(rid: String) -> void:
+	toast_text(session.queue_research(rid))
+
+func _accept_contract(cid: String) -> void:
+	toast_text(session.accept_contract(cid))
+
+func _deliver_contract(cid: String) -> void:
+	toast_text(session.deliver_contract(cid))
+
+func _set_item_price(item_id: String, edit: SpinBox) -> void:
+	toast_text(session.set_price(item_id, int(edit.value)))
+
+func _apply_markup(markup: SpinBox) -> void:
+	session.set_markup("product", float(markup.value))
+
+func _walk_region(area: String) -> void:
+	toast_text(session.travel_to(area))
+
+func _face_region(area: String) -> void:
+	var party: Array = []
+	if not session.owned.is_empty():
+		party.append(session.owned[0])
+	var res: Dictionary = session.start_expedition(area, party)
+	toast_text("ok" if bool(res.get("ok", false)) else str(res.get("error", "")))
+	map_panel.visible = false
 
 func _day_report() -> void:
 	report_panel = Panel.new()
