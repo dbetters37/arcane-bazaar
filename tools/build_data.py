@@ -1481,6 +1481,7 @@ CONTENT = {
         "stairs": {"name": "Stairs", "cost": 8, "blocks": False, "stair": True, "w": 2, "d": 2, "h": 1.2, "areas": ["shop"]},
         "balcony": {"name": "Balcony", "cost": 5, "blocks": False, "w": 2, "d": 2, "h": 0.2, "areas": ["shop"]},
         "shelf": {"name": "Shelf", "cost": 10, "blocks": False, "display": True, "capacity": 8, "w": 2, "d": 0.6, "h": 1.6, "areas": ["shop"]},
+        "short_shelf": {"name": "Short shelf", "cost": 8, "blocks": False, "display": True, "capacity": 6, "w": 1.2, "d": 0.48, "h": 0.9, "areas": ["shop"]},
         "counter": {"name": "Counter", "cost": 12, "blocks": True, "w": 2, "d": 0.8, "h": 1.0, "areas": ["shop"]},
         "register": {"name": "Register", "cost": 15, "blocks": False, "register": True, "w": 0.8, "d": 0.6, "h": 1.0, "areas": ["shop"]},
         "storage": {"name": "Storage", "cost": 18, "blocks": True, "storage": True, "capacity": 48, "w": 1.6, "d": 1.2, "h": 1.4, "areas": ["shop", "meadow", "forest", "crystal", "ember", "grove"]},

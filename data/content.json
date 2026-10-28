@@ -975,6 +975,19 @@
         "shop"
       ]
     },
+    "short_shelf": {
+      "name": "Short shelf",
+      "cost": 8,
+      "blocks": false,
+      "display": true,
+      "capacity": 6,
+      "w": 1.2,
+      "d": 0.48,
+      "h": 0.9,
+      "areas": [
+        "shop"
+      ]
+    },
     "counter": {
       "name": "Counter",
       "cost": 12,

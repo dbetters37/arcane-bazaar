@@ -56,6 +56,42 @@ PROPS = [
         "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
         "refine": {"enable_pbr": True, "target_formats": ["glb"]},
     },
+    {
+        "id": "short_shelf",
+        "prompt": "A small low wooden shop bookcase with exactly two empty horizontal shelves, open front, light oak, simple rectangular sides, no objects on the shelves, no books, no bottles, no ground, no floor, no podium, game asset, single object, no text",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "wooden_charm",
+        "prompt": "A single small hand-carved wooden charm, round disc with a sun cut into the face, warm oak, short hanging loop on top, game asset, isolated, no text, no base plate, no ground",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "healing_potion",
+        "prompt": "A single small round glass potion bottle filled with bright red liquid, cork stopper, no label, game asset, isolated, no text, no base plate, no ground",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "iron_blade",
+        "prompt": "A single short iron sword standing upright, simple crossguard, leather grip, steel blade, game asset, isolated, no text, no base plate, no ground, no scabbard",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "lantern",
+        "prompt": "A single small crystal lantern, brass frame, glass panes, warm candle glow inside, game asset, isolated, no text, no base plate, no ground",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "spirit_staff",
+        "prompt": "A single short wooden spirit staff, crooked branch shaft, pale blue crystal orb at the top, game asset, isolated, no text, no base plate, no ground",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
 ]
 
 

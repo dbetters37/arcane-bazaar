@@ -257,7 +257,8 @@ func _build_starter() -> void:
 	meadow_portal_id = str(back["id"])
 	var shelf := _spawn("shelf", "shop", Vector3(-4, 0, 2), 0, 0, true)
 	shelf_id = str(shelf["id"])
-	shelf["display"] = {"item": "wooden_charm", "target": 2}
+	shelf["display"]["item"] = "wooden_charm"
+	shelf["display"]["target"] = 2
 	_spawn("counter", "shop", Vector3(2, 0, -2), 0, 0, true)
 	_spawn("register", "shop", Vector3(2, 0, -1), 0, 0, true)
 	_spawn("storage", "shop", Vector3(5, 0, 4), 0, 0, true)
@@ -340,7 +341,7 @@ func _spawn(kind: String, area: String, pos: Vector3, rot: int, floor: int, free
 		piece["storage"] = {"accept": ["*"], "capacity": int(spec["capacity"])}
 		ledger.set_capacity("loc:" + piece["id"], int(spec["capacity"]))
 	if spec.has("display"):
-		piece["display"] = {"item": "", "target": 0}
+		piece["display"] = {"item": "", "target": 0, "capacity": int(spec["capacity"])}
 		ledger.set_capacity("loc:" + piece["id"], int(spec["capacity"]))
 	if spec.has("station"):
 		piece["station_kind"] = str(spec["station"])
@@ -652,7 +653,12 @@ func _restore_piece(snap: Dictionary) -> void:
 	if piece.has("storage"):
 		ledger.set_capacity("loc:" + str(piece["id"]), int(piece["storage"]["capacity"]))
 	if piece.has("display"):
-		ledger.set_capacity("loc:" + str(piece["id"]), 8)
+		var cap := 8
+		if piece["display"] is Dictionary and (piece["display"] as Dictionary).has("capacity"):
+			cap = int(piece["display"]["capacity"])
+		elif content["pieces"].has(str(piece.get("kind", ""))):
+			cap = int(content["pieces"][str(piece["kind"])].get("capacity", 8))
+		ledger.set_capacity("loc:" + str(piece["id"]), cap)
 	if piece.has("station"):
 		ledger.set_capacity("in:" + str(piece["id"]), 24)
 		ledger.set_capacity("out:" + str(piece["id"]), 24)
@@ -1806,7 +1812,8 @@ func set_display(piece_id: String, item: String, target: int) -> String:
 	var piece := get_piece(piece_id)
 	if piece.is_empty() or not piece.has("display"):
 		return "not a display"
-	piece["display"] = {"item": item, "target": maxi(0, target)}
+	var cap := int(piece["display"].get("capacity", 8))
+	piece["display"] = {"item": item, "target": maxi(0, target), "capacity": cap}
 	return "ok"
 
 func set_station_job(piece_id: String, recipe_id: String, cap: int) -> String:
@@ -2086,20 +2093,37 @@ func catalog_kinds() -> Array:
 		out.append(str(kind))
 	return out
 
-func furniture_kinds() -> Array:
-	# Only the surfaces sale goods sit on. Walls and stations stay on the build list.
+func shelves_kinds() -> Array:
+	# Every piece that can hold sale goods. The tall shelf leads, then the short one.
 	var holders: Array = []
 	for kind in catalog_kinds():
 		if bool(content["pieces"][kind].get("display", false)):
 			holders.append(str(kind))
+	var rank := {"shelf": 0, "short_shelf": 1}
 	holders.sort_custom(func(a, b):
-		var a_shelf := str(a) == "shelf"
-		var b_shelf := str(b) == "shelf"
-		if a_shelf != b_shelf:
-			return a_shelf
+		var a_rank := int(rank.get(str(a), 5))
+		var b_rank := int(rank.get(str(b), 5))
+		if a_rank != b_rank:
+			return a_rank < b_rank
 		return str(content["pieces"][a]["name"]) < str(content["pieces"][b]["name"])
 	)
 	return holders
+
+func furniture_kinds() -> Array:
+	# Shop fittings that do not display goods. Holders live on the Shelves tab.
+	# Walls, doors, and work stations stay on the build list.
+	var want: Array = ["counter", "register", "storage", "light", "furniture", "decor", "sign"]
+	var allowed := {}
+	for kind in catalog_kinds():
+		allowed[str(kind)] = true
+	var out: Array = []
+	for kind in want:
+		if not allowed.has(str(kind)):
+			continue
+		if bool(content["pieces"][kind].get("display", false)):
+			continue
+		out.append(str(kind))
+	return out
 
 func order_box(kind: String, qty: int = 1) -> Dictionary:
 	if qty < 1:
@@ -2198,7 +2222,7 @@ func restock_shelf(box_id: String, shelf_id: String) -> Dictionary:
 		return {"ok": false, "error": "that shelf is full", "moved": 0}
 	if str(shelf["display"].get("item", "")) == "":
 		shelf["display"]["item"] = item
-		shelf["display"]["target"] = mini(8, moved)
+		shelf["display"]["target"] = mini(int(shelf["display"].get("capacity", 8)), moved)
 	box["qty"] = int(box["qty"]) - moved
 	var left := int(box["qty"])
 	if left <= 0:

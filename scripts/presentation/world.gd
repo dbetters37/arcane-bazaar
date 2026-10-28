@@ -87,6 +87,7 @@ var kind_color := {
 	"stairs": Color(0.5, 0.42, 0.32),
 	"balcony": Color(0.55, 0.48, 0.38),
 	"shelf": Color(0.52, 0.34, 0.18),
+	"short_shelf": Color(0.62, 0.4, 0.22),
 	"counter": Color(0.4, 0.26, 0.16),
 	"register": Color(0.72, 0.58, 0.28),
 	"storage": Color(0.36, 0.28, 0.2),
@@ -527,6 +528,8 @@ func _sync_pieces() -> void:
 	var sig: String = str(session.view_area)
 	for piece in session.pieces:
 		sig += "|" + str(piece["id"]) + ":" + str(piece["pos"]) + ":" + str(piece["rot"]) + ":" + str(piece.get("open", false)) + ":" + str(piece.get("district", ""))
+		if piece.has("display"):
+			sig += ":" + _stock_bits("loc:" + str(piece["id"]))
 	sig += "|" + str(session.selection)
 	if sig == piece_sig:
 		_pulse_door()
@@ -588,11 +591,26 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		mat.albedo_color = mat.albedo_color.lightened(0.25)
 	mesh.material_override = mat
 	root.add_child(mesh)
-	var prop := _prop_for(kind)
+	var showed_holder := false
+	if kind == "short_shelf" and _attach_glb(root, _meshy_path("short_shelf"), float(piece["h"]), "", true):
+		mesh.visible = false
+		_show_albedo(root.get_node("model"))
+		showed_holder = true
+	elif kind == "shelf" or kind == "short_shelf":
+		mesh.visible = false
+		_build_rack(root, piece)
+		showed_holder = true
+	elif kind == "display":
+		mesh.visible = false
+		_build_plinth(root, piece)
+		showed_holder = true
+	var prop := "" if showed_holder else _prop_for(kind)
 	if prop != "" and _attach_glb(root, prop, float(piece["h"]), ""):
 		mesh.visible = false
 		var paint_name := tex_name if tex_name != "" else "wood"
 		_fill_missing_textures(root, _tex(paint_name))
+	if piece.has("display"):
+		_add_stock(root, piece)
 	if bool(piece.get("blocks", false)):
 		if bool(piece.get("passage", false)):
 			_side_collider(root, float(piece["w"]), float(piece["h"]), float(piece["d"]))
@@ -705,9 +723,203 @@ func _fill_missing_textures(node: Node, tex: Texture2D) -> void:
 func _prop_for(kind: String) -> String:
 	if kind in ["decor", "kiln", "forge", "alchemy"]:
 		return "res://assets/impact/props/barrel.glb"
-	if kind in ["shelf", "counter", "display", "storage", "furniture", "sawmill", "bench", "workshop", "register", "research_desk"]:
+	if kind in ["counter", "storage", "furniture", "sawmill", "bench", "workshop", "register", "research_desk"]:
 		return "res://assets/impact/props/crate.glb"
 	return ""
+
+func _meshy_path(asset_id: String) -> String:
+	return "res://assets/meshy/downloads/%s.glb" % asset_id
+
+func _stock_bits(loc: String) -> String:
+	var bag: Dictionary = session.ledger.locations.get(loc, {})
+	var bits: PackedStringArray = []
+	for item in bag.keys():
+		bits.append("%s=%s" % [str(item), str(bag[item])])
+	bits.sort()
+	return ",".join(bits)
+
+func _board_tops(kind: String, h: float) -> Array:
+	# Height of each surface goods sit on, measured from the floor.
+	var fractions: Array = [0.92]
+	if kind == "short_shelf":
+		# The Meshy piece is a low case: an open lower board near 67% and a top near the rim.
+		fractions = [0.67, 1.01]
+	elif kind == "shelf":
+		fractions = [0.30, 0.58, 0.86]
+	var tops: Array = []
+	for fraction in fractions:
+		tops.append(h * float(fraction))
+	return tops
+
+func _stock_slots(piece: Dictionary) -> Array:
+	var kind := str(piece["kind"])
+	var w := float(piece["w"])
+	var h := float(piece["h"])
+	var d := float(piece["d"])
+	var layers: Array = _board_tops(kind, h)
+	var cap := int(piece.get("display", {}).get("capacity", 8))
+	if cap < 1:
+		cap = layers.size()
+	var per := maxi(1, int(ceil(float(cap) / float(layers.size()))))
+	var span := w * 0.62
+	var slots: Array = []
+	for layer_y in layers:
+		for col in per:
+			var x := 0.0 if per == 1 else lerpf(-span * 0.5, span * 0.5, float(col) / float(per - 1))
+			slots.append(Vector3(x, float(layer_y), d * 0.04))
+	return slots
+
+func _build_rack(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var h := float(piece["h"])
+	var d := float(piece["d"])
+	var mat := _mat_tex("wood", Vector3(maxf(w, 0.4), maxf(h, 0.4), 1.0), Color(0.92, 0.78, 0.58))
+	var post := 0.07
+	for side in [-1.0, 1.0]:
+		var upright := MeshInstance3D.new()
+		var upright_box := BoxMesh.new()
+		upright_box.size = Vector3(post, h, d * 0.82)
+		upright.mesh = upright_box
+		upright.position = Vector3(side * (w * 0.5 - post * 0.5), h * 0.5, 0)
+		upright.material_override = mat
+		root.add_child(upright)
+	var back := MeshInstance3D.new()
+	var back_box := BoxMesh.new()
+	back_box.size = Vector3(w, h, 0.045)
+	back.mesh = back_box
+	back.position = Vector3(0, h * 0.5, -d * 0.38)
+	back.material_override = mat
+	root.add_child(back)
+	var thick := 0.045
+	for top_y in _board_tops(str(piece["kind"]), h):
+		var board := MeshInstance3D.new()
+		var board_box := BoxMesh.new()
+		board_box.size = Vector3(maxf(w - post * 2.2, 0.2), thick, d * 0.86)
+		board.mesh = board_box
+		board.position = Vector3(0, float(top_y) - thick * 0.5, 0.02)
+		board.material_override = mat
+		root.add_child(board)
+
+func _build_plinth(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var h := float(piece["h"])
+	var d := float(piece["d"])
+	var mat := _mat_tex("paleStone", Vector3(maxf(w, 0.4), maxf(h, 0.4), 1.0), Color(0.9, 0.86, 0.78))
+	var column := MeshInstance3D.new()
+	var column_box := BoxMesh.new()
+	column_box.size = Vector3(w * 0.55, h * 0.78, d * 0.55)
+	column.mesh = column_box
+	column.position = Vector3(0, h * 0.39, 0)
+	column.material_override = mat
+	root.add_child(column)
+	var top := MeshInstance3D.new()
+	var top_box := BoxMesh.new()
+	var thick := 0.07
+	top_box.size = Vector3(w * 0.92, thick, d * 0.92)
+	top.mesh = top_box
+	var top_y: float = _board_tops("display", h)[0]
+	top.position = Vector3(0, top_y - thick * 0.5, 0)
+	top.material_override = mat
+	root.add_child(top)
+
+func _add_stock(root: Node3D, piece: Dictionary) -> void:
+	var loc := "loc:" + str(piece["id"])
+	var bag: Dictionary = session.ledger.locations.get(loc, {})
+	var slots: Array = _stock_slots(piece)
+	var items: Array = bag.keys()
+	items.sort()
+	var n := 0
+	for item in items:
+		var qty := int(bag[item])
+		for _i in qty:
+			if n >= slots.size():
+				return
+			_add_good(root, piece, str(item), slots[n], n)
+			n += 1
+
+func _good_height(piece: Dictionary) -> float:
+	var kind := str(piece["kind"])
+	if kind == "short_shelf":
+		return 0.18
+	if kind == "display":
+		return 0.34
+	return 0.28
+
+func _add_good(root: Node3D, piece: Dictionary, item: String, at: Vector3, index: int) -> void:
+	var holder := Node3D.new()
+	holder.name = "good_%d" % index
+	holder.position = at
+	root.add_child(holder)
+	var fit := _good_height(piece)
+	if _attach_glb(holder, _meshy_path(item), fit, "", true):
+		_show_albedo(holder)
+		return
+	var mesh := MeshInstance3D.new()
+	mesh.name = "fallback"
+	var mat := StandardMaterial3D.new()
+	mat.roughness = 0.55
+	match item:
+		"healing_potion":
+			var bottle := CylinderMesh.new()
+			bottle.top_radius = 0.045
+			bottle.bottom_radius = 0.055
+			bottle.height = fit * 0.8
+			mesh.mesh = bottle
+			mesh.position = Vector3(0, fit * 0.4, 0)
+			mat.albedo_color = Color(0.78, 0.14, 0.18)
+		"iron_blade":
+			var blade := BoxMesh.new()
+			blade.size = Vector3(0.04, fit, 0.012)
+			mesh.mesh = blade
+			mesh.position = Vector3(0, fit * 0.5, 0)
+			mat.albedo_color = Color(0.75, 0.78, 0.82)
+			mat.metallic = 0.35
+		"lantern":
+			var lamp := BoxMesh.new()
+			lamp.size = Vector3(fit * 0.45, fit * 0.7, fit * 0.45)
+			mesh.mesh = lamp
+			mesh.position = Vector3(0, fit * 0.35, 0)
+			mat.albedo_color = Color(0.98, 0.82, 0.35)
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.72, 0.28)
+			mat.emission_energy_multiplier = 0.35
+		"spirit_staff":
+			var staff := CylinderMesh.new()
+			staff.top_radius = 0.02
+			staff.bottom_radius = 0.025
+			staff.height = fit
+			mesh.mesh = staff
+			mesh.position = Vector3(0, fit * 0.5, 0)
+			mat.albedo_color = Color(0.45, 0.62, 0.85)
+		_:
+			var charm := SphereMesh.new()
+			charm.radius = fit * 0.28
+			charm.height = fit * 0.56
+			mesh.mesh = charm
+			mesh.position = Vector3(0, fit * 0.28, 0)
+			mat.albedo_color = Color(0.78, 0.52, 0.22)
+	mesh.material_override = mat
+	holder.add_child(mesh)
+
+func _show_albedo(node: Node) -> void:
+	# gl_compatibility paints a raw metallic PBR map black or white. Keep the
+	# Meshy color texture and drop the metal response so the goods stay readable.
+	if node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		if mesh.mesh != null:
+			for s in mesh.mesh.get_surface_count():
+				var source := mesh.get_active_material(s) as StandardMaterial3D
+				if source == null:
+					continue
+				var copy := source.duplicate() as StandardMaterial3D
+				if copy.albedo_texture != null:
+					copy.albedo_color = Color.WHITE
+				copy.metallic = 0.0
+				copy.roughness = maxf(copy.roughness, 0.55)
+				copy.emission_enabled = false
+				mesh.set_surface_override_material(s, copy)
+	for child in node.get_children():
+		_show_albedo(child)
 
 func _side_collider(root: Node3D, w: float, h: float, d: float) -> void:
 	for side in [-1.0, 1.0]:
@@ -933,7 +1145,7 @@ func _sync_exhibits() -> void:
 			hired = true
 	exhibit_dog.visible = not hired
 
-func _attach_glb(root: Node3D, path: String, height: float, clip: String) -> bool:
+func _attach_glb(root: Node3D, path: String, height: float, clip: String, center_xz: bool = false) -> bool:
 	if path == "":
 		return false
 	# An exported pack keeps the imported scene, not the source .glb. On a phone
@@ -953,7 +1165,12 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String) -> boo
 		if box.size.y > 0.01:
 			var fitted := height / box.size.y
 			inst.scale = Vector3.ONE * fitted
-			inst.position = Vector3(0, -box.position.y * fitted, 0)
+			var ox := 0.0
+			var oz := 0.0
+			if center_xz:
+				ox = -(box.position.x + box.size.x * 0.5) * fitted
+				oz = -(box.position.z + box.size.z * 0.5) * fitted
+			inst.position = Vector3(ox, -box.position.y * fitted, oz)
 	var anim := _find_anim(inst)
 	if anim != null:
 		var start := clip if clip != "" and anim.has_animation(clip) else _best_clip(anim, false)

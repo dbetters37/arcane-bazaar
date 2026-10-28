@@ -45,6 +45,8 @@ func _paint(img: Image, key: String) -> void:
 	match id:
 		"shelf":
 			_shelf(img)
+		"short_shelf":
+			_short_shelf(img)
 		"display":
 			_plinth(img)
 		"door":
@@ -167,6 +169,17 @@ func _shelf(img: Image) -> void:
 	_rect(img, 14, 50, 36, 6, dark)
 	_rect(img, 20, 14, 8, 8, Color(0.7, 0.18, 0.16))
 	_rect(img, 34, 26, 10, 10, Color(0.25, 0.45, 0.3))
+
+func _short_shelf(img: Image) -> void:
+	var wood := Color(0.62, 0.42, 0.22)
+	var dark := Color(0.36, 0.2, 0.1)
+	_rect(img, 12, 22, 7, 32, wood)
+	_rect(img, 45, 22, 7, 32, wood)
+	_rect(img, 12, 22, 40, 6, wood)
+	_rect(img, 16, 34, 32, 5, dark)
+	_rect(img, 16, 48, 32, 6, dark)
+	_rect(img, 22, 26, 7, 7, Color(0.78, 0.16, 0.16))
+	_rect(img, 34, 38, 8, 8, Color(0.28, 0.48, 0.32))
 
 func _plinth(img: Image) -> void:
 	var stone := Color(0.72, 0.66, 0.56)

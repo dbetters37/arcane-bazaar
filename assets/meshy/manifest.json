@@ -5,6 +5,42 @@
       "refine_task": "01a184b8-9d02-711e-a65b-0755313a76d7",
       "glb": "assets/meshy/downloads/gold_coin.glb",
       "prompt": "A single round gold coin, face forward, thick rim, embossed sun in the center, shiny yellow metal, game asset, isolated, no text, no base plate"
+    },
+    "short_shelf": {
+      "preview_task": "01a184e4-ec6b-7623-bda0-2ddab3fa57d8",
+      "refine_task": "01a184e5-a9cd-71c8-8b2d-ee0a2f3a7e21",
+      "glb": "assets/meshy/downloads/short_shelf.glb",
+      "prompt": "A small low wooden shop bookcase with exactly two empty horizontal shelves, open front, light oak, simple rectangular sides, no objects on the shelves, no books, no bottles, no ground, no floor, no podium, game asset, single object, no text"
+    },
+    "wooden_charm": {
+      "preview_task": "01a184e6-626e-74f4-99c4-45ff21ca5077",
+      "refine_task": "01a184e6-dede-76cb-84b2-c1de10d8c7e3",
+      "glb": "assets/meshy/downloads/wooden_charm.glb",
+      "prompt": "A single small hand-carved wooden charm, round disc with a sun cut into the face, warm oak, short hanging loop on top, game asset, isolated, no text, no base plate, no ground"
+    },
+    "healing_potion": {
+      "preview_task": "01a184e7-6690-7136-b327-071562d7747b",
+      "refine_task": "01a184e7-f31a-724b-bbfb-2214b88363f5",
+      "glb": "assets/meshy/downloads/healing_potion.glb",
+      "prompt": "A single small round glass potion bottle filled with bright red liquid, cork stopper, no label, game asset, isolated, no text, no base plate, no ground"
+    },
+    "iron_blade": {
+      "preview_task": "01a184e8-79e5-7749-94f8-514819912161",
+      "refine_task": "01a184e8-e59e-71d2-b50d-3aca1faa570c",
+      "glb": "assets/meshy/downloads/iron_blade.glb",
+      "prompt": "A single short iron sword standing upright, simple crossguard, leather grip, steel blade, game asset, isolated, no text, no base plate, no ground, no scabbard"
+    },
+    "lantern": {
+      "preview_task": "01a184e9-4b4b-7480-b013-9b6bfd06c2ce",
+      "refine_task": "01a184e9-f8ff-70f1-86d7-4ddd7b5ad78c",
+      "glb": "assets/meshy/downloads/lantern.glb",
+      "prompt": "A single small crystal lantern, brass frame, glass panes, warm candle glow inside, game asset, isolated, no text, no base plate, no ground"
+    },
+    "spirit_staff": {
+      "preview_task": "01a184ea-7015-7375-a576-468fd046f6b4",
+      "refine_task": "01a184ea-eca8-7309-b7c2-ad16166cb637",
+      "glb": "assets/meshy/downloads/spirit_staff.glb",
+      "prompt": "A single short wooden spirit staff, crooked branch shaft, pale blue crystal orb at the top, game asset, isolated, no text, no base plate, no ground"
     }
   },
   "note": "Filled by tools/meshy_pipeline.py after a real Meshy run. Empty means the game is using procedural stand-ins."

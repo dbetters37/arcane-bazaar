@@ -588,6 +588,7 @@ func _catalog() -> void:
 	tabs.add_theme_constant_override("separation", 10)
 	catalog.add_child(tabs)
 	catalog_tab_buttons["restock"] = _catalog_tab_button(tabs, "Restock", "restock")
+	catalog_tab_buttons["shelves"] = _catalog_tab_button(tabs, "Shelves", "shelves")
 	catalog_tab_buttons["furniture"] = _catalog_tab_button(tabs, "Furniture", "furniture")
 	var close := _small("Close", func() -> void: catalog.visible = false)
 	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -613,7 +614,7 @@ func _catalog() -> void:
 
 func _catalog_tab_button(parent: HBoxContainer, text: String, tab: String) -> Button:
 	var button := _small(text, _select_catalog_tab.bind(tab))
-	button.custom_minimum_size = Vector2(156, 44)
+	button.custom_minimum_size = Vector2(132, 44)
 	button.toggle_mode = true
 	parent.add_child(button)
 	return button
@@ -634,8 +635,10 @@ func _paint_catalog_tabs() -> void:
 		return
 	if catalog_tab == "restock":
 		catalog_blurb.text = "Restock. These goods arrive in a box. Carry it to a shelf and unload it."
+	elif catalog_tab == "shelves":
+		catalog_blurb.text = "Shelves. These hold goods, and stock sits on the boards."
 	else:
-		catalog_blurb.text = "Furniture you put items on."
+		catalog_blurb.text = "Furniture. Counters and fittings. Shelves are their own tab."
 
 func _toggle_catalog() -> void:
 	catalog.visible = not catalog.visible
@@ -660,6 +663,12 @@ func _refresh_catalog() -> void:
 			catalog_grid.add_child(_stock_card(str(item_id)))
 		if session.stock_kinds().is_empty():
 			catalog_grid.add_child(_line("No goods to restock yet."))
+	elif catalog_tab == "shelves":
+		var shelves: Array = session.shelves_kinds()
+		for kind in shelves:
+			catalog_grid.add_child(_catalog_card(str(kind)))
+		if shelves.is_empty():
+			catalog_grid.add_child(_line("No shelves to order yet."))
 	else:
 		var kinds: Array = session.furniture_kinds()
 		for kind in kinds:

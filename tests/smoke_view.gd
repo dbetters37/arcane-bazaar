@@ -64,18 +64,27 @@ func _go() -> void:
 		print("SMOKE_FAIL restock tab ", restock_names)
 		quit(1)
 		return
+	if not await _press(world, "Shelves"):
+		print("SMOKE_FAIL Shelves tab")
+		quit(1)
+		return
+	var shelf_names := _label_texts(world.hud.catalog_grid)
+	var shelf_blob := "\n".join(shelf_names)
+	if not shelf_names.has("Shelf") or not shelf_names.has("Short shelf") or not shelf_names.has("Display plinth") or shelf_names.has("Wooden Charm") or shelf_names.has("Wall") or shelf_names.has("Counter") or shelf_blob.find("Put items on this") < 0:
+		print("SMOKE_FAIL shelves tab ", shelf_names)
+		quit(1)
+		return
+	if shelf_names[0] != "Shelf":
+		print("SMOKE_FAIL shelf is not the first shelves card ", shelf_names[0])
+		quit(1)
+		return
 	if not await _press(world, "Furniture"):
 		print("SMOKE_FAIL Furniture tab")
 		quit(1)
 		return
 	var furniture_names := _label_texts(world.hud.catalog_grid)
-	var furniture_blob := "\n".join(furniture_names)
-	if not furniture_names.has("Shelf") or not furniture_names.has("Display plinth") or furniture_names.has("Wooden Charm") or furniture_names.has("Wall") or furniture_blob.find("Put items on this") < 0:
+	if not furniture_names.has("Counter") or furniture_names.has("Shelf") or furniture_names.has("Short shelf") or furniture_names.has("Wooden Charm") or furniture_names.has("Wall"):
 		print("SMOKE_FAIL furniture tab ", furniture_names)
-		quit(1)
-		return
-	if furniture_names[0] != "Shelf":
-		print("SMOKE_FAIL shelf is not the first furniture card ", furniture_names[0])
 		quit(1)
 		return
 	if not await _press(world, "Restock"):
@@ -208,8 +217,26 @@ func _go() -> void:
 		print("SMOKE_FAIL shelf was not restocked")
 		quit(1)
 		return
+	world.piece_sig = ""
+	world._sync_pieces()
+	await process_frame
+	await process_frame
+	var rack := world.areas["shop"].get_node_or_null("piece_" + game.session.shelf_id) as Node3D
+	var shown := 0 if rack == null else _named_prefix(rack, "good_")
+	if shown < 2:
+		print("SMOKE_FAIL stocked charms are not sitting on the shelf ", shown)
+		quit(1)
+		return
 	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)
+
+func _named_prefix(node: Node, prefix: String) -> int:
+	var n := 0
+	if str(node.name).begins_with(prefix):
+		n += 1
+	for child in node.get_children():
+		n += _named_prefix(child, prefix)
+	return n
 
 func _press(world, text: String) -> bool:
 	var button := _button_named(world.hud, text)
