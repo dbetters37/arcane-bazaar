@@ -411,7 +411,7 @@ func _teleport_player() -> void:
 func _dress(area: String) -> void:
 	var size := 40.0
 	if area == "shop":
-		size = 22.0
+		size = session.SHOP_FLOOR_HALF
 	elif area == "expedition":
 		size = 16.0
 	var ground := MeshInstance3D.new()
@@ -494,7 +494,8 @@ func _sync_area() -> void:
 	if area == "shop":
 		sky = Color(0.22, 0.18, 0.16)
 		fog = Color(0.3, 0.24, 0.2)
-		env.fog_density = 0.01
+		# Light enough that a customer on the south rim of the white floor still reads from the door.
+		env.fog_density = 0.0035
 	elif area == "forest":
 		sky = Color(0.32, 0.42, 0.36)
 		fog = Color(0.4, 0.5, 0.4)
@@ -818,7 +819,7 @@ func _sync_actors() -> void:
 				continue
 			keep[str(c["id"])] = true
 			var node2 := _actor(str(c["id"]), Color(0.72, 0.62, 0.48), 1.65, "", _pick(VILLAGERS, str(c["id"])))
-			node2.position = c["pos"]
+			node2.position = c["pos"] + Vector3(0, 0.06, 0)
 			_pose_actor(node2)
 			var face_at: Vector3 = c["dest"]
 			if node2.position.distance_to(face_at) < 0.35:

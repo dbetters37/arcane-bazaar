@@ -5,6 +5,7 @@ extends RefCounted
 ## Ticking does not depend on which area is on screen.
 
 const SAVE_VERSION := 2
+const SHOP_FLOOR_HALF := 22.0
 const DAY_OPEN_HOUR := 8.0
 const DAY_CLOSE_HOUR := 21.0
 
@@ -68,7 +69,7 @@ var shop_gate := Vector3(0, 0, 4)
 var street_inside := Vector3(0, 0, -3)
 var checkpoint := {"area": "shop", "pos": Vector3(0, 0, 0), "floor": 0}
 var bounds := {
-	"shop": {"min": Vector2(-12, -18), "max": Vector2(12, 12)},
+	"shop": {"min": Vector2(-22, -22), "max": Vector2(22, 22)},
 	"meadow": {"min": Vector2(-36, -36), "max": Vector2(36, 36)},
 	"forest": {"min": Vector2(-28, -28), "max": Vector2(28, 28)},
 	"crystal": {"min": Vector2(-28, -28), "max": Vector2(28, 28)},
@@ -1962,6 +1963,7 @@ func start_day() -> String:
 	hours["closed"] = false
 	hours["always"] = false
 	_set_front_open(true)
+	spawn_cd = 0.0
 	_post("The shop light is on. Day %d starts at 8:00 AM. The front door is open." % day_number)
 	return "ok"
 
@@ -2377,16 +2379,12 @@ func _spawn_customer(forced: bool) -> String:
 		"extra_chance": 0.55,
 		"coin": 0.0,
 	}
-	if not _choose_good(c):
-		c["phase"] = "leave"
-		c["dest"] = c["pos"]
-		c["path"] = []
-	else:
-		c["phase"] = "approach"
-		c["lane"] = c["pos"].x
-		c["dest"] = Vector3(c["pos"].x, 0, _door_mouth().z)
-		c["path"] = []
-		c["path_i"] = 0
+	_choose_good(c)
+	c["lane"] = c["pos"].x
+	c["phase"] = "approach"
+	c["dest"] = Vector3(c["pos"].x, 0, _door_mouth().z)
+	c["path"] = []
+	c["path_i"] = 0
 	customers.append(c)
 	return str(c["id"])
 
@@ -2395,14 +2393,14 @@ func _customer_interval() -> float:
 	return 18.0 * (70.0 / float(reputation + 30)) / 1.4
 
 func _map_edge() -> Vector3:
-	var b: Dictionary = bounds["shop"]
-	var mn: Vector2 = b["min"]
-	return Vector3(0, 0, mn.y + 1.15)
+	# Just inside the rim of the white shop floor, which is a plane of this half-size.
+	return Vector3(0, 0, -SHOP_FLOOR_HALF + 0.85)
 
 func _spawn_point() -> Vector3:
-	var edge := _map_edge()
-	var lane := customers.size() % 3 - 1
-	return Vector3(float(lane) * 1.45, 0, edge.z)
+	# Center lane first, so the first customer stands in the doorway's view on the south rim.
+	var lanes: Array = [0.0, -2.8, 2.8, -5.2, 5.2]
+	var lane: float = lanes[customers.size() % lanes.size()]
+	return Vector3(lane, 0, _map_edge().z)
 
 func _door_mouth() -> Vector3:
 	var door := get_piece(front_door_id)
@@ -2427,8 +2425,11 @@ func _aim_shelf(c: Dictionary) -> void:
 func _ensure_approach() -> void:
 	var b: Dictionary = bounds["shop"]
 	var mn: Vector2 = b["min"]
-	if mn.y > -17.5:
-		bounds["shop"]["min"] = Vector2(mn.x, -18)
+	var mx: Vector2 = b["max"]
+	bounds["shop"] = {
+		"min": Vector2(minf(mn.x, -SHOP_FLOOR_HALF), minf(mn.y, -SHOP_FLOOR_HALF)),
+		"max": Vector2(maxf(mx.x, SHOP_FLOOR_HALF), maxf(mx.y, SHOP_FLOOR_HALF)),
+	}
 	for z in [-16, -14, -12, -10]:
 		for x in [-2, 0, 2]:
 			var occupied := false

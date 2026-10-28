@@ -547,8 +547,9 @@ func _shoppers(session_script) -> void:
 	var edge: Vector3 = crowd._map_edge()
 	for c in crowd.customers:
 		var at: Vector3 = c["pos"]
-		expect(at.z < -15.0, "customers spawn at the south edge of the shop map")
-		expect(absf(at.z - edge.z) < 0.2, "the spawn sits on the map edge")
+		expect(at.z < -20.0, "customers spawn at the south edge of the white floor")
+		expect(absf(at.z - edge.z) < 0.2, "the spawn sits on the white floor rim")
+		expect(absf(at.z - (-crowd.SHOP_FLOOR_HALF)) < 1.2, "the spawn is on the white floor, not past it")
 		expect(str(c["phase"]) == "approach", "a new customer walks up before entering")
 	crowd.spawn_test_customer()
 	crowd.spawn_test_customer()
@@ -561,7 +562,7 @@ func _shoppers(session_script) -> void:
 	var walker: Dictionary = crowd.customers[0]
 	var saw_street := false
 	var through_door := false
-	for i in range(50):
+	for i in range(80):
 		crowd.tick(0.4)
 		var here: Vector3 = walker["pos"]
 		if here.z < -8.0:
@@ -641,6 +642,16 @@ func _shoppers(session_script) -> void:
 			break
 		multi.tick(1.0)
 	expect(left, "the customer walks out after paying")
+	var bare = session_script.new()
+	bare.new_game("kitsune")
+	bare.start_day()
+	bare.tick(0.2)
+	expect(bare.customers.size() >= 1, "a customer still appears when the shelves are empty")
+	var rim: Vector3 = bare.customers[0]["pos"]
+	expect(rim.z < -20.0, "an empty-handed customer still starts on the white floor rim")
+	bare.tick(1.0)
+	expect(bare.customers.size() >= 1, "an empty shelf does not erase the customer")
+	expect(str(bare.customers[0]["phase"]) == "approach", "they walk the white floor toward the door anyway")
 
 func _stick() -> void:
 	var hud_script = load("res://scripts/presentation/hud.gd")

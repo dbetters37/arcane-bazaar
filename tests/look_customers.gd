@@ -13,19 +13,20 @@ func _go() -> void:
 	game.session.view_area = "shop"
 	for i in 3:
 		game.session.spawn_test_customer()
-	game.session.tick(1.5)
 	var world = load("res://scripts/presentation/world.gd").new()
 	root.add_child(world)
-	for i in 8:
-		await process_frame
 	world.set_process(false)
 	world.set_physics_process(false)
+	for i in 4:
+		await process_frame
 	world._sync_pieces()
 	world._sync_actors()
 	_report(world, "street")
 	world.cam.current = true
-	world.cam.global_position = Vector3(4.2, 5.4, -18.2)
-	world.cam.look_at(Vector3(0, 1.1, -9.5), Vector3.UP)
+	world.cam.far = 120.0
+	# South of the white floor, looking north, so the rim is the line under their feet.
+	world.cam.global_position = Vector3(7.5, 4.2, -32.0)
+	world.cam.look_at(Vector3(0.0, 0.8, -16.0), Vector3.UP)
 	await _shot(world, "/tmp/customers_street.png")
 	var flashed := false
 	for i in range(80):
