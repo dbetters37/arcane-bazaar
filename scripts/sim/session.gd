@@ -68,7 +68,7 @@ var shop_gate := Vector3(0, 0, 4)
 var street_inside := Vector3(0, 0, -3)
 var checkpoint := {"area": "shop", "pos": Vector3(0, 0, 0), "floor": 0}
 var bounds := {
-	"shop": {"min": Vector2(-12, -10), "max": Vector2(12, 12)},
+	"shop": {"min": Vector2(-12, -18), "max": Vector2(12, 12)},
 	"meadow": {"min": Vector2(-36, -36), "max": Vector2(36, 36)},
 	"forest": {"min": Vector2(-28, -28), "max": Vector2(28, 28)},
 	"crystal": {"min": Vector2(-28, -28), "max": Vector2(28, 28)},
@@ -237,12 +237,17 @@ func _build_starter() -> void:
 	for z in [-4, -2, 0, 2, 4, 6]:
 		_spawn("wall", "shop", Vector3(-8, 0, z), 1, 0, true)
 		_spawn("wall", "shop", Vector3(8, 0, z), 1, 0, true)
+	_spawn("wall", "shop", Vector3(-8, 0, -6), 1, 0, true)
+	_spawn("wall", "shop", Vector3(8, 0, -6), 1, 0, true)
 	var front := _spawn("door", "shop", Vector3(0, 0, -6), 0, 0, true)
 	front["name"] = "Front door"
 	front["open"] = false
 	front_door_id = str(front["id"])
 	for x in [-2, 0, 2]:
 		_spawn("floor", "shop", Vector3(x, 0, -8), 0, 0, true)
+	for z in [-16, -14, -12, -10]:
+		for x in [-2, 0, 2]:
+			_spawn("floor", "shop", Vector3(x, 0, z), 0, 0, true)
 	var door := _spawn("impossible_door", "shop", Vector3(0, 0, 5.2), 0, 0, true)
 	portal_id = str(door["id"])
 	shop_gate = door["pos"]
@@ -2313,14 +2318,14 @@ func _tick_customers(dt: float) -> void:
 			if str(c["phase"]) != "leave":
 				_release_hold(c)
 				c["phase"] = "leave"
-				c["dest"] = Vector3(0, 0, -7.4)
+				c["dest"] = _map_edge()
 				c["path"] = []
 		_move_customers(dt)
 		_drop_gone()
 		return
 	spawn_cd -= dt
-	var interval := 18.0 * (70.0 / float(reputation + 30))
-	if spawn_cd <= 0.0 and customers.size() < 5:
+	var interval := _customer_interval()
+	if spawn_cd <= 0.0 and customers.size() < 6:
 		spawn_cd = interval
 		_spawn_customer(false)
 	_send_cashier()
@@ -2356,10 +2361,10 @@ func _spawn_customer(forced: bool) -> String:
 		"tags": picked["tags"],
 		"patience": float(picked["patience"]),
 		"max_patience": float(picked["patience"]),
-		"pos": street_inside,
+		"pos": _spawn_point(),
 		"floor": 0,
-		"phase": "to_shelf",
-		"dest": street_inside,
+		"phase": "approach",
+		"dest": _door_mouth(),
 		"path": [],
 		"path_i": 0,
 		"display_id": "",
@@ -2370,12 +2375,83 @@ func _spawn_customer(forced: bool) -> String:
 		"wait": 0.0,
 		"gone": false,
 		"extra_chance": 0.55,
+		"coin": 0.0,
 	}
 	if not _choose_good(c):
 		c["phase"] = "leave"
-		c["dest"] = street_inside + Vector3(0, 0, -4)
+		c["dest"] = c["pos"]
+		c["path"] = []
+	else:
+		c["phase"] = "approach"
+		c["lane"] = c["pos"].x
+		c["dest"] = Vector3(c["pos"].x, 0, _door_mouth().z)
+		c["path"] = []
+		c["path_i"] = 0
 	customers.append(c)
 	return str(c["id"])
+
+func _customer_interval() -> float:
+	# 40% more often than the old 18-second reputation curve.
+	return 18.0 * (70.0 / float(reputation + 30)) / 1.4
+
+func _map_edge() -> Vector3:
+	var b: Dictionary = bounds["shop"]
+	var mn: Vector2 = b["min"]
+	return Vector3(0, 0, mn.y + 1.15)
+
+func _spawn_point() -> Vector3:
+	var edge := _map_edge()
+	var lane := customers.size() % 3 - 1
+	return Vector3(float(lane) * 1.45, 0, edge.z)
+
+func _door_mouth() -> Vector3:
+	var door := get_piece(front_door_id)
+	if door.is_empty():
+		return Vector3(0, 0, -7.3)
+	return door["pos"] + Vector3(0, 0, -1.35)
+
+func _aim_shelf(c: Dictionary) -> void:
+	var piece := get_piece(str(c.get("display_id", "")))
+	if piece.is_empty():
+		if not _choose_good(c):
+			c["phase"] = "leave"
+			c["dest"] = _map_edge()
+			c["path"] = []
+		return
+	c["phase"] = "to_shelf"
+	c["dest"] = piece["pos"] + Vector3(0, 0, 1.2)
+	c["path"] = []
+	c["path_i"] = 0
+	c["wait"] = 0.0
+
+func _ensure_approach() -> void:
+	var b: Dictionary = bounds["shop"]
+	var mn: Vector2 = b["min"]
+	if mn.y > -17.5:
+		bounds["shop"]["min"] = Vector2(mn.x, -18)
+	for z in [-16, -14, -12, -10]:
+		for x in [-2, 0, 2]:
+			var occupied := false
+			for piece in pieces:
+				if str(piece.get("kind", "")) != "floor" or str(piece.get("area", "")) != "shop":
+					continue
+				var at: Vector3 = piece["pos"]
+				if absf(at.x - float(x)) < 0.2 and absf(at.z - float(z)) < 0.2:
+					occupied = true
+					break
+			if not occupied:
+				_spawn("floor", "shop", Vector3(x, 0, z), 0, 0, true)
+	for x in [-8, 8]:
+		var sealed := false
+		for piece in pieces:
+			if str(piece.get("kind", "")) != "wall" or str(piece.get("area", "")) != "shop":
+				continue
+			var at: Vector3 = piece["pos"]
+			if absf(at.x - float(x)) < 0.2 and absf(at.z + 6.0) < 0.2:
+				sealed = true
+				break
+		if not sealed:
+			_spawn("wall", "shop", Vector3(x, 0, -6), 1, 0, true)
 
 func _choose_good(c: Dictionary) -> bool:
 	var offers := _offerings(c, {})
@@ -2468,6 +2544,12 @@ func _assign_line(c: Dictionary, offer: Dictionary) -> void:
 func customer_blurb(c: Dictionary) -> String:
 	var kind := str(c.get("type", "customer"))
 	var phase := str(c.get("phase", ""))
+	if float(c.get("coin", 0.0)) > 0.0:
+		return "%s\npaid" % kind
+	if phase == "approach":
+		return "%s\nwalking up" % kind
+	if phase == "enter":
+		return "%s\nentering" % kind
 	if phase == "pickup":
 		return "%s\npicking up %d" % [kind, int(c.get("qty", 1))]
 	if phase == "checkout":
@@ -2485,26 +2567,44 @@ func _available(piece: Dictionary, item: String) -> int:
 	return ledger.count("loc:" + str(piece["id"]), item) - held
 
 func _customer_speed() -> float:
-	# Was 2.6. Shoppers walk 30% slower while they carry a basket around the room.
-	return 2.6 * 0.7
+	# 2.6, then 30% slower, then another 10% slower.
+	return 2.6 * 0.7 * 0.9
 
 func _move_customers(dt: float) -> void:
 	var reg := _first_kind("register")
 	for c in customers:
 		var phase := str(c["phase"])
+		if float(c.get("coin", 0.0)) > 0.0:
+			c["coin"] = maxf(0.0, float(c["coin"]) - dt)
 		var holding := not (c.get("basket", []) as Array).is_empty() or int(c.get("qty", 0)) > 0
-		if phase != "leave" and phase != "checkout" and not holding:
+		if phase != "leave" and phase != "checkout" and phase != "approach" and phase != "enter" and not holding:
 			c["patience"] = float(c["patience"]) - dt
 			if float(c["patience"]) <= 0.0:
 				_release_hold(c)
 				c["phase"] = "leave"
-				c["dest"] = Vector3(0, 0, -7.4)
+				c["dest"] = _map_edge()
 				c["path"] = []
 				reputation = maxi(0, reputation - 1)
 		if _walk_customer(c, dt):
 			continue
 		phase = str(c["phase"])
-		if phase == "to_shelf":
+		if phase == "approach":
+			var door := get_piece(front_door_id)
+			if not door.is_empty() and not bool(door.get("open", false)):
+				continue
+			var mouth := _door_mouth()
+			if absf((c["pos"] as Vector3).x - mouth.x) > 0.45:
+				c["dest"] = mouth
+				c["path"] = []
+				c["path_i"] = 0
+				continue
+			c["phase"] = "enter"
+			c["dest"] = street_inside
+			c["path"] = []
+			c["path_i"] = 0
+		elif phase == "enter":
+			_aim_shelf(c)
+		elif phase == "to_shelf":
 			c["phase"] = "pickup"
 			c["wait"] = 0.0
 		elif phase == "pickup":
@@ -2596,7 +2696,7 @@ func _send_checkout(c: Dictionary, reg: Dictionary) -> void:
 		if not _choose_good(c):
 			_release_hold(c)
 			c["phase"] = "leave"
-			c["dest"] = Vector3(0, 0, -7.4)
+			c["dest"] = _map_edge()
 			c["path"] = []
 		return
 	if reg.is_empty():
@@ -2637,7 +2737,7 @@ func _complete_sale(c: Dictionary) -> void:
 	_release_hold(c)
 	if total <= 0:
 		c["phase"] = "leave"
-		c["dest"] = Vector3(0, 0, -7.4)
+		c["dest"] = _map_edge()
 		c["path"] = []
 		c["gone"] = false
 		return
@@ -2653,8 +2753,9 @@ func _complete_sale(c: Dictionary) -> void:
 	elif not reg.is_empty() and _shopkeeper_near() != null:
 		who = "The counter"
 	_post("%s checked out a %s. They paid %d gold for %s." % [who, str(c["type"]), total, ", ".join(names)])
+	c["coin"] = 2.8
 	c["phase"] = "leave"
-	c["dest"] = Vector3(0, 0, -7.4)
+	c["dest"] = _map_edge()
 	c["path"] = []
 	c["path_i"] = 0
 	c["gone"] = false
@@ -3936,6 +4037,7 @@ func _apply_save(data: Dictionary) -> void:
 	rng.seed = int(data.get("rng", 1))
 	started = true
 	_ensure_doors()
+	_ensure_approach()
 	_rebuild_nav()
 
 func effect_ops() -> PackedStringArray:

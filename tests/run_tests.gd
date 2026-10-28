@@ -162,7 +162,7 @@ func _production(session_script) -> void:
 	if s._count_at("loc:" + s.shelf_id, "wooden_charm") <= 0:
 		s.grant("loc:" + s.shelf_id, "wooden_charm", 1)
 	s.spawn_test_customer()
-	s.tick(16.0)
+	s.tick(36.0)
 	var gained: int = int(s.shop_xp) - xp_mark
 	if s.shop_level != level_mark:
 		gained += 30
@@ -534,6 +534,45 @@ func _input_wood(s) -> int:
 	return n
 
 func _shoppers(session_script) -> void:
+	var crowd = session_script.new()
+	crowd.new_game("kitsune")
+	crowd.grant("loc:" + crowd.shelf_id, "wooden_charm", 6)
+	crowd.start_day()
+	var old_gap := 18.0 * (70.0 / float(crowd.reputation + 30))
+	expect(absf(crowd._customer_interval() - old_gap / 1.4) < 0.01, "customers arrive 40 percent more often")
+	crowd.spawn_cd = 0.0
+	crowd.tick(0.05)
+	expect(crowd.customers.size() >= 1, "the first customer of the day walks up")
+	expect(absf(crowd.spawn_cd - crowd._customer_interval()) < 0.08, "the next customer is queued on the shorter interval")
+	var edge: Vector3 = crowd._map_edge()
+	for c in crowd.customers:
+		var at: Vector3 = c["pos"]
+		expect(at.z < -15.0, "customers spawn at the south edge of the shop map")
+		expect(absf(at.z - edge.z) < 0.2, "the spawn sits on the map edge")
+		expect(str(c["phase"]) == "approach", "a new customer walks up before entering")
+	crowd.spawn_test_customer()
+	crowd.spawn_test_customer()
+	expect(crowd.customers.size() >= 3, "several customers can be out at once")
+	var outside := 0
+	for c in crowd.customers:
+		if (c["pos"] as Vector3).z < -15.0:
+			outside += 1
+	expect(outside >= 3, "the crowd is still on the street together")
+	var walker: Dictionary = crowd.customers[0]
+	var saw_street := false
+	var through_door := false
+	for i in range(50):
+		crowd.tick(0.4)
+		var here: Vector3 = walker["pos"]
+		if here.z < -8.0:
+			saw_street = true
+		if here.z > -7.4 and here.z < -5.2 and absf(here.x) < 1.25:
+			through_door = true
+		if str(walker["phase"]) == "to_shelf" or str(walker["phase"]) == "pickup":
+			break
+	expect(saw_street, "the customer is visible on the street before the door")
+	expect(through_door, "the customer enters through the front door")
+	expect((walker["pos"] as Vector3).z > -5.0, "the customer is inside after the door")
 	var pace = session_script.new()
 	pace.new_game("kitsune")
 	pace.grant("loc:" + pace.shelf_id, "wooden_charm", 2)
@@ -543,7 +582,7 @@ func _shoppers(session_script) -> void:
 	pace.tick(1.0)
 	var moved: float = pace.customers[0]["pos"].distance_to(start)
 	expect(moved > 0.5, "a customer walks toward the shelf")
-	expect(moved <= 2.6 * 0.7 * 1.0 + 0.2, "customer speed is 30 percent slower (moved %.2f)" % moved)
+	expect(moved <= 2.6 * 0.7 * 0.9 * 1.0 + 0.2, "customer speed is another 10 percent slower (moved %.2f)" % moved)
 	var far = session_script.new()
 	far.new_game("kitsune")
 	far.grant("loc:" + far.shelf_id, "wooden_charm", 2)
@@ -552,7 +591,7 @@ func _shoppers(session_script) -> void:
 	for w in far.workers:
 		w["suspended"] = true
 	far.spawn_test_customer()
-	for i in range(24):
+	for i in range(40):
 		far.tick(1.0)
 	expect(int(far.stats["sold"].get("wooden_charm", 0)) == 0, "nobody is paid until the shaman or a spirit is at the counter")
 	var waiting := false
@@ -563,9 +602,16 @@ func _shoppers(session_script) -> void:
 	var purse: int = int(far.ledger.gold)
 	far.player_pos = far._first_kind("register")["pos"]
 	far.view_area = "shop"
-	for i in range(4):
-		far.tick(1.0)
+	var flashed := false
+	for i in range(12):
+		far.tick(0.4)
+		for c in far.customers:
+			if float(c.get("coin", 0.0)) > 0.2:
+				flashed = true
+		if flashed and int(far.stats["sold"].get("wooden_charm", 0)) >= 1:
+			break
 	expect(int(far.stats["sold"].get("wooden_charm", 0)) >= 1, "the shaman at the counter checks the customer out")
+	expect(flashed, "a coin stays up over the customer who just paid")
 	expect(far.ledger.gold > purse, "the sale adds the price in gold")
 	var multi = session_script.new()
 	multi.new_game("kitsune")

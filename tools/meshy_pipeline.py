@@ -50,6 +50,12 @@ PROPS = [
     {"id": "impossible_door", "prompt": "Stylized low-poly ornate wooden door with a teal magical seam, game asset, single object"},
     {"id": "sigil_stone", "prompt": "Stylized low-poly circular stone sigil ring, glowing runes, game asset, single object"},
     {"id": "gateway", "prompt": "Stylized low-poly stone arch gateway, magical, game asset, single object"},
+    {
+        "id": "gold_coin",
+        "prompt": "A single round gold coin, face forward, thick rim, embossed sun in the center, shiny yellow metal, game asset, isolated, no text, no base plate",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
 ]
 
 
@@ -132,7 +138,7 @@ def _download(url: str, dest: Path) -> None:
     urllib.request.urlretrieve(url, dest)
 
 
-def execute(max_credits: int, key: str) -> int:
+def execute(max_credits: int, key: str, only: str = "") -> int:
     if max_credits <= 0:
         raise SystemExit("--max-credits must be a positive integer.")
     if not key:
@@ -141,7 +147,10 @@ def execute(max_credits: int, key: str) -> int:
         raise SystemExit("Refusing a Meshy key stored inside the repository.")
     manifest = load_manifest()
     spent = 0
+    wanted = {part.strip() for part in only.split(",") if part.strip()}
     for prop in PROPS:
+        if wanted and prop["id"] not in wanted:
+            continue
         entry = manifest.setdefault("assets", {}).setdefault(prop["id"], {})
         if entry.get("glb"):
             print(f"cached {prop['id']}")
@@ -149,12 +158,14 @@ def execute(max_credits: int, key: str) -> int:
         if spent >= max_credits:
             print(f"Stopped at the credit cap ({max_credits}) before {prop['id']}.")
             break
-        preview = _request("POST", f"{API}/v2/text-to-3d", key, {
+        preview_body = {
             "mode": "preview",
             "prompt": prop["prompt"],
             "art_style": "sculpture",
             "should_remesh": True,
-        })
+        }
+        preview_body.update(prop.get("preview", {}))
+        preview = _request("POST", f"{API}/v2/text-to-3d", key, preview_body)
         preview_id = str(preview.get("result", ""))
         preview_task = _poll(preview_id, key)
         spent += int(preview_task.get("consumed_credits", 0) or 0)
@@ -167,12 +178,14 @@ def execute(max_credits: int, key: str) -> int:
             save_manifest(manifest)
             print(f"Cap reached after the preview of {prop['id']}. Refine was not started.")
             break
-        refine = _request("POST", f"{API}/v2/text-to-3d", key, {
+        refine_body = {
             "mode": "refine",
             "preview_task_id": preview_id,
             "enable_pbr": True,
             "target_formats": ["glb"],
-        })
+        }
+        refine_body.update(prop.get("refine", {}))
+        refine = _request("POST", f"{API}/v2/text-to-3d", key, refine_body)
         refine_id = str(refine.get("result", ""))
         refine_task = _poll(refine_id, key)
         spent += int(refine_task.get("consumed_credits", 0) or 0)
@@ -203,14 +216,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Cache Meshy props for Shaman Shop")
     parser.add_argument("--execute", action="store_true", help="Actually call the API")
     parser.add_argument("--max-credits", type=int, default=0, help="Stop at this many reported credits")
+    parser.add_argument("--only", default="", help="Comma-separated prop ids to generate")
     args = parser.parse_args(argv)
     rows = plan(load_manifest())
+    if args.only:
+        wanted = {part.strip() for part in args.only.split(",") if part.strip()}
+        rows = [row for row in rows if row["id"] in wanted]
     print_plan(rows)
     if not args.execute:
         print("Dry run. No network calls were made.")
         return 0
     try:
-        execute(args.max_credits, load_key())
+        execute(args.max_credits, load_key(), args.only)
     except urllib.error.URLError as exc:
         print(f"Meshy request failed: {exc}", file=sys.stderr)
         return 2

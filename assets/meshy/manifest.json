@@ -1,4 +1,11 @@
 {
-  "assets": {},
+  "assets": {
+    "gold_coin": {
+      "preview_task": "01a184b8-1050-7063-8388-e4d27fa53822",
+      "refine_task": "01a184b8-9d02-711e-a65b-0755313a76d7",
+      "glb": "assets/meshy/downloads/gold_coin.glb",
+      "prompt": "A single round gold coin, face forward, thick rim, embossed sun in the center, shiny yellow metal, game asset, isolated, no text, no base plate"
+    }
+  },
   "note": "Filled by tools/meshy_pipeline.py after a real Meshy run. Empty means the game is using procedural stand-ins."
 }

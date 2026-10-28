@@ -411,7 +411,7 @@ func _teleport_player() -> void:
 func _dress(area: String) -> void:
 	var size := 40.0
 	if area == "shop":
-		size = 18.0
+		size = 22.0
 	elif area == "expedition":
 		size = 16.0
 	var ground := MeshInstance3D.new()
@@ -825,6 +825,7 @@ func _sync_actors() -> void:
 				face_at = player.global_position
 			_face_model(node2, face_at)
 			_set_label(node2, session.customer_blurb(c))
+			_sync_pay_coin(node2, c)
 		for sigil in session.sigils:
 			if str(sigil["area"]) != area:
 				continue
@@ -963,6 +964,67 @@ func _face_model(node: Node3D, target: Vector3) -> void:
 	if flat.length() < 0.2:
 		return
 	node.rotation.y = atan2(flat.x, flat.z)
+
+func _sync_pay_coin(actor: Node3D, c: Dictionary) -> void:
+	var show := float(c.get("coin", 0.0)) > 0.0
+	var coin := actor.get_node_or_null("pay_coin") as Node3D
+	if not show:
+		if coin != null:
+			coin.visible = false
+		return
+	if coin == null:
+		coin = Node3D.new()
+		coin.name = "pay_coin"
+		actor.add_child(coin)
+		if not _attach_glb(coin, "res://assets/meshy/downloads/gold_coin.glb", 0.55, ""):
+			var mesh := MeshInstance3D.new()
+			var disc := CylinderMesh.new()
+			disc.top_radius = 0.16
+			disc.bottom_radius = 0.16
+			disc.height = 0.045
+			mesh.mesh = disc
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.95, 0.78, 0.22)
+			mat.metallic = 0.85
+			mat.roughness = 0.28
+			mat.emission_enabled = true
+			mat.emission = Color(0.85, 0.62, 0.12)
+			mat.emission_energy_multiplier = 0.35
+			mesh.material_override = mat
+			coin.add_child(mesh)
+	coin.visible = true
+	if not bool(coin.get_meta("warmed", false)):
+		_warm_coin(coin)
+		coin.set_meta("warmed", true)
+	var life := 2.8
+	var age := life - float(c["coin"])
+	var pop := clampf(age * 5.0, 0.2, 1.0)
+	coin.position = Vector3(0, 2.15 + sin(age * 6.0) * 0.1, 0)
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		coin.look_at(cam.global_position, Vector3.UP)
+		coin.rotate_y(PI)
+	coin.rotate_object_local(Vector3.FORWARD, age * 7.0)
+	coin.scale = Vector3.ONE * pop
+
+func _warm_coin(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		if mesh.mesh != null:
+			for s in mesh.mesh.get_surface_count():
+				var source := mesh.get_active_material(s) as StandardMaterial3D
+				var mat := StandardMaterial3D.new()
+				if source != null:
+					mat.albedo_texture = source.albedo_texture
+					mat.albedo_color = source.albedo_color
+				mat.metallic = 0.55
+				mat.roughness = 0.32
+				mat.emission_enabled = true
+				mat.emission = Color(1.0, 0.78, 0.22)
+				mat.emission_energy_multiplier = 0.55
+				mesh.set_surface_override_material(s, mat)
+	for child in node.get_children():
+		_warm_coin(child)
 
 func _pose_actor(root: Node3D) -> void:
 	var model := root.get_node_or_null("model")

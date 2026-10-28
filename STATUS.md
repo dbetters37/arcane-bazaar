@@ -1,6 +1,6 @@
 # Status
 
-Updated 28 Oct 2026, 6:39 PM Eastern. Download: [ShamanShop-1.2.7.apk](https://gofile.io/d/apQ66Nyo) (117,951,960 bytes, SHA-256 `2d09739bb2217957edef891d39da0ccdba2e1690755438f8f9d42202262f014e`). Package `com.shamanshop.meadow`, version 1.2.7 (code 10). The gold line shows `v1.2.7` when this build is the one running. Customers walk to each shelf they are buying from, pick up a quantity, may add a different item, then wait at the register until the shaman or a spirit is there. They pay and walk out. Their walk speed is 30% slower than before. The move stick still recenters when the finger lifts. Audio on this machine fell back to a dummy driver because there is no sound card. A Windows export was not built.
+Updated 28 Oct 2026, 7:04 PM Eastern. Download: [ShamanShop-1.2.8.apk](https://gofile.io/d/efaheN6k) (132,610,058 bytes, SHA-256 `6011ccdd04611cd82920af2ab1c1119e9330d159f891bb7189a0a5cb64328cd3`). Package `com.shamanshop.meadow`, version 1.2.8 (code 11). The gold line shows `v1.2.8` when this build is the one running. Customers spawn at the south edge of the shop map, walk up the street, and enter through the front door. Several can be inside at once. They arrive 40% more often and walk another 10% slower. Paying shows a Meshy gold coin spinning above their head. Audio on this machine fell back to a dummy driver because there is no sound card. A Windows export was not built.
 
 ## Working together
 
