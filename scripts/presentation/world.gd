@@ -927,9 +927,14 @@ func _sync_exhibits() -> void:
 	exhibit_dog.visible = not hired
 
 func _attach_glb(root: Node3D, path: String, height: float, clip: String) -> bool:
-	if path == "" or not FileAccess.file_exists(path):
+	if path == "":
 		return false
-	var packed: PackedScene = load(path) as PackedScene
+	# An exported pack keeps the imported scene, not the source .glb. On a phone
+	# FileAccess.file_exists is false for that path, so this used to skip the
+	# shaman and turn every customer into a capsule. ResourceLoader still finds it.
+	if not ResourceLoader.exists(path):
+		return false
+	var packed: PackedScene = ResourceLoader.load(path, "PackedScene") as PackedScene
 	if packed == null:
 		return false
 	var inst := packed.instantiate()

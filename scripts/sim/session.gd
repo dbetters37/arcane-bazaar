@@ -3813,7 +3813,7 @@ func spirit_model_status() -> Dictionary:
 	var out: Dictionary = {}
 	for id in spirits.keys():
 		var glb := "res://assets/spirits/%s.glb" % id
-		out[id] = "glb" if FileAccess.file_exists(glb) else "procedural"
+		out[id] = "glb" if ResourceLoader.exists(glb) else "procedural"
 	return out
 
 func audit() -> Dictionary:
