@@ -71,20 +71,20 @@ func remove(loc: String, item: String, qty: int) -> bool:
 	return true
 
 func transfer(src: String, dst: String, item: String, qty: int) -> int:
-	if qty <= 0:
+	# Moving stock is not creation or consumption, so added/removed stay put.
+	if qty <= 0 or src == dst:
 		return 0
 	var have := count(src, item)
 	var moved := mini(qty, have)
 	moved = mini(moved, free_space(dst))
 	if moved <= 0:
 		return 0
-	if not remove(src, item, moved):
-		return 0
-	var got := add(dst, item, moved)
-	if got < moved:
-		# Capacity changed under us. Put the rest back. Never destroy items.
-		add(src, item, moved - got)
-		return got
+	ensure(src)
+	ensure(dst)
+	locations[src][item] = int(locations[src][item]) - moved
+	if int(locations[src][item]) == 0:
+		locations[src].erase(item)
+	locations[dst][item] = int(locations[dst].get(item, 0)) + moved
 	return moved
 
 func reserve(loc: String, qty: int) -> bool:

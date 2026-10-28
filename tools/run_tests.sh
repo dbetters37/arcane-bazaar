@@ -5,3 +5,4 @@ cd "$(dirname "$0")/.."
 python3 tools/test_meshy_pipeline.py
 "$GODOT" --headless --path . --import --quit
 "$GODOT" --headless --path . -s res://tests/run_tests.gd
+"$GODOT" --headless --path . -s res://tests/smoke_view.gd

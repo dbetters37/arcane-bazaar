@@ -663,7 +663,7 @@ func _attach_sigil(piece: Dictionary, sigil_kind: String) -> void:
 	for i in range(count):
 		var ang := float(i) / float(count) * TAU
 		var ring := 2.2 + float(i % 2) * 1.4
-		var npos := piece["pos"] + Vector3(cos(ang) * ring, 0, sin(ang) * ring)
+		var npos: Vector3 = (piece["pos"] as Vector3) + Vector3(cos(ang) * ring, 0, sin(ang) * ring)
 		sigil["nodes"].append({
 			"id": "%s_n%d" % [sigil["id"], i],
 			"pos": npos,
@@ -718,7 +718,6 @@ func _regen(dt: float) -> void:
 				if str(w.get("sigil_id", "")) == str(sigil["id"]) and not bool(w["suspended"]):
 					var b: Dictionary = spirits[str(w["spirit_id"])]["bonuses"]
 					bonus = minf(bonus, 1.0 / (1.0 + float(b.get("herb_speed", 0.0)) * 0.25))
-		var reg := regions_state.get(str(sigil["area"]), {})
 		if str(sigil["area"]) == "forest":
 			bonus *= 0.85
 		if str(sigil["area"]) == "crystal" and str(sigil["resource"]) == "crystal":
@@ -1309,7 +1308,7 @@ func _move_toward(w: Dictionary, dest: Vector3, floor: int, dt: float) -> bool:
 		w["path"] = []
 		return true
 	var target: Vector3 = path[idx]
-	var delta := target - w["pos"]
+	var delta: Vector3 = target - (w["pos"] as Vector3)
 	delta.y = 0
 	var step := _move_speed(w) * dt
 	if delta.length() <= step + 0.001:
@@ -1526,7 +1525,7 @@ func _tick_station(piece: Dictionary, dt: float) -> void:
 		st["paused"] = "recipe locked"
 		return
 	var magical := bool(recipe.get("magical", false)) or bool(piece.get("magical", false))
-	var att := _attendant(piece)
+	var att: Variant = _attendant(piece)
 	if float(st.get("progress", 0.0)) <= 0.0:
 		if _count_base(str(recipe["out"])) + _pending(str(recipe["out"])) >= int(st.get("cap", 8)):
 			st["paused"] = "at target"
@@ -1979,11 +1978,11 @@ func _choose_good(c: Dictionary) -> bool:
 				continue
 			var spec: Dictionary = content["items"].get(_base(str(item)), {})
 			var tags: Array = spec.get("tags", [])
-			var match := false
+			var fits := false
 			for tag in c["tags"]:
 				if tags.has(tag):
-					match = true
-			if not match:
+					fits = true
+			if not fits:
 				continue
 			var price := price_of(str(item))
 			var fair := fair_price(str(item))
@@ -2016,7 +2015,7 @@ func _available(piece: Dictionary, item: String) -> int:
 
 func _move_customers(dt: float) -> void:
 	var reg := _first_kind("register")
-	var keeper := _shopkeeper_near()
+	var keeper: Variant = _shopkeeper_near()
 	for c in customers:
 		c["patience"] = float(c["patience"]) - dt
 		if float(c["patience"]) <= 0.0 and str(c["phase"]) != "leave":
@@ -2042,7 +2041,7 @@ func _move_customers(dt: float) -> void:
 		var idx := int(c["path_i"])
 		if idx < path.size():
 			var target: Vector3 = path[idx]
-			var delta := target - c["pos"]
+			var delta: Vector3 = target - (c["pos"] as Vector3)
 			delta.y = 0
 			var step := 2.6 * dt
 			if delta.length() <= step:
@@ -2163,7 +2162,7 @@ func _tick_research(dt: float) -> void:
 		research_active = {"id": id, "progress": 0.0, "time": float(node["time"])}
 		return
 	var mult := 1.0
-	var researcher := _researcher()
+	var researcher: Variant = _researcher()
 	if researcher != null:
 		var b: Dictionary = spirits[str(researcher["spirit_id"])]["bonuses"]
 		mult += float(b.get("research_speed", 0.0))
@@ -2408,7 +2407,7 @@ func _tick_combat(dt: float) -> void:
 		player_pos += side.normalized() * 1.4
 	if bool(combat_input.get("switch", false)) and float(combat["switch_cd"]) <= 0.0:
 		_switch_spirit()
-	var user := _active_fighter()
+	var user: Variant = _active_fighter()
 	if user != null:
 		_tick_status_list(user, dt, true)
 		if float(user.get("ashes", 0.0)) > 0.0:
@@ -2419,7 +2418,7 @@ func _tick_combat(dt: float) -> void:
 		elif bool(user["alive"]):
 			_cooldown_tick(user, dt)
 			if bool(combat_input.get("attack", false)) and float(combat["basic_cd"]) <= 0.0:
-				var foe := _nearest_enemy(player_pos, float(spirits[str(user["spirit_id"])]["attack_range"]))
+				var foe: Variant = _nearest_enemy(player_pos, float(spirits[str(user["spirit_id"])]["attack_range"]))
 				if foe != null:
 					_hurt_enemy(foe, 8 + int(float(spirits[str(user["spirit_id"])]["bonuses"].get("combat_damage", 0.0)) * 20.0), user)
 					combat["basic_cd"] = 0.45
@@ -2453,7 +2452,7 @@ func _tick_combat(dt: float) -> void:
 		s["t"] = float(s["t"]) - dt
 		s["swing"] = float(s.get("swing", 0.0)) - dt
 		if float(s["t"]) > 0.0 and float(s["swing"]) <= 0.0:
-			var foe2 := _nearest_enemy(player_pos, 20.0)
+			var foe2: Variant = _nearest_enemy(player_pos, 20.0)
 			if foe2 != null:
 				_hurt_enemy(foe2, int(s["damage"]), null)
 			s["swing"] = 1.6
@@ -2678,7 +2677,7 @@ func _hurt_enemy(foe: Dictionary, amount: int, user) -> void:
 		foe["hp"] = 0
 
 func _hurt_party(foe: Dictionary) -> void:
-	var user := _active_fighter()
+	var user: Variant = _active_fighter()
 	if user == null or not bool(user["alive"]):
 		return
 	if float(combat["iframe"]) > 0.0 or float(combat["dodge"]) > 0.0:
@@ -2889,12 +2888,12 @@ func _xp_need() -> int:
 	return 30 + (shop_level - 1) * 18
 
 func choose_spirit(spirit_id: String) -> String:
-	if grants_pending <= 0:
-		return "no grant"
 	if not spirits.has(spirit_id):
 		return "unknown"
 	if owned.has(spirit_id):
 		return "already owned"
+	if grants_pending <= 0:
+		return "no grant"
 	owned.append(spirit_id)
 	grants_pending -= 1
 	_add_worker(spirit_id, "meadow", Vector3(-8, 0, -4))
@@ -3143,7 +3142,7 @@ func _extra_items() -> Dictionary:
 func _pack_pieces() -> Array:
 	var rows: Array = []
 	for piece in pieces:
-		var row := piece.duplicate(true)
+		var row: Dictionary = (piece as Dictionary).duplicate(true)
 		row["pos"] = _v3_to(piece["pos"])
 		rows.append(row)
 	return rows
@@ -3151,11 +3150,11 @@ func _pack_pieces() -> Array:
 func _pack_sigils() -> Array:
 	var rows: Array = []
 	for sigil in sigils:
-		var row := sigil.duplicate(true)
+		var row: Dictionary = (sigil as Dictionary).duplicate(true)
 		row["pos"] = _v3_to(sigil["pos"])
 		var nodes: Array = []
 		for node in sigil["nodes"]:
-			var n := node.duplicate(true)
+			var n: Dictionary = (node as Dictionary).duplicate(true)
 			n["pos"] = _v3_to(node["pos"])
 			nodes.append(n)
 		row["nodes"] = nodes
@@ -3165,7 +3164,7 @@ func _pack_sigils() -> Array:
 func _pack_workers() -> Array:
 	var rows: Array = []
 	for w in workers:
-		var row := w.duplicate(true)
+		var row: Dictionary = (w as Dictionary).duplicate(true)
 		row["pos"] = _v3_to(w["pos"])
 		row["dest"] = _v3_to(w["dest"])
 		row["last_pos"] = _v3_to(w["last_pos"])

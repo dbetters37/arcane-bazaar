@@ -1,15 +1,16 @@
 extends Node
 
-const SessionScript = preload("res://scripts/sim/session.gd")
-
 var session
+
+func _session_script() -> GDScript:
+	return load("res://scripts/sim/session.gd") as GDScript
 var mouse_sens := 0.22
 var fullscreen := false
 var save_path := "user://shaman_shop_save.json"
 var touch := {}
 
 func _ready() -> void:
-	session = SessionScript.new()
+	session = _session_script().new()
 	_bind_actions()
 
 func set_touch(action: String, down: bool) -> void:

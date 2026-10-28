@@ -185,7 +185,7 @@ func _play(delta: float) -> void:
 			session.toggle_selection(str(picked["id"]), Input.is_key_pressed(KEY_SHIFT))
 	_camera()
 	near_door = false
-	var door := session.get_piece(session.portal_id)
+	var door: Dictionary = session.get_piece(session.portal_id)
 	if not door.is_empty() and str(door["area"]) == session.view_area:
 		near_door = player.global_position.distance_to(door["pos"]) < 2.4
 
@@ -325,7 +325,7 @@ func _make_player() -> void:
 	var body := MeshInstance3D.new()
 	var mesh := CapsuleMesh.new()
 	mesh.radius = 0.32
-	mesh.mid_height = 0.8
+	mesh.height = 1.5
 	body.mesh = mesh
 	body.position = Vector3(0, 0.9, 0)
 	var mat := StandardMaterial3D.new()
@@ -470,10 +470,10 @@ func _sync_area() -> void:
 	env.fog_light_color = fog
 
 func _sync_pieces() -> void:
-	var sig := session.view_area
+	var sig: String = str(session.view_area)
 	for piece in session.pieces:
-		sig += "|%s:%s:%s:%s" % [piece["id"], piece["pos"], piece["rot"], piece.get("district", "")]
-	sig += "|%s" % session.selection
+		sig += "|" + str(piece["id"]) + ":" + str(piece["pos"]) + ":" + str(piece["rot"]) + ":" + str(piece.get("district", ""))
+	sig += "|" + str(session.selection)
 	if sig == piece_sig:
 		_pulse_door()
 		return
@@ -621,7 +621,7 @@ func _actor(id: String, color: Color, height: float) -> Node3D:
 	var mesh := MeshInstance3D.new()
 	var cap := CapsuleMesh.new()
 	cap.radius = 0.28
-	cap.mid_height = height
+	cap.height = maxf(height, 0.7)
 	mesh.mesh = cap
 	mesh.position = Vector3(0, height * 0.5 + 0.28, 0)
 	var mat := StandardMaterial3D.new()

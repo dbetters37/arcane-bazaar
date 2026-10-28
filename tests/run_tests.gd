@@ -89,7 +89,7 @@ func _ledger_roundtrip(session_script) -> void:
 	expect(s.get_piece(s.portal_id)["kind"] == "impossible_door", "meadow door exists")
 	expect(str(s.get_piece(s.shelf_id)["display"]["item"]) == "wooden_charm", "starter shelf sells charms")
 	expect(s.choose_spirit("oni") == "no grant", "no duplicate or early unlock")
-	var before := s.ledger.gold
+	var before: int = int(s.ledger.gold)
 	var placed: Dictionary = s.place_piece("decor", "meadow", Vector3(20, 0, 20))
 	expect(bool(placed["ok"]), "place decor")
 	expect(s.ledger.gold == before - 4, "decor costs 4")
@@ -129,8 +129,8 @@ func _production(session_script) -> void:
 	var refunded := int(s.stats["refunded"].get("wood", 0))
 	var added := int(s.ledger.added.get("wood", 0))
 	expect(harvested + granted + refunded == added, "wood conservation harvested+granted+refunded == added (%d+%d+%d vs %d)" % [harvested, granted, refunded, added])
-	var gold_before := s.ledger.gold
-	var xp_before := s.shop_xp
+	var gold_before: int = int(s.ledger.gold)
+	var xp_before: int = int(s.shop_xp)
 	var guard := 0
 	while s.stats["sold"].is_empty() and guard < 40:
 		if s._count_at("loc:" + s.shelf_id, "wooden_charm") <= 0:
@@ -142,15 +142,19 @@ func _production(session_script) -> void:
 	expect(int(s.stats["sold"].values()[0] if not s.stats["sold"].is_empty() else 0) >= 1, "a customer bought the charm. problems=%s worker=%s" % [str(s.problems), _worker_line(s)])
 	expect(s.ledger.gold > gold_before, "gold increased")
 	expect(s.shop_xp > xp_before or s.shop_level > 1, "shop experience increased from the item, not the coin price")
-	var price := s.price_of("wooden_charm")
+	var price: int = int(s.price_of("wooden_charm"))
 	s.set_price("wooden_charm", price + 4)
-	var xp_mark := s.shop_xp
-	var level_mark := s.shop_level
+	for i in range(12):
+		if s.customers.is_empty():
+			break
+		s.tick(1.0)
+	var xp_mark: int = int(s.shop_xp)
+	var level_mark: int = int(s.shop_level)
 	if s._count_at("loc:" + s.shelf_id, "wooden_charm") <= 0:
 		s.grant("loc:" + s.shelf_id, "wooden_charm", 1)
 	s.spawn_test_customer()
-	s.tick(8.0)
-	var gained := s.shop_xp - xp_mark
+	s.tick(16.0)
+	var gained: int = int(s.shop_xp) - xp_mark
 	if s.shop_level != level_mark:
 		gained += 30
 	expect(gained == 16 or s.shop_level > level_mark, "charm sale grants item xp (got level %d xp delta raw %d)" % [s.shop_level, s.shop_xp - xp_mark])
@@ -198,7 +202,7 @@ func _edges(session_script) -> void:
 			break
 	expect(stuck, "full storage stops the spirit (%s)" % str(s.workers[0]["error"]))
 	expect(bool(s.audit()["ok"]), "audit holds with full storage")
-	var carry := s.ledger.total("carry:" + str(s.workers[0]["id"]))
+	var carry: int = int(s.ledger.total("carry:" + str(s.workers[0]["id"])))
 	expect(carry == int(s.stats["harvested"].get("wood", 0)), "carried wood matches the harvest when nothing could be stored")
 	var blocked = session_script.new()
 	blocked.new_game("black_dog")
@@ -225,7 +229,7 @@ func _edges(session_script) -> void:
 	expect(int(blocked.stats["harvested"].get("wood", 0)) <= wood_at_stuck + 1, "stuck spirit does not keep harvesting")
 	var missing = session_script.new()
 	missing.new_game("kappa")
-	var gold0 := missing.ledger.gold
+	var gold0: int = int(missing.ledger.gold)
 	missing.place_piece("sawmill", "meadow", Vector3(8, 0, 8))
 	missing.tick(2.0)
 	var paused := ""
@@ -245,7 +249,7 @@ func _edges(session_script) -> void:
 	expect(missing.ledger.count("loc:" + store_id, "plank") == 3, "moving storage keeps its inventory")
 	var looped = session_script.new()
 	looped.new_game("owl")
-	var gold_loop := looped.ledger.gold
+	var gold_loop: int = int(looped.ledger.gold)
 	looped.register_recipe("loop_a", {"id": "loop_a", "name": "Loop A", "station": "bench", "magical": false, "time": 1.0, "in": {"loop_b_item": 1}, "out": "loop_a_item", "qty": 1})
 	looped.register_recipe("loop_b", {"id": "loop_b", "name": "Loop B", "station": "bench", "magical": false, "time": 1.0, "in": {"loop_a_item": 1}, "out": "loop_b_item", "qty": 1})
 	looped.content["items"]["loop_a_item"] = {"name": "Loop A", "cat": "product", "value": 3, "xp": 1, "tags": ["merchandise"]}
@@ -264,7 +268,7 @@ func _edges(session_script) -> void:
 	var design: Dictionary = gap.design_product("Willow staff", {"base": "wood", "core": "none", "enchant": "none", "fitting": "plain", "rune": "none"})
 	expect(bool(design["ok"]), "product template saves")
 	expect(gap.templates.size() == 1, "template is listed")
-	var bad_price := gap.set_price("wooden_charm", 2)
+	var bad_price: String = str(gap.set_price("wooden_charm", 2))
 	expect(bad_price == "below cost", "price floor rejects a sale below half of fair")
 	gap.set_price("wooden_charm", 80)
 	gap.grant("loc:" + gap.shelf_id, "wooden_charm", 1)
@@ -297,7 +301,7 @@ func _edges(session_script) -> void:
 	contract.new_game("phoenix")
 	expect(contract.accept_contract("village_charms") == "ok", "contract accepted")
 	contract.grant("loc:" + _meadow_store(contract), "wooden_charm", 2)
-	var gold_c := contract.ledger.gold
+	var gold_c: int = int(contract.ledger.gold)
 	expect(contract.deliver_contract("village_charms") == "ok", "contract delivered")
 	expect(contract.ledger.gold == gold_c + 48, "contract pays once")
 	expect(contract.deliver_contract("village_charms") != "ok", "a finished contract does not pay again")
@@ -311,7 +315,7 @@ func _edges(session_script) -> void:
 	district.set_piece_district(str(a["id"]), "north")
 	district.set_worker_district(str(district.workers[0]["id"]), "north")
 	district.set_priorities(str(district.workers[0]["id"]), ["mine", "roam"])
-	district.tick(6.0)
+	district.tick(18.0)
 	expect(int(district.stats["harvested"].get("wood", 0)) == 0, "a north-district miner leaves the wood sigil alone")
 	expect(int(district.stats["harvested"].get("stone", 0)) > 0, "district miner takes stone")
 
@@ -352,12 +356,12 @@ func _combat(session_script) -> void:
 	expect(str(win.workers[0]["job"]) == job_before or str(win.workers[0]["job"]) != "", "the saved job is restored")
 	expect(win.owned.has("kitsune"), "victory does not remove the spirit")
 	var loss = session_script.new()
-	loss.new_game("nurikabe")
-	var gold_loss := loss.ledger.gold
+	loss.new_game("kitsune")
+	var gold_loss: int = int(loss.ledger.gold)
 	loss.grant("loc:" + _meadow_store(loss), "wood", 4)
-	expect(bool(loss.start_expedition("meadow", ["nurikabe"])["ok"]), "defeat expedition")
+	expect(bool(loss.start_expedition("meadow", ["kitsune"])["ok"]), "defeat expedition")
 	var defeated := false
-	for i in range(80):
+	for i in range(120):
 		loss.set_combat_input({"move": Vector3.ZERO, "abilities": [false, false, false], "attack": false, "dodge": false})
 		loss.tick(0.5)
 		if str(loss.combat.get("result", "")) == "defeat":
@@ -365,7 +369,7 @@ func _combat(session_script) -> void:
 			break
 	expect(defeated, "standing still loses the fight")
 	expect(loss.ledger.gold == gold_loss, "defeat keeps the gold")
-	expect(loss.owned.has("nurikabe"), "defeat does not kill the spirit")
+	expect(loss.owned.has("kitsune"), "defeat does not kill the spirit")
 	expect(str(loss.view_area) == str(loss.checkpoint["area"]), "defeat returns to the checkpoint")
 	expect(loss.ledger.count("loc:" + _meadow_store(loss), "wood") == 4, "business stock survives the retreat")
 

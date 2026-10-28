@@ -74,7 +74,7 @@ func _notebook() -> void:
 	tabs.position = Vector2(12, 8)
 	notebook.add_child(tabs)
 	for page in ["overview", "stock", "spirits", "craft", "research", "contracts", "prices"]:
-		var title := page
+		var title: String = str(page)
 		tabs.add_child(_small(title.capitalize(), func() -> void: _show_page(title)))
 	tabs.add_child(_small("Refresh", func() -> void: _show_page(current_page)))
 	page_box = VBoxContainer.new()
@@ -174,7 +174,7 @@ func _toggle_book() -> void:
 		_show_page(current_page)
 
 func refresh() -> void:
-	var hour := session.hour()
+	var hour: float = float(session.hour())
 	var open_txt := "open" if session.shop_open() else "closed"
 	bar.text = "Gold %d   Lv %d  xp %d/%d   Rep %d   %02d:%02d %s   %s   %s" % [
 		session.ledger.gold,
@@ -206,7 +206,7 @@ func _refresh_build() -> void:
 	build_rail.visible = world.build_mode
 	if not world.build_mode:
 		return
-	var sig := world._build_area() + ":" + str(session.unlocked.size())
+	var sig: String = str(world._build_area()) + ":" + str(session.unlocked.size())
 	if sig == build_sig:
 		return
 	build_sig = sig
@@ -255,7 +255,7 @@ func _page_overview() -> void:
 	var counts := {}
 	for loc in session.ledger.locations.keys():
 		for item in session.ledger.locations[loc].keys():
-			var base := session._base(str(item))
+			var base: String = str(session._base(str(item)))
 			counts[base] = int(counts.get(base, 0)) + int(session.ledger.locations[loc][item])
 	var keys: Array = counts.keys()
 	keys.sort()
@@ -323,7 +323,7 @@ func _page_spirits() -> void:
 		var row := HBoxContainer.new()
 		page_box.add_child(row)
 		for job in ["harvest", "mine", "haul", "craft", "research", "shopkeep", "restock", "follow", "roam"]:
-			var picked := job
+			var picked: String = str(job)
 			row.add_child(_small(picked, func() -> void:
 				var res: Dictionary = session.assign_job(wid, picked)
 				toast_text(str(res.get("error", "assigned")))
@@ -411,7 +411,7 @@ func _page_prices() -> void:
 	for item_id in ["wooden_charm", "plank", "healing_potion", "iron_blade", "lantern", "spirit_staff"]:
 		if not session.content["items"].has(item_id):
 			continue
-		var iid := item_id
+		var iid: String = str(item_id)
 		var edit := SpinBox.new()
 		edit.min_value = 1
 		edit.max_value = 999
@@ -444,7 +444,7 @@ func _refresh_map() -> void:
 	for id in ["meadow", "forest", "crystal", "ember", "grove"]:
 		var reg: Dictionary = session.content["regions"][id]
 		var open := bool(session.regions_state.get(id, {}).get("unlocked", false))
-		var rid := id
+		var rid: String = str(id)
 		box.add_child(_line("%s — %s" % [reg["name"], "open" if open else "sealed"]))
 		if open:
 			box.add_child(_small("Walk " + str(reg["name"]), func() -> void: toast_text(session.travel_to(rid))))
