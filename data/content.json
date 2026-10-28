@@ -1,0 +1,1722 @@
+{
+  "version": 1,
+  "qualities": [
+    "common",
+    "fine",
+    "superior",
+    "masterwork",
+    "legendary"
+  ],
+  "quality_value": {
+    "common": 1.0,
+    "fine": 1.35,
+    "superior": 1.75,
+    "masterwork": 2.3,
+    "legendary": 3.1
+  },
+  "quality_rank": {
+    "common": 0,
+    "fine": 1,
+    "superior": 2,
+    "masterwork": 3,
+    "legendary": 4
+  },
+  "items": {
+    "wood": {
+      "name": "Meadow Wood",
+      "cat": "resource",
+      "value": 1,
+      "xp": 0,
+      "tags": [
+        "wood",
+        "resource"
+      ]
+    },
+    "stone": {
+      "name": "Field Stone",
+      "cat": "resource",
+      "value": 1,
+      "xp": 0,
+      "tags": [
+        "stone",
+        "resource"
+      ]
+    },
+    "herb": {
+      "name": "Meadow Herb",
+      "cat": "resource",
+      "value": 2,
+      "xp": 0,
+      "tags": [
+        "herb",
+        "resource"
+      ]
+    },
+    "iron_ore": {
+      "name": "Iron Ore",
+      "cat": "resource",
+      "value": 3,
+      "xp": 0,
+      "tags": [
+        "metal",
+        "resource"
+      ]
+    },
+    "gold_ore": {
+      "name": "Gold Ore",
+      "cat": "resource",
+      "value": 6,
+      "xp": 0,
+      "tags": [
+        "metal",
+        "resource"
+      ]
+    },
+    "crystal": {
+      "name": "Raw Crystal",
+      "cat": "resource",
+      "value": 5,
+      "xp": 0,
+      "tags": [
+        "crystal",
+        "resource"
+      ]
+    },
+    "mushroom": {
+      "name": "Whisper Mushroom",
+      "cat": "resource",
+      "value": 4,
+      "xp": 0,
+      "tags": [
+        "herb",
+        "resource"
+      ]
+    },
+    "rare_wood": {
+      "name": "Whisperwood",
+      "cat": "resource",
+      "value": 4,
+      "xp": 0,
+      "tags": [
+        "wood",
+        "resource"
+      ]
+    },
+    "moonpetal": {
+      "name": "Moonpetal",
+      "cat": "resource",
+      "value": 8,
+      "xp": 0,
+      "tags": [
+        "herb",
+        "spirit",
+        "resource"
+      ]
+    },
+    "ember_ore": {
+      "name": "Ember Ore",
+      "cat": "resource",
+      "value": 5,
+      "xp": 0,
+      "tags": [
+        "metal",
+        "resource"
+      ]
+    },
+    "plank": {
+      "name": "Plank",
+      "cat": "material",
+      "value": 3,
+      "xp": 1,
+      "tags": [
+        "wood",
+        "material"
+      ]
+    },
+    "cut_stone": {
+      "name": "Cut Stone",
+      "cat": "material",
+      "value": 3,
+      "xp": 1,
+      "tags": [
+        "stone",
+        "material"
+      ]
+    },
+    "charcoal": {
+      "name": "Charcoal",
+      "cat": "material",
+      "value": 2,
+      "xp": 1,
+      "tags": [
+        "fuel",
+        "material"
+      ]
+    },
+    "iron_ingot": {
+      "name": "Iron Ingot",
+      "cat": "material",
+      "value": 8,
+      "xp": 2,
+      "tags": [
+        "metal",
+        "material"
+      ]
+    },
+    "gold_ingot": {
+      "name": "Gold Ingot",
+      "cat": "material",
+      "value": 16,
+      "xp": 3,
+      "tags": [
+        "metal",
+        "material"
+      ]
+    },
+    "crystal_shard": {
+      "name": "Crystal Shard",
+      "cat": "material",
+      "value": 8,
+      "xp": 2,
+      "tags": [
+        "crystal",
+        "material"
+      ]
+    },
+    "dried_herb": {
+      "name": "Dried Herb",
+      "cat": "material",
+      "value": 5,
+      "xp": 1,
+      "tags": [
+        "herb",
+        "material"
+      ]
+    },
+    "wooden_charm": {
+      "name": "Wooden Charm",
+      "cat": "product",
+      "value": 12,
+      "xp": 16,
+      "tags": [
+        "charm",
+        "wood",
+        "merchandise"
+      ]
+    },
+    "healing_potion": {
+      "name": "Healing Potion",
+      "cat": "product",
+      "value": 28,
+      "xp": 18,
+      "tags": [
+        "potion",
+        "herb",
+        "merchandise"
+      ]
+    },
+    "iron_blade": {
+      "name": "Iron Blade",
+      "cat": "product",
+      "value": 36,
+      "xp": 20,
+      "tags": [
+        "weapon",
+        "metal",
+        "merchandise"
+      ]
+    },
+    "lantern": {
+      "name": "Crystal Lantern",
+      "cat": "product",
+      "value": 32,
+      "xp": 18,
+      "tags": [
+        "decoration",
+        "crystal",
+        "merchandise"
+      ]
+    },
+    "spirit_staff": {
+      "name": "Spirit Staff",
+      "cat": "product",
+      "value": 48,
+      "xp": 24,
+      "tags": [
+        "staff",
+        "crystal",
+        "merchandise"
+      ]
+    }
+  },
+  "recipes": {
+    "planks": {
+      "name": "Saw planks",
+      "station": "sawmill",
+      "magical": false,
+      "time": 3.2,
+      "in": {
+        "wood": 2
+      },
+      "out": "plank",
+      "qty": 1
+    },
+    "cut_stone": {
+      "name": "Cut stone",
+      "station": "stonecutter",
+      "magical": false,
+      "time": 3.4,
+      "in": {
+        "stone": 2
+      },
+      "out": "cut_stone",
+      "qty": 1
+    },
+    "charcoal": {
+      "name": "Char planks to charcoal",
+      "station": "kiln",
+      "magical": false,
+      "time": 3.6,
+      "in": {
+        "wood": 2
+      },
+      "out": "charcoal",
+      "qty": 1
+    },
+    "dry_herb": {
+      "name": "Dry herbs",
+      "station": "bench",
+      "magical": false,
+      "time": 3.0,
+      "in": {
+        "herb": 2
+      },
+      "out": "dried_herb",
+      "qty": 1
+    },
+    "shards": {
+      "name": "Split crystals",
+      "station": "stonecutter",
+      "magical": false,
+      "time": 3.2,
+      "in": {
+        "crystal": 1
+      },
+      "out": "crystal_shard",
+      "qty": 1
+    },
+    "iron": {
+      "name": "Smelt iron",
+      "station": "kiln",
+      "magical": false,
+      "time": 5.0,
+      "in": {
+        "iron_ore": 2,
+        "wood": 1
+      },
+      "out": "iron_ingot",
+      "qty": 1
+    },
+    "gold": {
+      "name": "Smelt gold",
+      "station": "forge",
+      "magical": false,
+      "time": 5.5,
+      "in": {
+        "gold_ore": 2,
+        "charcoal": 1
+      },
+      "out": "gold_ingot",
+      "qty": 1
+    },
+    "charms": {
+      "name": "Wooden charm",
+      "station": "bench",
+      "magical": false,
+      "time": 4.0,
+      "in": {
+        "plank": 2
+      },
+      "out": "wooden_charm",
+      "qty": 1
+    },
+    "potion": {
+      "name": "Healing potion",
+      "station": "alchemy",
+      "magical": true,
+      "time": 6.0,
+      "in": {
+        "dried_herb": 1,
+        "crystal_shard": 1
+      },
+      "out": "healing_potion",
+      "qty": 1
+    },
+    "blade": {
+      "name": "Iron blade",
+      "station": "forge",
+      "magical": false,
+      "time": 6.0,
+      "in": {
+        "iron_ingot": 2,
+        "plank": 1
+      },
+      "out": "iron_blade",
+      "qty": 1
+    },
+    "lantern": {
+      "name": "Crystal lantern",
+      "station": "bench",
+      "magical": false,
+      "time": 5.0,
+      "in": {
+        "iron_ingot": 1,
+        "crystal_shard": 1,
+        "plank": 1
+      },
+      "out": "lantern",
+      "qty": 1
+    },
+    "staff_basic": {
+      "name": "Spirit staff",
+      "station": "workshop",
+      "magical": true,
+      "time": 7.0,
+      "in": {
+        "plank": 2,
+        "crystal_shard": 1
+      },
+      "out": "spirit_staff",
+      "qty": 1
+    }
+  },
+  "sigils": {
+    "wood": {
+      "resource": "wood",
+      "region": [
+        "meadow"
+      ],
+      "nodes": 6,
+      "node_max": 4,
+      "regen": 18.0,
+      "radius": 7.0
+    },
+    "stone": {
+      "resource": "stone",
+      "region": [
+        "meadow"
+      ],
+      "nodes": 5,
+      "node_max": 4,
+      "regen": 20.0,
+      "radius": 6.5
+    },
+    "herb": {
+      "resource": "herb",
+      "region": [
+        "meadow",
+        "forest",
+        "grove"
+      ],
+      "nodes": 6,
+      "node_max": 3,
+      "regen": 16.0,
+      "radius": 6.0
+    },
+    "iron": {
+      "resource": "iron_ore",
+      "region": [
+        "meadow",
+        "ember"
+      ],
+      "nodes": 4,
+      "node_max": 4,
+      "regen": 24.0,
+      "radius": 6.0
+    },
+    "gold": {
+      "resource": "gold_ore",
+      "region": [
+        "meadow",
+        "ember"
+      ],
+      "nodes": 3,
+      "node_max": 3,
+      "regen": 30.0,
+      "radius": 5.5
+    },
+    "crystal": {
+      "resource": "crystal",
+      "region": [
+        "crystal",
+        "grove"
+      ],
+      "nodes": 4,
+      "node_max": 3,
+      "regen": 26.0,
+      "radius": 6.0
+    },
+    "mushroom": {
+      "resource": "mushroom",
+      "region": [
+        "forest"
+      ],
+      "nodes": 5,
+      "node_max": 3,
+      "regen": 20.0,
+      "radius": 6.0
+    },
+    "rare_wood": {
+      "resource": "rare_wood",
+      "region": [
+        "forest"
+      ],
+      "nodes": 4,
+      "node_max": 3,
+      "regen": 24.0,
+      "radius": 7.0
+    },
+    "moonpetal": {
+      "resource": "moonpetal",
+      "region": [
+        "grove"
+      ],
+      "nodes": 3,
+      "node_max": 2,
+      "regen": 28.0,
+      "radius": 5.5
+    },
+    "ember": {
+      "resource": "ember_ore",
+      "region": [
+        "ember"
+      ],
+      "nodes": 4,
+      "node_max": 3,
+      "regen": 26.0,
+      "radius": 6.0
+    }
+  },
+  "regions": {
+    "meadow": {
+      "name": "Mystical Meadow",
+      "blurb": "Rolling grass, warm light, and the first sigils.",
+      "unlocked": true,
+      "bonus": "Balanced growth for wood, stone, and herbs.",
+      "resources": [
+        "wood",
+        "stone",
+        "herb",
+        "iron_ore",
+        "gold_ore"
+      ],
+      "guardian": "Moss Warden",
+      "enemy_hp": 70,
+      "enemy_damage": 8,
+      "enemy_count": 2,
+      "reward_xp": 40,
+      "reward_gold": 30
+    },
+    "forest": {
+      "name": "Whispering Forest",
+      "blurb": "Rare wood and mushrooms under a close canopy.",
+      "unlocked": false,
+      "bonus": "Herb and wood regeneration is faster.",
+      "resources": [
+        "rare_wood",
+        "mushroom",
+        "herb"
+      ],
+      "guardian": "Briar Stag",
+      "enemy_hp": 110,
+      "enemy_damage": 11,
+      "enemy_count": 2,
+      "reward_xp": 70,
+      "reward_gold": 50,
+      "requires": "meadow"
+    },
+    "crystal": {
+      "name": "Crystal Valley",
+      "blurb": "Faceted stone and slow, bright minerals.",
+      "unlocked": false,
+      "bonus": "Crystal nodes hold one extra harvest.",
+      "resources": [
+        "crystal"
+      ],
+      "guardian": "Shard Beast",
+      "enemy_hp": 140,
+      "enemy_damage": 13,
+      "enemy_count": 2,
+      "reward_xp": 90,
+      "reward_gold": 70,
+      "requires": "forest"
+    },
+    "ember": {
+      "name": "Ember Highlands",
+      "blurb": "Metal veins in warm rock.",
+      "unlocked": false,
+      "bonus": "Kilns and forges in this region work faster.",
+      "resources": [
+        "iron_ore",
+        "ember_ore",
+        "gold_ore"
+      ],
+      "guardian": "Cinder Brute",
+      "enemy_hp": 170,
+      "enemy_damage": 15,
+      "enemy_count": 2,
+      "reward_xp": 110,
+      "reward_gold": 90,
+      "requires": "crystal"
+    },
+    "grove": {
+      "name": "Moonlit Grove",
+      "blurb": "Spirit plants and a quiet oracle.",
+      "unlocked": false,
+      "bonus": "Research nearby finishes sooner.",
+      "resources": [
+        "moonpetal",
+        "herb",
+        "crystal"
+      ],
+      "guardian": "Grove Oracle",
+      "enemy_hp": 200,
+      "enemy_damage": 16,
+      "enemy_count": 3,
+      "reward_xp": 140,
+      "reward_gold": 120,
+      "requires": "ember"
+    }
+  },
+  "research": {
+    "stone_lore": {
+      "name": "Stone Lore",
+      "branch": "Resource Magic",
+      "desc": "Place stone sigils and build a stone cutter.",
+      "cost": {
+        "wood": 6
+      },
+      "gold": 20,
+      "time": 18,
+      "requires": [],
+      "unlocks": [
+        "sigil:stone",
+        "piece:stonecutter"
+      ]
+    },
+    "herb_drying": {
+      "name": "Herb Drying",
+      "branch": "Manufacturing",
+      "desc": "The bench can dry herbs.",
+      "cost": {
+        "herb": 4
+      },
+      "gold": 10,
+      "time": 12,
+      "requires": [],
+      "unlocks": [
+        "recipe:dry_herb"
+      ]
+    },
+    "kiln_fire": {
+      "name": "Kiln Fire",
+      "branch": "Manufacturing",
+      "desc": "Build a kiln for charcoal and iron.",
+      "cost": {
+        "stone": 8,
+        "wood": 4
+      },
+      "gold": 40,
+      "time": 24,
+      "requires": [
+        "stone_lore"
+      ],
+      "unlocks": [
+        "piece:kiln",
+        "sigil:iron",
+        "recipe:charcoal",
+        "recipe:iron"
+      ]
+    },
+    "forge_heart": {
+      "name": "Forge Heart",
+      "branch": "Manufacturing",
+      "desc": "A forge for gold and blades. Fire spirits speed it.",
+      "cost": {
+        "iron_ore": 4,
+        "stone": 6
+      },
+      "gold": 70,
+      "time": 30,
+      "requires": [
+        "kiln_fire"
+      ],
+      "unlocks": [
+        "piece:forge",
+        "sigil:gold",
+        "recipe:gold",
+        "recipe:blade"
+      ]
+    },
+    "alchemy": {
+      "name": "Spirit Alchemy",
+      "branch": "Manufacturing",
+      "desc": "A magical station. It only brews while a spirit attends it.",
+      "cost": {
+        "dried_herb": 2,
+        "crystal_shard": 1
+      },
+      "gold": 80,
+      "time": 28,
+      "requires": [
+        "herb_drying"
+      ],
+      "unlocks": [
+        "piece:alchemy",
+        "recipe:potion"
+      ]
+    },
+    "crystal_cut": {
+      "name": "Crystal Cutting",
+      "branch": "Resource Magic",
+      "desc": "Unlock crystal work once the valley is known. The recipe is learned now; the valley still must be opened.",
+      "cost": {
+        "stone": 6,
+        "herb": 4
+      },
+      "gold": 40,
+      "time": 22,
+      "requires": [
+        "stone_lore"
+      ],
+      "unlocks": [
+        "sigil:crystal",
+        "recipe:shards",
+        "recipe:lantern"
+      ]
+    },
+    "deep_woods": {
+      "name": "Deep Woods",
+      "branch": "Resource Magic",
+      "desc": "Mushroom and whisperwood sigils, after the forest guardian falls.",
+      "cost": {
+        "wood": 10,
+        "herb": 4
+      },
+      "gold": 40,
+      "time": 20,
+      "requires": [],
+      "unlocks": [
+        "sigil:mushroom",
+        "sigil:rare_wood"
+      ]
+    },
+    "moon_garden": {
+      "name": "Moon Garden",
+      "branch": "Resource Magic",
+      "desc": "Moonpetal sigils for the grove.",
+      "cost": {
+        "herb": 8,
+        "crystal": 2
+      },
+      "gold": 90,
+      "time": 30,
+      "requires": [
+        "deep_woods"
+      ],
+      "unlocks": [
+        "sigil:moonpetal"
+      ]
+    },
+    "ember_vein": {
+      "name": "Ember Vein",
+      "branch": "Resource Magic",
+      "desc": "Ember ore sigils for the highlands.",
+      "cost": {
+        "iron_ore": 4,
+        "stone": 4
+      },
+      "gold": 60,
+      "time": 24,
+      "requires": [
+        "kiln_fire"
+      ],
+      "unlocks": [
+        "sigil:ember"
+      ]
+    },
+    "carry_yokes": {
+      "name": "Carry Yokes",
+      "branch": "Spirit Mastery",
+      "desc": "Every owned spirit carries two more units.",
+      "cost": {
+        "plank": 4,
+        "herb": 2
+      },
+      "gold": 30,
+      "time": 16,
+      "requires": [],
+      "unlocks": [
+        "perk:carry"
+      ]
+    },
+    "quick_hands": {
+      "name": "Quick Hands",
+      "branch": "Spirit Mastery",
+      "desc": "Harvesting and mining take less time.",
+      "cost": {
+        "plank": 4
+      },
+      "gold": 35,
+      "time": 18,
+      "requires": [
+        "carry_yokes"
+      ],
+      "unlocks": [
+        "perk:haste"
+      ]
+    },
+    "delivery_pads": {
+      "name": "Delivery Pads",
+      "branch": "Arcane Logistics",
+      "desc": "Magical pads shorten portal hauls.",
+      "cost": {
+        "crystal_shard": 2,
+        "plank": 4
+      },
+      "gold": 80,
+      "time": 26,
+      "requires": [
+        "crystal_cut"
+      ],
+      "unlocks": [
+        "piece:pad",
+        "perk:fast_portal"
+      ]
+    },
+    "shop_chute": {
+      "name": "Shop Chute",
+      "branch": "Arcane Logistics",
+      "desc": "Finished goods can slide to the shop without a spirit, slowly.",
+      "cost": {
+        "plank": 6,
+        "iron_ingot": 1
+      },
+      "gold": 60,
+      "time": 22,
+      "requires": [],
+      "unlocks": [
+        "perk:chute"
+      ]
+    },
+    "enchanting": {
+      "name": "Enchanting Altar",
+      "branch": "Manufacturing",
+      "desc": "A magical altar for component enchantments.",
+      "cost": {
+        "crystal_shard": 2,
+        "moonpetal": 1
+      },
+      "gold": 100,
+      "time": 30,
+      "requires": [
+        "alchemy"
+      ],
+      "unlocks": [
+        "piece:enchant"
+      ]
+    },
+    "artifact_workshop": {
+      "name": "Artifact Workshop",
+      "branch": "Manufacturing",
+      "desc": "Magical workshop for staffs and designed goods.",
+      "cost": {
+        "plank": 6,
+        "crystal_shard": 2,
+        "iron_ingot": 1
+      },
+      "gold": 110,
+      "time": 32,
+      "requires": [
+        "enchanting"
+      ],
+      "unlocks": [
+        "piece:workshop",
+        "recipe:staff_basic"
+      ]
+    },
+    "commerce_ledgers": {
+      "name": "Commerce Ledgers",
+      "branch": "Commerce",
+      "desc": "Category markups and clearer contract terms.",
+      "cost": {
+        "wooden_charm": 1
+      },
+      "gold": 25,
+      "time": 14,
+      "requires": [],
+      "unlocks": [
+        "perk:markup"
+      ]
+    },
+    "rare_commissions": {
+      "name": "Rare Commissions",
+      "branch": "Commerce",
+      "desc": "Nobles and shamans post quality commissions.",
+      "cost": {
+        "healing_potion": 1
+      },
+      "gold": 40,
+      "time": 18,
+      "requires": [
+        "commerce_ledgers"
+      ],
+      "unlocks": [
+        "perk:rare_contracts"
+      ]
+    }
+  },
+  "pieces": {
+    "floor": {
+      "name": "Floor",
+      "cost": 2,
+      "blocks": false,
+      "w": 2,
+      "d": 2,
+      "h": 0.2,
+      "areas": [
+        "shop",
+        "meadow",
+        "forest",
+        "crystal",
+        "ember",
+        "grove"
+      ]
+    },
+    "wall": {
+      "name": "Wall",
+      "cost": 3,
+      "blocks": true,
+      "w": 2,
+      "d": 0.4,
+      "h": 2.6,
+      "areas": [
+        "shop"
+      ]
+    },
+    "roof": {
+      "name": "Roof",
+      "cost": 3,
+      "blocks": false,
+      "w": 2,
+      "d": 2,
+      "h": 0.2,
+      "areas": [
+        "shop"
+      ]
+    },
+    "window": {
+      "name": "Window",
+      "cost": 4,
+      "blocks": true,
+      "passage": false,
+      "w": 2,
+      "d": 0.3,
+      "h": 2.6,
+      "areas": [
+        "shop"
+      ]
+    },
+    "door": {
+      "name": "Door",
+      "cost": 4,
+      "blocks": true,
+      "passage": true,
+      "w": 2,
+      "d": 0.3,
+      "h": 2.6,
+      "areas": [
+        "shop"
+      ]
+    },
+    "stairs": {
+      "name": "Stairs",
+      "cost": 8,
+      "blocks": false,
+      "stair": true,
+      "w": 2,
+      "d": 2,
+      "h": 1.2,
+      "areas": [
+        "shop"
+      ]
+    },
+    "balcony": {
+      "name": "Balcony",
+      "cost": 5,
+      "blocks": false,
+      "w": 2,
+      "d": 2,
+      "h": 0.2,
+      "areas": [
+        "shop"
+      ]
+    },
+    "shelf": {
+      "name": "Shelf",
+      "cost": 10,
+      "blocks": false,
+      "display": true,
+      "capacity": 8,
+      "w": 2,
+      "d": 0.6,
+      "h": 1.6,
+      "areas": [
+        "shop"
+      ]
+    },
+    "counter": {
+      "name": "Counter",
+      "cost": 12,
+      "blocks": true,
+      "w": 2,
+      "d": 0.8,
+      "h": 1.0,
+      "areas": [
+        "shop"
+      ]
+    },
+    "register": {
+      "name": "Register",
+      "cost": 15,
+      "blocks": false,
+      "register": true,
+      "w": 0.8,
+      "d": 0.6,
+      "h": 1.0,
+      "areas": [
+        "shop"
+      ]
+    },
+    "storage": {
+      "name": "Storage",
+      "cost": 18,
+      "blocks": true,
+      "storage": true,
+      "capacity": 48,
+      "w": 1.6,
+      "d": 1.2,
+      "h": 1.4,
+      "areas": [
+        "shop",
+        "meadow",
+        "forest",
+        "crystal",
+        "ember",
+        "grove"
+      ]
+    },
+    "display": {
+      "name": "Display plinth",
+      "cost": 12,
+      "blocks": false,
+      "display": true,
+      "capacity": 4,
+      "w": 1.0,
+      "d": 1.0,
+      "h": 1.1,
+      "areas": [
+        "shop"
+      ]
+    },
+    "light": {
+      "name": "Lantern post",
+      "cost": 6,
+      "blocks": false,
+      "w": 0.4,
+      "d": 0.4,
+      "h": 2.0,
+      "areas": [
+        "shop",
+        "meadow",
+        "forest",
+        "crystal",
+        "ember",
+        "grove"
+      ]
+    },
+    "furniture": {
+      "name": "Bench seat",
+      "cost": 6,
+      "blocks": true,
+      "w": 1.4,
+      "d": 0.5,
+      "h": 0.6,
+      "areas": [
+        "shop",
+        "meadow"
+      ]
+    },
+    "decor": {
+      "name": "Planter",
+      "cost": 4,
+      "blocks": false,
+      "w": 0.6,
+      "d": 0.6,
+      "h": 0.5,
+      "areas": [
+        "shop",
+        "meadow",
+        "forest",
+        "crystal",
+        "ember",
+        "grove"
+      ]
+    },
+    "sign": {
+      "name": "Sign",
+      "cost": 5,
+      "blocks": false,
+      "w": 1.2,
+      "d": 0.2,
+      "h": 1.4,
+      "areas": [
+        "shop",
+        "meadow"
+      ]
+    },
+    "road": {
+      "name": "Path",
+      "cost": 1,
+      "blocks": false,
+      "road": true,
+      "w": 2,
+      "d": 2,
+      "h": 0.05,
+      "areas": [
+        "meadow",
+        "forest",
+        "crystal",
+        "ember",
+        "grove"
+      ]
+    },
+    "sanctuary": {
+      "name": "Spirit Sanctuary",
+      "cost": 0,
+      "blocks": false,
+      "sanctuary": true,
+      "w": 3,
+      "d": 3,
+      "h": 0.4,
+      "areas": [
+        "meadow"
+      ]
+    },
+    "research_desk": {
+      "name": "Research desk",
+      "cost": 20,
+      "blocks": false,
+      "research": true,
+      "w": 1.6,
+      "d": 0.8,
+      "h": 1.0,
+      "areas": [
+        "meadow",
+        "grove"
+      ]
+    },
+    "impossible_door": {
+      "name": "Impossible Door",
+      "cost": 0,
+      "blocks": false,
+      "portal": true,
+      "w": 1.6,
+      "d": 0.4,
+      "h": 2.8,
+      "areas": [
+        "shop"
+      ]
+    },
+    "sawmill": {
+      "name": "Sawmill",
+      "cost": 40,
+      "blocks": true,
+      "station": "sawmill",
+      "w": 2.2,
+      "d": 1.6,
+      "h": 1.6,
+      "areas": [
+        "meadow",
+        "forest"
+      ]
+    },
+    "stonecutter": {
+      "name": "Stone cutter",
+      "cost": 40,
+      "blocks": true,
+      "station": "stonecutter",
+      "w": 2.0,
+      "d": 1.6,
+      "h": 1.5,
+      "areas": [
+        "meadow",
+        "crystal"
+      ],
+      "unlock": "piece:stonecutter"
+    },
+    "kiln": {
+      "name": "Kiln",
+      "cost": 55,
+      "blocks": true,
+      "station": "kiln",
+      "w": 1.8,
+      "d": 1.8,
+      "h": 2.0,
+      "areas": [
+        "meadow",
+        "ember"
+      ],
+      "unlock": "piece:kiln"
+    },
+    "bench": {
+      "name": "Woodworking bench",
+      "cost": 30,
+      "blocks": true,
+      "station": "bench",
+      "w": 1.8,
+      "d": 0.8,
+      "h": 1.0,
+      "areas": [
+        "meadow",
+        "shop"
+      ]
+    },
+    "forge": {
+      "name": "Forge",
+      "cost": 70,
+      "blocks": true,
+      "station": "forge",
+      "w": 2.0,
+      "d": 1.6,
+      "h": 1.6,
+      "areas": [
+        "meadow",
+        "ember"
+      ],
+      "unlock": "piece:forge"
+    },
+    "alchemy": {
+      "name": "Alchemy station",
+      "cost": 80,
+      "blocks": true,
+      "station": "alchemy",
+      "magical": true,
+      "w": 1.6,
+      "d": 1.2,
+      "h": 1.4,
+      "areas": [
+        "meadow",
+        "grove"
+      ],
+      "unlock": "piece:alchemy"
+    },
+    "enchant": {
+      "name": "Enchanting altar",
+      "cost": 90,
+      "blocks": false,
+      "station": "enchant",
+      "magical": true,
+      "w": 1.8,
+      "d": 1.8,
+      "h": 1.2,
+      "areas": [
+        "meadow",
+        "grove"
+      ],
+      "unlock": "piece:enchant"
+    },
+    "workshop": {
+      "name": "Artifact workshop",
+      "cost": 100,
+      "blocks": true,
+      "station": "workshop",
+      "magical": true,
+      "w": 2.4,
+      "d": 1.8,
+      "h": 1.8,
+      "areas": [
+        "meadow"
+      ],
+      "unlock": "piece:workshop"
+    },
+    "spirit_forge": {
+      "name": "Spirit forge",
+      "cost": 110,
+      "blocks": true,
+      "station": "forge",
+      "magical": true,
+      "w": 2.2,
+      "d": 1.8,
+      "h": 1.8,
+      "areas": [
+        "ember",
+        "meadow"
+      ],
+      "unlock": "piece:forge"
+    },
+    "pad": {
+      "name": "Delivery pad",
+      "cost": 40,
+      "blocks": false,
+      "pad": true,
+      "w": 1.4,
+      "d": 1.4,
+      "h": 0.15,
+      "areas": [
+        "shop",
+        "meadow",
+        "forest",
+        "crystal",
+        "ember",
+        "grove"
+      ],
+      "unlock": "piece:pad"
+    },
+    "sigil_wood": {
+      "name": "Wood sigil",
+      "cost": 15,
+      "blocks": false,
+      "sigil": "wood",
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.4,
+      "areas": [
+        "meadow"
+      ]
+    },
+    "sigil_stone": {
+      "name": "Stone sigil",
+      "cost": 20,
+      "blocks": false,
+      "sigil": "stone",
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.4,
+      "areas": [
+        "meadow"
+      ],
+      "unlock": "sigil:stone"
+    },
+    "sigil_herb": {
+      "name": "Herbal sigil",
+      "cost": 15,
+      "blocks": false,
+      "sigil": "herb",
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.4,
+      "areas": [
+        "meadow",
+        "forest",
+        "grove"
+      ]
+    },
+    "sigil_iron": {
+      "name": "Iron sigil",
+      "cost": 30,
+      "blocks": false,
+      "sigil": "iron",
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.4,
+      "areas": [
+        "meadow",
+        "ember"
+      ],
+      "unlock": "sigil:iron"
+    },
+    "sigil_gold": {
+      "name": "Gold sigil",
+      "cost": 50,
+      "blocks": false,
+      "sigil": "gold",
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.4,
+      "areas": [
+        "meadow",
+        "ember"
+      ],
+      "unlock": "sigil:gold"
+    },
+    "sigil_crystal": {
+      "name": "Crystal sigil",
+      "cost": 40,
+      "blocks": false,
+      "sigil": "crystal",
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.4,
+      "areas": [
+        "crystal",
+        "grove"
+      ],
+      "unlock": "sigil:crystal"
+    },
+    "sigil_mushroom": {
+      "name": "Mushroom sigil",
+      "cost": 25,
+      "blocks": false,
+      "sigil": "mushroom",
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.4,
+      "areas": [
+        "forest"
+      ],
+      "unlock": "sigil:mushroom"
+    },
+    "sigil_rare_wood": {
+      "name": "Whisperwood sigil",
+      "cost": 30,
+      "blocks": false,
+      "sigil": "rare_wood",
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.4,
+      "areas": [
+        "forest"
+      ],
+      "unlock": "sigil:rare_wood"
+    },
+    "sigil_moonpetal": {
+      "name": "Moonpetal sigil",
+      "cost": 45,
+      "blocks": false,
+      "sigil": "moonpetal",
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.4,
+      "areas": [
+        "grove"
+      ],
+      "unlock": "sigil:moonpetal"
+    },
+    "sigil_ember": {
+      "name": "Ember sigil",
+      "cost": 35,
+      "blocks": false,
+      "sigil": "ember",
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.4,
+      "areas": [
+        "ember"
+      ],
+      "unlock": "sigil:ember"
+    }
+  },
+  "components": {
+    "base": [
+      {
+        "id": "wood",
+        "name": "Wood shaft",
+        "inputs": {
+          "plank": 2
+        },
+        "tags": [
+          "wood"
+        ]
+      },
+      {
+        "id": "metal",
+        "name": "Metal shaft",
+        "inputs": {
+          "iron_ingot": 1
+        },
+        "tags": [
+          "metal"
+        ]
+      },
+      {
+        "id": "bone",
+        "name": "Bone shaft",
+        "inputs": {
+          "dried_herb": 1,
+          "plank": 1
+        },
+        "tags": [
+          "spirit"
+        ]
+      }
+    ],
+    "core": [
+      {
+        "id": "none",
+        "name": "No core",
+        "inputs": {},
+        "tags": []
+      },
+      {
+        "id": "crystal",
+        "name": "Crystal core",
+        "inputs": {
+          "crystal_shard": 1
+        },
+        "tags": [
+          "crystal"
+        ]
+      },
+      {
+        "id": "herb",
+        "name": "Herb core",
+        "inputs": {
+          "dried_herb": 1
+        },
+        "tags": [
+          "herb"
+        ]
+      }
+    ],
+    "enchant": [
+      {
+        "id": "none",
+        "name": "Unenchanted",
+        "inputs": {},
+        "element": ""
+      },
+      {
+        "id": "fire",
+        "name": "Fire enchantment",
+        "inputs": {
+          "charcoal": 1
+        },
+        "element": "fire"
+      },
+      {
+        "id": "water",
+        "name": "Water enchantment",
+        "inputs": {
+          "herb": 2
+        },
+        "element": "water"
+      },
+      {
+        "id": "earth",
+        "name": "Earth enchantment",
+        "inputs": {
+          "cut_stone": 1
+        },
+        "element": "earth"
+      },
+      {
+        "id": "light",
+        "name": "Light enchantment",
+        "inputs": {
+          "crystal_shard": 1
+        },
+        "element": "light"
+      },
+      {
+        "id": "shadow",
+        "name": "Shadow enchantment",
+        "inputs": {
+          "mushroom": 1
+        },
+        "element": "shadow"
+      }
+    ],
+    "fitting": [
+      {
+        "id": "plain",
+        "name": "Plain fittings",
+        "inputs": {},
+        "value": 0
+      },
+      {
+        "id": "carved",
+        "name": "Carved fittings",
+        "inputs": {
+          "plank": 1
+        },
+        "value": 4
+      },
+      {
+        "id": "gilded",
+        "name": "Gilded fittings",
+        "inputs": {
+          "gold_ingot": 1
+        },
+        "value": 14
+      }
+    ],
+    "rune": [
+      {
+        "id": "none",
+        "name": "No rune",
+        "inputs": {},
+        "value": 0
+      },
+      {
+        "id": "swift",
+        "name": "Swift rune",
+        "inputs": {
+          "dried_herb": 1
+        },
+        "value": 6
+      },
+      {
+        "id": "ward",
+        "name": "Ward rune",
+        "inputs": {
+          "cut_stone": 1
+        },
+        "value": 6
+      },
+      {
+        "id": "fortune",
+        "name": "Fortune rune",
+        "inputs": {
+          "crystal_shard": 1
+        },
+        "value": 10
+      }
+    ]
+  },
+  "customers": [
+    {
+      "type": "villager",
+      "weight": 5,
+      "budget": [
+        20,
+        55
+      ],
+      "tags": [
+        "charm",
+        "wood",
+        "herb",
+        "merchandise"
+      ],
+      "patience": 28,
+      "hours": [
+        8,
+        18
+      ]
+    },
+    {
+      "type": "adventurer",
+      "weight": 3,
+      "budget": [
+        20,
+        70
+      ],
+      "tags": [
+        "weapon",
+        "potion",
+        "staff"
+      ],
+      "patience": 22,
+      "hours": [
+        10,
+        22
+      ]
+    },
+    {
+      "type": "mage",
+      "weight": 2,
+      "budget": [
+        24,
+        90
+      ],
+      "tags": [
+        "potion",
+        "crystal",
+        "staff",
+        "spirit"
+      ],
+      "patience": 26,
+      "hours": [
+        12,
+        23
+      ]
+    },
+    {
+      "type": "noble",
+      "weight": 1,
+      "budget": [
+        40,
+        140
+      ],
+      "tags": [
+        "decoration",
+        "charm",
+        "staff"
+      ],
+      "patience": 18,
+      "hours": [
+        11,
+        17
+      ]
+    },
+    {
+      "type": "shaman",
+      "weight": 1,
+      "budget": [
+        20,
+        100
+      ],
+      "tags": [
+        "spirit",
+        "staff",
+        "herb",
+        "charm"
+      ],
+      "patience": 30,
+      "hours": [
+        0,
+        24
+      ]
+    }
+  ],
+  "start_unlocked": [
+    "sigil:wood",
+    "sigil:herb",
+    "recipe:planks",
+    "recipe:charms",
+    "piece:floor",
+    "piece:wall",
+    "piece:roof",
+    "piece:window",
+    "piece:door",
+    "piece:stairs",
+    "piece:balcony",
+    "piece:shelf",
+    "piece:counter",
+    "piece:register",
+    "piece:storage",
+    "piece:display",
+    "piece:light",
+    "piece:furniture",
+    "piece:decor",
+    "piece:sign",
+    "piece:road",
+    "piece:sanctuary",
+    "piece:research_desk",
+    "piece:impossible_door",
+    "piece:sawmill",
+    "piece:bench"
+  ],
+  "economy": {
+    "start_gold": 220,
+    "start_reputation": 12,
+    "xp_base": 30,
+    "xp_per_level": 18,
+    "min_price_ratio": 0.5,
+    "max_price_ratio": 3.0,
+    "portal_seconds": 3.2,
+    "fast_portal_seconds": 0.6,
+    "clock_scale": 48,
+    "day_length_hours": 24
+  }
+}

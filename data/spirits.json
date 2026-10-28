@@ -1,0 +1,2775 @@
+{
+  "spirits": [
+    {
+      "id": "kitsune",
+      "name": "Kitsun\u00e9",
+      "element": "fire",
+      "role": "utility",
+      "silhouette": "fox",
+      "summary": "A fox spirit that uses Foxfire, bewitchment, and hidden retaliation to outwit enemies.",
+      "max_health": 100,
+      "attack_range": 3.0,
+      "passive": {
+        "name": "Foxfire",
+        "description": "Kitsun\u00e9's damaging moves and hostile tricks mark enemies with Foxfire.",
+        "hooks": [
+          {
+            "on": "deal_damage",
+            "effects": [
+              {
+                "op": "apply",
+                "status": "foxfire",
+                "duration": 8,
+                "stacks": 1
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "kitsunebi",
+          "name": "Kitsunebi",
+          "cooldown": 1.6,
+          "range": 8.0,
+          "description": "Deal 25 damage to an enemy. If the target already has Foxfire, deal 10 extra damage.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 25
+            },
+            {
+              "op": "damage_if",
+              "status": "foxfire",
+              "amount": 10
+            },
+            {
+              "op": "apply",
+              "status": "foxfire",
+              "duration": 8,
+              "stacks": 1
+            }
+          ]
+        },
+        {
+          "id": "bewitch",
+          "name": "Bewitch",
+          "cooldown": 6.0,
+          "range": 9.0,
+          "description": "Bewitch an enemy for 2 turns. During that time, it cannot harm Kitsun\u00e9's allies.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "bewitched",
+              "duration": 3.2,
+              "stacks": 1
+            },
+            {
+              "op": "stun",
+              "duration": 3.2
+            }
+          ]
+        },
+        {
+          "id": "false_form",
+          "name": "False Form",
+          "cooldown": 7.0,
+          "range": 0.0,
+          "description": "Gain False Form with no turn limit. Enemies that attack Kitsun\u00e9 take 20 damage. This effect is Undetectable.",
+          "effects": [
+            {
+              "op": "thorns",
+              "amount": 20,
+              "duration": 10
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "forge_speed": 0.44999999999999996,
+        "craft_quality": 0.2,
+        "shop_charm": 0.2
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "white_stag",
+      "name": "White Stag",
+      "element": "light",
+      "role": "support",
+      "silhouette": "stag",
+      "summary": "An elusive guide that protects allies with lasting shields and rewards them for pursuing its quarry.",
+      "max_health": 100,
+      "attack_range": 3.2,
+      "passive": {
+        "name": "Guiding Presence",
+        "description": "At the start of White Stag's team's turn, the living ally with the lowest health gains 10 shield. This shield stacks and lasts until damage destroys it.",
+        "hooks": [
+          {
+            "on": "interval",
+            "every": 8.0,
+            "effects": [
+              {
+                "op": "shield",
+                "amount": 10
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "otherworld_protection",
+          "name": "Otherworld's Protection",
+          "cooldown": 5.0,
+          "range": 0.0,
+          "description": "Give an ally 30 shield. After the next enemy turn, any remaining shield from this move becomes healing for that ally.",
+          "effects": [
+            {
+              "op": "shield",
+              "amount": 30
+            },
+            {
+              "op": "apply",
+              "status": "shield_to_heal",
+              "duration": 4.0,
+              "stacks": 1
+            }
+          ]
+        },
+        {
+          "id": "follow_stag",
+          "name": "Follow the Stag",
+          "cooldown": 6.0,
+          "range": 10.0,
+          "description": "Mark an enemy as Quarry with no turn limit. Allies restore 10 health when they damage the marked enemy.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "quarry",
+              "duration": 12,
+              "stacks": 1
+            },
+            {
+              "op": "damage",
+              "amount": 8
+            }
+          ]
+        },
+        {
+          "id": "otherworld_path",
+          "name": "Otherworld Path",
+          "cooldown": 8.0,
+          "range": 0.0,
+          "description": "For 2 turns, an ally restores 15 health at the end of its team's turn and takes 10 less damage from incoming hits.",
+          "effects": [
+            {
+              "op": "heal",
+              "amount": 15
+            },
+            {
+              "op": "apply",
+              "status": "regen",
+              "duration": 6,
+              "stacks": 8
+            },
+            {
+              "op": "buff",
+              "stat": "guard",
+              "amount": 10,
+              "duration": 6
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "shop_speed": 0.3,
+        "shop_charm": 0.27
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "black_dog",
+      "name": "Black Dog",
+      "element": "shadow",
+      "role": "assassin",
+      "silhouette": "hound",
+      "summary": "A spectral hunter that marks its prey with Omen and builds toward a stunning attack.",
+      "max_health": 100,
+      "attack_range": 2.6,
+      "passive": {
+        "name": "Death Omen",
+        "description": "Whenever Black Dog deals damage, the target gains 1 Omen, up to once per target each turn. At 3 Omen, the target is stunned for 1 turn and all Omen stacks are removed.",
+        "hooks": [
+          {
+            "on": "deal_damage",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "omen",
+                "stacks": 1,
+                "max": 3,
+                "at_max": {
+                  "op": "stun",
+                  "duration": 1.3
+                },
+                "consume": true
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "spectral_bite",
+          "name": "Spectral Bite",
+          "cooldown": 1.5,
+          "range": 2.6,
+          "description": "Deal 25 damage to an enemy. If it already has Omen, it takes 15 more damage next turn and gains another Omen.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 25
+            },
+            {
+              "op": "damage_if",
+              "status": "omen",
+              "amount": 15
+            },
+            {
+              "op": "stack",
+              "status": "omen",
+              "stacks": 1,
+              "max": 3,
+              "at_max": {
+                "op": "stun",
+                "duration": 1.3
+              },
+              "consume": true
+            }
+          ]
+        },
+        {
+          "id": "stalk",
+          "name": "Stalk",
+          "cooldown": 6.5,
+          "range": 8.0,
+          "description": "Apply 1 Omen to every enemy.",
+          "effects": [
+            {
+              "op": "stack",
+              "status": "omen",
+              "stacks": 1,
+              "max": 3,
+              "at_max": {
+                "op": "stun",
+                "duration": 1.3
+              },
+              "consume": true
+            },
+            {
+              "op": "damage_aoe",
+              "amount": 6
+            }
+          ]
+        },
+        {
+          "id": "apparition",
+          "name": "Apparition",
+          "cooldown": 7.0,
+          "range": 0.0,
+          "description": "Gain an Undetectable Apparition. After Black Dog is attacked, gain 1 Shadow energy on each turn that it takes damage for the next 2 turns.",
+          "effects": [
+            {
+              "op": "buff",
+              "stat": "damage",
+              "amount": 8,
+              "duration": 6
+            },
+            {
+              "op": "thorns",
+              "amount": 8,
+              "duration": 6
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.15,
+        "refund_chance": 0.18,
+        "harvest_speed": 0.12
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "thunderbird",
+      "name": "Thunderbird",
+      "element": "light",
+      "role": "damage",
+      "silhouette": "bird",
+      "summary": "A storm spirit that builds power and punishes enemies for breaking its shield.",
+      "max_health": 100,
+      "attack_range": 9.0,
+      "passive": {
+        "name": "Gathering Storm",
+        "description": "Using a move builds Storm. At 3 Storm, Thunderbird's next damaging move deals 15 extra damage.",
+        "hooks": [
+          {
+            "on": "cast",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "storm",
+                "stacks": 1,
+                "max": 3,
+                "at_max": {
+                  "op": "buff",
+                  "stat": "damage",
+                  "amount": 15,
+                  "duration": 4
+                },
+                "consume": true
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "lightning_strike",
+          "name": "Lightning Strike",
+          "cooldown": 1.5,
+          "range": 11.0,
+          "description": "Deal 25 damage to an enemy.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 25
+            }
+          ]
+        },
+        {
+          "id": "rolling_thunder",
+          "name": "Rolling Thunder",
+          "cooldown": 6.0,
+          "range": 10.0,
+          "description": "Deal 15 damage to every enemy and apply Shocked to each of them. Shocked reduces the damage of their next harmful move by 10.",
+          "effects": [
+            {
+              "op": "damage_aoe",
+              "amount": 15
+            },
+            {
+              "op": "weaken",
+              "amount": 10,
+              "duration": 5
+            }
+          ]
+        },
+        {
+          "id": "storm_wings",
+          "name": "Storm Wings",
+          "cooldown": 7.0,
+          "range": 0.0,
+          "description": "Give Thunderbird 20 shield. If an enemy breaks this shield, Thunderbird gains maximum Storm and that enemy becomes Shocked.",
+          "effects": [
+            {
+              "op": "shield",
+              "amount": 20
+            },
+            {
+              "op": "apply",
+              "status": "storm_guard",
+              "duration": 6,
+              "stacks": 1
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "shop_speed": 0.3,
+        "shop_charm": 0.12,
+        "research_speed": 0.25,
+        "haul_speed": 0.15
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "selkie",
+      "name": "Selkie",
+      "element": "water",
+      "role": "support",
+      "silhouette": "seal",
+      "summary": "A seal shapeshifter that protects allies with healing and lends them its resilient skin.",
+      "max_health": 100,
+      "attack_range": 2.8,
+      "passive": {
+        "name": "Seal Skin",
+        "description": "Seal Skin reduces damage taken by 5. Once Selkie reaches 50 health or less, it gains 30 shield and upgrades to Steel Skin, which reduces damage by 10, unless it has lent the skin to an ally.",
+        "hooks": [
+          {
+            "on": "start",
+            "effects": [
+              {
+                "op": "buff",
+                "stat": "guard",
+                "amount": 5,
+                "duration": 999
+              }
+            ]
+          },
+          {
+            "on": "low_health",
+            "threshold": 50,
+            "effects": [
+              {
+                "op": "shield",
+                "amount": 30
+              },
+              {
+                "op": "buff",
+                "stat": "guard",
+                "amount": 10,
+                "duration": 999
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "tidal_recovery",
+          "name": "Tidal Recovery",
+          "cooldown": 5.0,
+          "range": 0.0,
+          "description": "For 3 turns, an ally restores 10 health at the end of its team's turn. If Selkie targets itself, it restores 15 health each turn instead.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "regen",
+              "duration": 7,
+              "stacks": 8
+            },
+            {
+              "op": "heal",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "return_sea",
+          "name": "Return to the Sea",
+          "cooldown": 7.0,
+          "range": 0.0,
+          "description": "Restore 20 health to every ally. Any healing Selkie receives above its maximum health becomes shield for Selkie.",
+          "effects": [
+            {
+              "op": "heal",
+              "amount": 20
+            },
+            {
+              "op": "apply",
+              "status": "overheal_shield",
+              "duration": 6,
+              "stacks": 1
+            }
+          ]
+        },
+        {
+          "id": "shed_skin",
+          "name": "Shed the Skin",
+          "cooldown": 8.0,
+          "range": 0.0,
+          "description": "Give an ally Steel Skin, which reduces incoming damage by 10 while Selkie is alive. While the skin is lent out, Selkie keeps only Seal Skin, which reduces damage by 5.",
+          "effects": [
+            {
+              "op": "buff",
+              "stat": "guard",
+              "amount": 10,
+              "duration": 8
+            },
+            {
+              "op": "shield",
+              "amount": 10
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "alchemy_speed": 0.35,
+        "herb_speed": 0.4
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "basilisk",
+      "name": "Basilisk",
+      "element": "earth",
+      "role": "control",
+      "silhouette": "serpent",
+      "summary": "A venomous king-serpent that gradually petrifies enemies who attack it.",
+      "max_health": 100,
+      "attack_range": 3.0,
+      "passive": {
+        "name": "Petrifying Presence",
+        "description": "Enemies that harm Basilisk gain 1 Petrification. At 3 stacks, the enemy is stunned for 1 turn and all Petrification stacks are removed.",
+        "hooks": [
+          {
+            "on": "take_damage",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "petrify",
+                "stacks": 1,
+                "max": 3,
+                "at_max": {
+                  "op": "stun",
+                  "duration": 1.3
+                },
+                "consume": true
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "venomous_fang",
+          "name": "Venomous Fang",
+          "cooldown": 1.6,
+          "range": 3.0,
+          "description": "Deal 20 damage to an enemy and apply Venom for 2 turns. Venom deals 10 damage at the end of the target's team's turn.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 20
+            },
+            {
+              "op": "dot",
+              "status": "venom",
+              "dps": 8,
+              "duration": 4
+            }
+          ]
+        },
+        {
+          "id": "stone_gaze",
+          "name": "Stone Gaze",
+          "cooldown": 6.0,
+          "range": 9.0,
+          "description": "Apply 2 Petrification stacks to an enemy. At 3 stacks, Petrification stuns the target for 1 turn and removes all of its stacks.",
+          "effects": [
+            {
+              "op": "stack",
+              "status": "petrify",
+              "stacks": 2,
+              "max": 3,
+              "at_max": {
+                "op": "stun",
+                "duration": 1.3
+              },
+              "consume": true
+            }
+          ]
+        },
+        {
+          "id": "serpent_king",
+          "name": "Serpent King",
+          "cooldown": 7.0,
+          "range": 0.0,
+          "description": "Give Basilisk 25 shield. While the shield remains, enemies that attack Basilisk take 10 damage.",
+          "effects": [
+            {
+              "op": "shield",
+              "amount": 25
+            },
+            {
+              "op": "thorns",
+              "amount": 10,
+              "duration": 6
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 3,
+        "combat_damage": 0.0,
+        "mine_speed": 0.5
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "phoenix",
+      "name": "Phoenix",
+      "element": "fire",
+      "role": "damage",
+      "silhouette": "phoenix",
+      "summary": "A reborn flame spirit that sacrifices its own health to overwhelm enemies.",
+      "max_health": 80,
+      "attack_range": 3.4,
+      "passive": {
+        "name": "Rebirth",
+        "description": "The first time Phoenix would be defeated, it becomes Ashes for 1 turn. It then returns with 40 health.",
+        "hooks": [
+          {
+            "on": "would_die",
+            "effects": [
+              {
+                "op": "revive",
+                "health": 40,
+                "delay": 1.2
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "scorching_wing",
+          "name": "Scorching Wing",
+          "cooldown": 1.6,
+          "range": 3.6,
+          "description": "Deal 25 damage to an enemy and apply Burn for 2 turns. Burn deals 10 damage at the end of the target's team's turn.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 25
+            },
+            {
+              "op": "dot",
+              "status": "burn",
+              "dps": 8,
+              "duration": 4
+            }
+          ]
+        },
+        {
+          "id": "immolation",
+          "name": "Immolation",
+          "cooldown": 6.5,
+          "range": 3.6,
+          "description": "Phoenix loses 20 health, then deals 40 damage to an enemy. If Phoenix has 40 health or less after this health loss, deal 50 damage instead.",
+          "effects": [
+            {
+              "op": "self_damage",
+              "amount": 20
+            },
+            {
+              "op": "damage",
+              "amount": 40
+            },
+            {
+              "op": "damage_if_self_below",
+              "health": 40,
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "from_ashes",
+          "name": "From the Ashes",
+          "cooldown": 8.0,
+          "range": 0.0,
+          "description": "Restore 25 health to Phoenix. After Phoenix has used Rebirth, restore 35 health and give it 15 shield instead.",
+          "effects": [
+            {
+              "op": "heal",
+              "amount": 25
+            },
+            {
+              "op": "heal_if_revived",
+              "amount": 10
+            },
+            {
+              "op": "shield_if_revived",
+              "amount": 15
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "forge_speed": 0.5,
+        "craft_quality": 0.30000000000000004
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "owl",
+      "name": "Owl Spirit",
+      "element": "shadow",
+      "role": "utility",
+      "silhouette": "owl",
+      "summary": "A watchful spirit that reveals enemy information and sets hidden traps.",
+      "max_health": 100,
+      "attack_range": 8.0,
+      "passive": {
+        "name": "Foresight",
+        "description": "Foresight reveals the enemy team's energy, available moves, cooldowns, and Undetectable effects.",
+        "hooks": [
+          {
+            "on": "start",
+            "effects": [
+              {
+                "op": "reveal"
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "omen_sight",
+          "name": "Omen Sight",
+          "cooldown": 4.5,
+          "range": 11.0,
+          "description": "Mark an enemy with Omen Sight for 2 turns. If it repeats the move it used previously, it takes 20 damage.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "omen_sight",
+              "duration": 5,
+              "stacks": 1
+            },
+            {
+              "op": "damage",
+              "amount": 8
+            }
+          ]
+        },
+        {
+          "id": "silence_night",
+          "name": "Silence of Night",
+          "cooldown": 7.0,
+          "range": 11.0,
+          "description": "Put one enemy move on a 2-turn cooldown. If that move is already on cooldown, increase its remaining cooldown by 1 turn instead.",
+          "effects": [
+            {
+              "op": "silence",
+              "duration": 3.5
+            }
+          ]
+        },
+        {
+          "id": "watching_eyes",
+          "name": "Watching Eyes",
+          "cooldown": 3.5,
+          "range": 11.0,
+          "description": "Place an Undetectable trap on an enemy. The next time it uses a harmful move, it takes 20 damage. Multiple Watching Eyes traps can stack.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "watch_trap",
+              "duration": 8,
+              "stacks": 1
+            },
+            {
+              "op": "stack",
+              "status": "watch_trap",
+              "stacks": 1,
+              "max": 4,
+              "at_max": {
+                "op": "damage",
+                "amount": 0
+              },
+              "consume": false
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "refund_chance": 0.18,
+        "harvest_speed": 0.12,
+        "research_speed": 0.45
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "kappa",
+      "name": "Kappa",
+      "element": "water",
+      "role": "utility",
+      "silhouette": "kappa",
+      "summary": "A river trickster that stores Water Reserve and manipulates both teams' energy.",
+      "max_health": 100,
+      "attack_range": 2.8,
+      "passive": {
+        "name": "Head Dish",
+        "description": "Kappa starts with 3 Water Reserve and gains 1 at the start of each of its team's turns, up to a maximum of 3.",
+        "hooks": [
+          {
+            "on": "start",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "reserve",
+                "stacks": 3,
+                "max": 3,
+                "at_max": {
+                  "op": "shield",
+                  "amount": 0
+                },
+                "consume": false
+              }
+            ]
+          },
+          {
+            "on": "interval",
+            "every": 7.0,
+            "effects": [
+              {
+                "op": "stack",
+                "status": "reserve",
+                "stacks": 1,
+                "max": 3,
+                "at_max": {
+                  "op": "shield",
+                  "amount": 0
+                },
+                "consume": false
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "river_drag",
+          "name": "River Drag",
+          "cooldown": 1.6,
+          "range": 3.0,
+          "description": "Deal 20 damage to an enemy. Spend Water Reserve to reduce the damage of the target's next attack by 10.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 20
+            },
+            {
+              "op": "weaken",
+              "amount": 10,
+              "duration": 4
+            }
+          ]
+        },
+        {
+          "id": "spill_dish",
+          "name": "Spill the Dish",
+          "cooldown": 7.0,
+          "range": 0.0,
+          "description": "Consume all of Kappa's Water Reserve. Kappa gains 20 shield for each reserve consumed.",
+          "effects": [
+            {
+              "op": "shield_per_stack",
+              "status": "reserve",
+              "amount": 20,
+              "consume": true
+            }
+          ]
+        },
+        {
+          "id": "cucumber_bargain",
+          "name": "Cucumber Bargain",
+          "cooldown": 6.5,
+          "range": 8.0,
+          "description": "Place a trap on an enemy. The next time it uses a harmful move, steal 1 random energy from its team.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "bargain",
+              "duration": 7,
+              "stacks": 1
+            },
+            {
+              "op": "weaken",
+              "amount": 8,
+              "duration": 7
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "alchemy_speed": 0.5,
+        "herb_speed": 0.35
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "yuki_onna",
+      "name": "Yuki-onna",
+      "element": "water",
+      "role": "control",
+      "silhouette": "maiden",
+      "summary": "A snow spirit that builds Chill on enemies and follows it with delayed damage.",
+      "max_health": 100,
+      "attack_range": 8.0,
+      "passive": {
+        "name": "Bitter Cold",
+        "description": "When an enemy reaches 3 Chill, it takes 15 damage immediately and 10 more damage next turn. All Chill stacks are then removed.",
+        "hooks": []
+      },
+      "moves": [
+        {
+          "id": "freezing_breath",
+          "name": "Freezing Breath",
+          "cooldown": 1.8,
+          "range": 8.5,
+          "description": "Apply 1 Chill to an enemy. At the end of its next turn, it takes 30 damage and gains 1 more Chill.",
+          "effects": [
+            {
+              "op": "stack",
+              "status": "chill",
+              "stacks": 1,
+              "max": 3,
+              "at_max": {
+                "op": "damage",
+                "amount": 15
+              },
+              "consume": true
+            },
+            {
+              "op": "dot",
+              "status": "chill_burst",
+              "dps": 10,
+              "duration": 2.2
+            }
+          ]
+        },
+        {
+          "id": "snowbound",
+          "name": "Snowbound",
+          "cooldown": 6.0,
+          "range": 8.0,
+          "description": "Deal 15 damage to every enemy and apply 1 Chill to each of them.",
+          "effects": [
+            {
+              "op": "damage_aoe",
+              "amount": 15
+            },
+            {
+              "op": "stack",
+              "status": "chill",
+              "stacks": 1,
+              "max": 3,
+              "at_max": {
+                "op": "damage",
+                "amount": 15
+              },
+              "consume": true
+            }
+          ]
+        },
+        {
+          "id": "broken_promise",
+          "name": "Broken Promise",
+          "cooldown": 7.0,
+          "range": 9.0,
+          "description": "Place an Undetectable trap on an enemy move. When that move is used, its user takes 25 damage and gains Chill.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "promise",
+              "duration": 7,
+              "stacks": 1
+            },
+            {
+              "op": "stack",
+              "status": "chill",
+              "stacks": 1,
+              "max": 3,
+              "at_max": {
+                "op": "damage",
+                "amount": 15
+              },
+              "consume": true
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "alchemy_speed": 0.55,
+        "herb_speed": 0.25
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "oni",
+      "name": "Oni",
+      "element": "earth",
+      "role": "bruiser",
+      "silhouette": "oni",
+      "summary": "A horned warrior that builds Rage when attacked and unleashes it in a powerful strike.",
+      "max_health": 120,
+      "attack_range": 2.8,
+      "passive": {
+        "name": "Rage",
+        "description": "Each enemy hit Oni takes grants 1 Rage, with no stack limit. Each stack adds 5 damage to Oni's next damaging move, which consumes all Rage.",
+        "hooks": [
+          {
+            "on": "take_damage",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "rage",
+                "stacks": 1,
+                "max": 12,
+                "at_max": {
+                  "op": "buff",
+                  "stat": "flat_next",
+                  "amount": 0,
+                  "duration": 0
+                },
+                "consume": false
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "kanabo_smash",
+          "name": "Kanab\u014d Smash",
+          "cooldown": 1.5,
+          "range": 2.8,
+          "description": "Deal 25 damage to an enemy, plus Oni's Rage bonus. Deal 15 extra damage against a shield.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 25
+            },
+            {
+              "op": "damage_per_stack",
+              "status": "rage",
+              "amount": 5,
+              "consume": true
+            },
+            {
+              "op": "damage_if_shield",
+              "amount": 15
+            }
+          ]
+        },
+        {
+          "id": "demon_endurance",
+          "name": "Demon's Endurance",
+          "cooldown": 7.0,
+          "range": 0.0,
+          "description": "Give Oni 30 shield. While Demon's Endurance is active, Oni gains extra Rage when it takes damage.",
+          "effects": [
+            {
+              "op": "shield",
+              "amount": 30
+            },
+            {
+              "op": "apply",
+              "status": "endurance",
+              "duration": 7,
+              "stacks": 1
+            }
+          ]
+        },
+        {
+          "id": "crushing_blow",
+          "name": "Crushing Blow",
+          "cooldown": 6.5,
+          "range": 2.9,
+          "description": "Deal 35 damage to an enemy, plus 5 for each Rage stack. If Oni has at least 3 Rage, also stun the target for 1 turn. Consume all Rage after the attack.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 35
+            },
+            {
+              "op": "damage_per_stack",
+              "status": "rage",
+              "amount": 5,
+              "consume": true
+            },
+            {
+              "op": "stun_if_stack",
+              "status": "rage",
+              "need": 3,
+              "duration": 1.2
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 5,
+        "combat_damage": 0.0,
+        "mine_speed": 0.5
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "jorogumo",
+      "name": "Jor\u014dgumo",
+      "element": "shadow",
+      "role": "strategist",
+      "silhouette": "spider",
+      "summary": "A spider strategist that predicts enemy moves, sets hidden traps, and drains a chosen victim.",
+      "max_health": 100,
+      "attack_range": 7.0,
+      "passive": {
+        "name": "Choose Your Struggle",
+        "description": "Each turn, secretly choose one enemy move. If that move is used during the turn, its user takes 15 damage.",
+        "hooks": [
+          {
+            "on": "enemy_attack",
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 8
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "spiders_kiss",
+          "name": "Spider's Kiss",
+          "cooldown": 5.5,
+          "range": 7.5,
+          "description": "Drain 15 health from a chosen enemy each turn. Jor\u014dgumo can drain only one victim at a time.",
+          "effects": [
+            {
+              "op": "dot",
+              "status": "drain",
+              "dps": 8,
+              "duration": 5
+            },
+            {
+              "op": "heal",
+              "amount": 8
+            }
+          ]
+        },
+        {
+          "id": "silken_gambit",
+          "name": "Silken Gambit",
+          "cooldown": 5.0,
+          "range": 8.0,
+          "description": "Place an Undetectable trap on an enemy. If it uses a harmful move against anyone other than Jor\u014dgumo, it takes 20 damage.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "gambit",
+              "duration": 6,
+              "stacks": 1
+            }
+          ]
+        },
+        {
+          "id": "web_choices",
+          "name": "Web of Choices",
+          "cooldown": 6.5,
+          "range": 8.0,
+          "description": "Mark an enemy for 2 turns. If it harms one of Jor\u014dgumo's allies, it takes damage. If it targets Jor\u014dgumo, she gains a shield instead.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "web",
+              "duration": 5,
+              "stacks": 1
+            },
+            {
+              "op": "thorns",
+              "amount": 12,
+              "duration": 5
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "refund_chance": 0.18,
+        "harvest_speed": 0.12,
+        "craft_quality": 0.2
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "tengu",
+      "name": "Tengu",
+      "element": "light",
+      "role": "duelist",
+      "silhouette": "tengu",
+      "summary": "A mountain duelist whose successful counters build lasting power through Pride.",
+      "max_health": 100,
+      "attack_range": 3.2,
+      "passive": {
+        "name": "Pride",
+        "description": "Successful counters grant Pride. Each stack permanently adds 10 damage to Tengu's damaging moves and is never consumed.",
+        "hooks": []
+      },
+      "moves": [
+        {
+          "id": "feather_fan",
+          "name": "Feather Fan",
+          "cooldown": 1.5,
+          "range": 3.4,
+          "description": "Deal 20 damage to an enemy, plus Tengu's Pride bonus. If the target used a harmful move last turn, deal 10 extra damage and gain Pride.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 20
+            },
+            {
+              "op": "damage_per_stack",
+              "status": "pride",
+              "amount": 6,
+              "consume": false
+            },
+            {
+              "op": "pride_on_counter",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "mountain_discipline",
+          "name": "Mountain Discipline",
+          "cooldown": 4.5,
+          "range": 0.0,
+          "description": "Negate the first harmful move that targets Tengu this turn. If Tengu counters a move this way, it gains Pride.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "counter",
+              "duration": 2.5,
+              "stacks": 1
+            },
+            {
+              "op": "stack",
+              "status": "pride",
+              "stacks": 0,
+              "max": 8,
+              "at_max": {
+                "op": "buff",
+                "stat": "damage",
+                "amount": 0,
+                "duration": 0
+              },
+              "consume": false
+            }
+          ]
+        },
+        {
+          "id": "heavenly_technique",
+          "name": "Heavenly Technique",
+          "cooldown": 6.5,
+          "range": 3.6,
+          "description": "Deal 30 damage to an enemy, plus Tengu's Pride bonus. If Tengu has at least 3 Pride, also stun the target for 1 turn.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 30
+            },
+            {
+              "op": "damage_per_stack",
+              "status": "pride",
+              "amount": 6,
+              "consume": false
+            },
+            {
+              "op": "stun_if_stack",
+              "status": "pride",
+              "need": 3,
+              "duration": 1.2
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "shop_speed": 0.3,
+        "shop_charm": 0.12,
+        "haul_speed": 0.35
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "nekomata",
+      "name": "Nekomata",
+      "element": "shadow",
+      "role": "utility",
+      "silhouette": "cat",
+      "summary": "A vengeful two-tailed cat that turns grudges and fallen spirits against its enemies.",
+      "max_health": 100,
+      "attack_range": 2.7,
+      "passive": {
+        "name": "Grudge",
+        "description": "Enemies that damage Nekomata's team gain Grudge, up to once per enemy each turn.",
+        "hooks": [
+          {
+            "on": "take_damage",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "grudge",
+                "stacks": 1,
+                "max": 8,
+                "at_max": {
+                  "op": "damage",
+                  "amount": 0
+                },
+                "consume": false
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "vengeful_claw",
+          "name": "Vengeful Claw",
+          "cooldown": 1.4,
+          "range": 2.7,
+          "description": "Deal 20 damage to an enemy, plus 5 for each Grudge stack on that enemy.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 20
+            },
+            {
+              "op": "damage_per_stack",
+              "status": "grudge",
+              "amount": 5,
+              "consume": false
+            }
+          ]
+        },
+        {
+          "id": "corpse_dance",
+          "name": "Corpse Dance",
+          "cooldown": 8.0,
+          "range": 3.0,
+          "description": "Choose and copy an active move from a fallen spirit. Copied beneficial moves target Nekomata; copied enemy moves use your selected enemy. Corpse Dance itself cannot be copied. If no fallen spirit is available, apply Grudge to two random enemies instead.",
+          "effects": [
+            {
+              "op": "copy_fallen"
+            },
+            {
+              "op": "damage_aoe",
+              "amount": 8
+            },
+            {
+              "op": "stack",
+              "status": "grudge",
+              "stacks": 1,
+              "max": 8,
+              "at_max": {
+                "op": "damage",
+                "amount": 0
+              },
+              "consume": false
+            }
+          ]
+        },
+        {
+          "id": "nine_lives",
+          "name": "Nine Lives' Revenge",
+          "cooldown": 5.5,
+          "range": 8.0,
+          "description": "Place an Undetectable retaliation curse on an enemy. The next time the cursed enemy uses a harmful move, it takes 20 damage and gains Grudge.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "nine_lives",
+              "duration": 7,
+              "stacks": 1
+            },
+            {
+              "op": "stack",
+              "status": "grudge",
+              "stacks": 1,
+              "max": 8,
+              "at_max": {
+                "op": "damage",
+                "amount": 0
+              },
+              "consume": false
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.1,
+        "refund_chance": 0.18,
+        "harvest_speed": 0.12,
+        "shop_charm": 0.05
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "rokurokubi",
+      "name": "Rokurokubi",
+      "element": "shadow",
+      "role": "assassin",
+      "silhouette": "neck",
+      "summary": "A hidden night predator that uses its impossible reach to punish defensive moves.",
+      "max_health": 100,
+      "attack_range": 4.5,
+      "passive": {
+        "name": "Night Form",
+        "description": "Using Rokurokubi's first Undetectable move permanently activates Night Form, which adds 10 damage to its attacks.",
+        "hooks": []
+      },
+      "moves": [
+        {
+          "id": "long_neck",
+          "name": "Long-Neck Strike",
+          "cooldown": 1.5,
+          "range": 5.5,
+          "description": "Deal 25 damage to an enemy. If the target used a non-harmful move last turn, this attack bypasses its shield.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 25
+            },
+            {
+              "op": "pierce_if_idle",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "wandering_head",
+          "name": "Wandering Head",
+          "cooldown": 5.0,
+          "range": 8.0,
+          "description": "Place an Undetectable delayed attack on an enemy. It takes 20 damage when the attack resolves, or 30 damage if it uses a harmful move first.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "night_form_flag",
+              "duration": 999,
+              "stacks": 1
+            },
+            {
+              "op": "dot",
+              "status": "wander",
+              "dps": 10,
+              "duration": 2.4
+            },
+            {
+              "op": "buff",
+              "stat": "damage",
+              "amount": 10,
+              "duration": 999
+            }
+          ]
+        },
+        {
+          "id": "hidden_hunger",
+          "name": "Hidden Hunger",
+          "cooldown": 6.5,
+          "range": 8.0,
+          "description": "Curse an enemy for 2 turns. Whenever it uses a non-harmful move, it takes 15 damage, or 25 damage while Rokurokubi is in Night Form.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "hunger",
+              "duration": 5,
+              "stacks": 1
+            },
+            {
+              "op": "damage",
+              "amount": 10
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.12,
+        "refund_chance": 0.18,
+        "harvest_speed": 0.12
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "kamaitachi",
+      "name": "Kamaitachi",
+      "element": "fire",
+      "role": "assassin",
+      "silhouette": "weasel",
+      "summary": "A swift wind-weasel that leaves lasting Cuts and strikes before enemies can react.",
+      "max_health": 100,
+      "attack_range": 3.2,
+      "passive": {
+        "name": "Razor Wind",
+        "description": "The first time Kamaitachi damages each enemy during a turn, that enemy gains 1 Cut. Each Cut adds 5 damage to Kamaitachi's attacks against that enemy.",
+        "hooks": [
+          {
+            "on": "deal_damage",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "cut",
+                "stacks": 1,
+                "max": 6,
+                "at_max": {
+                  "op": "damage",
+                  "amount": 0
+                },
+                "consume": false
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "sickle_wind",
+          "name": "Sickle Wind",
+          "cooldown": 1.3,
+          "range": 3.4,
+          "description": "Deal 20 damage to an enemy, plus 5 for each Cut on that enemy.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 20
+            },
+            {
+              "op": "damage_per_stack",
+              "status": "cut",
+              "amount": 5,
+              "consume": false
+            }
+          ]
+        },
+        {
+          "id": "passing_slash",
+          "name": "Passing Slash",
+          "cooldown": 4.8,
+          "range": 6.0,
+          "description": "Place an Undetectable delayed attack on an enemy. It takes 25 damage when the attack resolves, or 35 damage if it uses a harmful move first.",
+          "effects": [
+            {
+              "op": "dot",
+              "status": "slash",
+              "dps": 12,
+              "duration": 2.2
+            },
+            {
+              "op": "damage",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "whirlwind_hunt",
+          "name": "Whirlwind Hunt",
+          "cooldown": 6.2,
+          "range": 6.0,
+          "description": "Deal 15 damage to every enemy. Enemies with at least 2 Cuts take 25 damage instead.",
+          "effects": [
+            {
+              "op": "damage_aoe",
+              "amount": 15
+            },
+            {
+              "op": "aoe_if_stack",
+              "status": "cut",
+              "need": 2,
+              "amount": 10
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "forge_speed": 0.35,
+        "craft_quality": 0.2,
+        "haul_speed": 0.45
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "nurikabe",
+      "name": "Nurikabe",
+      "element": "earth",
+      "role": "tank",
+      "silhouette": "wall",
+      "summary": "A living wall that shields allies, redirects attacks, and prevents enemies from focusing on one target.",
+      "max_health": 140,
+      "attack_range": 2.4,
+      "passive": {
+        "name": "Living Wall",
+        "description": "Whenever an ally takes damage, Nurikabe gains 5 shield. This shield stacks and lasts until damage destroys it.",
+        "hooks": [
+          {
+            "on": "take_damage",
+            "effects": [
+              {
+                "op": "shield",
+                "amount": 5
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "block_path",
+          "name": "Block the Path",
+          "cooldown": 5.0,
+          "range": 0.0,
+          "description": "Protect an ally for 1 turn. Harmful single-target moves cannot affect that ally while this protection is active.",
+          "effects": [
+            {
+              "op": "buff",
+              "stat": "guard",
+              "amount": 18,
+              "duration": 2.4
+            },
+            {
+              "op": "shield",
+              "amount": 15
+            }
+          ]
+        },
+        {
+          "id": "endless_wall",
+          "name": "Endless Wall",
+          "cooldown": 7.5,
+          "range": 0.0,
+          "description": "For 2 turns, redirect harmful single-target moves aimed at Nurikabe's allies to Nurikabe instead.",
+          "effects": [
+            {
+              "op": "shield",
+              "amount": 25
+            },
+            {
+              "op": "thorns",
+              "amount": 6,
+              "duration": 5
+            }
+          ]
+        },
+        {
+          "id": "no_way",
+          "name": "No Way Around",
+          "cooldown": 6.5,
+          "range": 7.0,
+          "description": "Restrict an enemy for 2 turns. It cannot target the same spirit with harmful moves twice in a row.",
+          "effects": [
+            {
+              "op": "weaken",
+              "amount": 12,
+              "duration": 4.5
+            },
+            {
+              "op": "apply",
+              "status": "restrict",
+              "duration": 4.5,
+              "stacks": 1
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 7,
+        "combat_damage": 0.0,
+        "mine_speed": 0.35
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "karakasa",
+      "name": "Karakasa-obake",
+      "element": "light",
+      "role": "utility",
+      "silhouette": "umbrella",
+      "summary": "A living umbrella that startles attackers and redirects danger away from its allies.",
+      "max_health": 90,
+      "attack_range": 2.8,
+      "passive": {
+        "name": "Startle",
+        "description": "Whenever an enemy targets Karakasa with a harmful move, that enemy's next harmful move deals 10 less damage. This effect can trigger repeatedly.",
+        "hooks": [
+          {
+            "on": "take_damage",
+            "effects": [
+              {
+                "op": "weaken",
+                "amount": 10,
+                "duration": 3.5
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "umbrella_guard",
+          "name": "Umbrella Guard",
+          "cooldown": 5.0,
+          "range": 0.0,
+          "description": "Give an ally 25 shield. If this shield breaks, Karakasa gains 15 shield.",
+          "effects": [
+            {
+              "op": "shield",
+              "amount": 25
+            },
+            {
+              "op": "apply",
+              "status": "umbrella",
+              "duration": 6,
+              "stacks": 1
+            }
+          ]
+        },
+        {
+          "id": "hop_away",
+          "name": "Hop Away",
+          "cooldown": 4.5,
+          "range": 0.0,
+          "description": "Protect an ally from the next harmful single-target move. Redirect that move to Karakasa and reduce its damage by 10.",
+          "effects": [
+            {
+              "op": "buff",
+              "stat": "guard",
+              "amount": 14,
+              "duration": 2.2
+            },
+            {
+              "op": "apply",
+              "status": "redirect",
+              "duration": 2.2,
+              "stacks": 1
+            }
+          ]
+        },
+        {
+          "id": "long_tongue",
+          "name": "Long Tongue",
+          "cooldown": 5.5,
+          "range": 6.5,
+          "description": "Deal 20 damage to an enemy, then steal up to 15 of its remaining shield. If the target has no shield, apply Startled instead.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 20
+            },
+            {
+              "op": "shield_steal",
+              "amount": 15
+            },
+            {
+              "op": "weaken",
+              "amount": 8,
+              "duration": 3
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "shop_speed": 0.4,
+        "shop_charm": 0.32
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "gashadokuro",
+      "name": "Gashadokuro",
+      "element": "shadow",
+      "role": "finisher",
+      "silhouette": "giant",
+      "summary": "A colossal skeleton that weakens enemy healing and grows stronger by consuming fallen spirits.",
+      "max_health": 130,
+      "attack_range": 3.4,
+      "passive": {
+        "name": "Miasma of the Dead",
+        "description": "While Gashadokuro is alive, each instance of healing received by an enemy is reduced by 15.",
+        "hooks": [
+          {
+            "on": "start",
+            "effects": [
+              {
+                "op": "aura",
+                "stat": "heal_reduction",
+                "amount": 15
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "skeletal_crush",
+          "name": "Skeletal Crush",
+          "cooldown": 1.7,
+          "range": 3.4,
+          "description": "Deal 25 damage to an enemy. Its team gains 1 less energy on its next turn.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 25
+            },
+            {
+              "op": "weaken",
+              "amount": 8,
+              "duration": 3
+            }
+          ]
+        },
+        {
+          "id": "grave_armor",
+          "name": "Grave Armor",
+          "cooldown": 7.0,
+          "range": 0.0,
+          "description": "Give Gashadokuro 30 shield, plus 20 for each fallen ally.",
+          "effects": [
+            {
+              "op": "shield",
+              "amount": 30
+            },
+            {
+              "op": "shield_if_revived",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "devour_fallen",
+          "name": "Devour the Fallen",
+          "cooldown": 9.0,
+          "range": 3.5,
+          "description": "Consume a fallen spirit to restore 20 health to Gashadokuro, give it 20 shield, and permanently increase its damage by 15.",
+          "effects": [
+            {
+              "op": "heal",
+              "amount": 20
+            },
+            {
+              "op": "shield",
+              "amount": 20
+            },
+            {
+              "op": "buff",
+              "stat": "damage",
+              "amount": 8,
+              "duration": 999
+            },
+            {
+              "op": "damage",
+              "amount": 15
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 5,
+        "combat_damage": 0.0,
+        "refund_chance": 0.18,
+        "harvest_speed": 0.12
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "akaname",
+      "name": "Akaname",
+      "element": "water",
+      "role": "utility",
+      "silhouette": "slime",
+      "summary": "A grime y\u014dkai that contaminates enemies and exploits their negative effects.",
+      "max_health": 100,
+      "attack_range": 2.8,
+      "passive": {
+        "name": "Contaminated",
+        "description": "Negative effects applied by Akaname also permanently apply Contaminated. Contaminated reduces healing and shielding received by 10 and counts as 2 negative effects.",
+        "hooks": [
+          {
+            "on": "apply_status",
+            "effects": [
+              {
+                "op": "apply",
+                "status": "contaminated",
+                "duration": 999,
+                "stacks": 1
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "filthy_tongue",
+          "name": "Filthy Tongue",
+          "cooldown": 1.5,
+          "range": 2.8,
+          "description": "Deal 20 damage to an enemy, plus 5 for each negative status effect on it. Contaminated counts as 2 negative effects.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 20
+            },
+            {
+              "op": "damage_per_negative",
+              "amount": 5
+            }
+          ]
+        },
+        {
+          "id": "grime_spread",
+          "name": "Grime Spread",
+          "cooldown": 6.0,
+          "range": 8.0,
+          "description": "Copy one negative status effect from the target enemy to another random enemy.",
+          "effects": [
+            {
+              "op": "spread_negative"
+            },
+            {
+              "op": "damage",
+              "amount": 8
+            }
+          ]
+        },
+        {
+          "id": "dirty_bath",
+          "name": "Dirty Bath",
+          "cooldown": 7.0,
+          "range": 8.0,
+          "description": "Apply Contaminated to every enemy. Whenever an affected enemy receives healing, Akaname restores 5 health.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "contaminated",
+              "duration": 999,
+              "stacks": 1
+            },
+            {
+              "op": "damage_aoe",
+              "amount": 6
+            },
+            {
+              "op": "aura",
+              "stat": "heal_reduction",
+              "amount": 10
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "alchemy_speed": 0.5,
+        "herb_speed": 0.25
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "ittan_momen",
+      "name": "Ittan-momen",
+      "element": "light",
+      "role": "protection",
+      "silhouette": "cloth",
+      "summary": "A flying strip of living cloth that binds enemies and wraps allies in protection.",
+      "max_health": 90,
+      "attack_range": 3.0,
+      "passive": {
+        "name": "Living Cloth",
+        "description": "When Ittan-momen gives an ally a shield, that ally also takes 10 less damage from the next harmful single-target hit.",
+        "hooks": [
+          {
+            "on": "shield",
+            "effects": [
+              {
+                "op": "buff",
+                "stat": "guard",
+                "amount": 10,
+                "duration": 4
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "smother",
+          "name": "Smother",
+          "cooldown": 1.6,
+          "range": 3.2,
+          "description": "Deal 20 damage to an enemy. Its next harmful move deals 10 less damage.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 20
+            },
+            {
+              "op": "weaken",
+              "amount": 10,
+              "duration": 4
+            }
+          ]
+        },
+        {
+          "id": "protective_wrap",
+          "name": "Protective Wrap",
+          "cooldown": 5.0,
+          "range": 0.0,
+          "description": "Give an ally 25 shield and Wrapped. Wrapped reduces the damage of the next harmful single-target hit by 10.",
+          "effects": [
+            {
+              "op": "shield",
+              "amount": 25
+            },
+            {
+              "op": "buff",
+              "stat": "guard",
+              "amount": 10,
+              "duration": 4
+            }
+          ]
+        },
+        {
+          "id": "bind_carry",
+          "name": "Bind and Carry",
+          "cooldown": 6.5,
+          "range": 7.0,
+          "description": "Bind an enemy for 1 turn. While bound, it cannot use harmful moves or receive beneficial single-target moves. When the effect ends, it takes 15 damage.",
+          "effects": [
+            {
+              "op": "stun",
+              "duration": 1.6
+            },
+            {
+              "op": "dot",
+              "status": "bind",
+              "dps": 8,
+              "duration": 1.8
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "shop_speed": 0.3,
+        "shop_charm": 0.12,
+        "haul_speed": 0.4
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "tsuchigumo",
+      "name": "Tsuchigumo",
+      "element": "earth",
+      "role": "bruiser",
+      "silhouette": "spider",
+      "summary": "A giant spider that builds Brood and fills the battlefield with attacking Spiderlings.",
+      "max_health": 120,
+      "attack_range": 3.2,
+      "passive": {
+        "name": "Brood Nest",
+        "description": "Each time Tsuchigumo deals damage, it gains 1 Brood. At 3 Brood, it spawns a Spiderling with 20 health. Up to 3 Spiderlings can be active at once. Each attacks a random enemy for 10 damage at the end of your turn. Enemies can target them; they grant no dice and do not keep a defeated team in battle.",
+        "hooks": [
+          {
+            "on": "deal_damage",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "brood",
+                "stacks": 1,
+                "max": 3,
+                "at_max": {
+                  "op": "summon",
+                  "name": "Spiderling",
+                  "hp": 20,
+                  "damage": 10,
+                  "duration": 12
+                },
+                "consume": true
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "burrowing_strike",
+          "name": "Burrowing Strike",
+          "cooldown": 1.6,
+          "range": 3.2,
+          "description": "Deal 25 damage to an enemy. If Tsuchigumo took no damage last turn, deal 35 damage instead.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 25
+            },
+            {
+              "op": "damage_if_unhurt",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "webbed_ground",
+          "name": "Webbed Ground",
+          "cooldown": 6.5,
+          "range": 7.0,
+          "description": "Cover the enemy team in Webbed Ground for 2 turns. Whenever an enemy uses a harmful move, it takes 10 damage, plus 5 if a Spiderling is active.",
+          "effects": [
+            {
+              "op": "damage_aoe",
+              "amount": 10
+            },
+            {
+              "op": "apply",
+              "status": "webbed",
+              "duration": 5,
+              "stacks": 1
+            },
+            {
+              "op": "dot",
+              "status": "webbed",
+              "dps": 4,
+              "duration": 4
+            }
+          ]
+        },
+        {
+          "id": "brood_burst",
+          "name": "Brood Burst",
+          "cooldown": 7.0,
+          "range": 0.0,
+          "description": "Spawn a Spiderling. If 3 Spiderlings are already active, each one attacks a random living enemy for 10 damage instead.",
+          "effects": [
+            {
+              "op": "summon",
+              "name": "Spiderling",
+              "hp": 20,
+              "damage": 10,
+              "duration": 12
+            },
+            {
+              "op": "damage_aoe",
+              "amount": 6
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 4,
+        "combat_damage": 0.0,
+        "mine_speed": 0.44999999999999996
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "hoo",
+      "name": "H\u014d-\u014d",
+      "element": "fire",
+      "role": "scaling",
+      "silhouette": "phoenix",
+      "summary": "An auspicious Fire bird that builds Harmony by cleansing, healing, and protecting allies.",
+      "max_health": 100,
+      "attack_range": 7.5,
+      "passive": {
+        "name": "Auspicious Presence",
+        "description": "When H\u014d-\u014d heals or shields an ally, that ally gains Harmony. Each stack adds 5 to the healing and shielding that ally receives from H\u014d-\u014d.",
+        "hooks": [
+          {
+            "on": "heal",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "harmony",
+                "stacks": 1,
+                "max": 6,
+                "at_max": {
+                  "op": "heal",
+                  "amount": 0
+                },
+                "consume": false
+              }
+            ]
+          },
+          {
+            "on": "shield",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "harmony",
+                "stacks": 1,
+                "max": 6,
+                "at_max": {
+                  "op": "heal",
+                  "amount": 0
+                },
+                "consume": false
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "purifying_flame",
+          "name": "Purifying Flame",
+          "cooldown": 4.5,
+          "range": 0.0,
+          "description": "Restore 20 health to an ally and remove 1 negative effect. If the ally has no negative effect to remove, also give it 20 shield.",
+          "effects": [
+            {
+              "op": "heal",
+              "amount": 20
+            },
+            {
+              "op": "cleanse",
+              "count": 1
+            },
+            {
+              "op": "shield",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "vermilion_blessing",
+          "name": "Vermilion Blessing",
+          "cooldown": 7.0,
+          "range": 0.0,
+          "description": "Give every ally 15 shield. Allies with at least 2 Harmony also restore 15 health.",
+          "effects": [
+            {
+              "op": "shield",
+              "amount": 15
+            },
+            {
+              "op": "heal_if_stack",
+              "status": "harmony",
+              "need": 2,
+              "amount": 15
+            }
+          ]
+        },
+        {
+          "id": "age_peace",
+          "name": "Age of Peace",
+          "cooldown": 9.0,
+          "range": 0.0,
+          "description": "For 2 turns, every ally restores 10 health at the end of its team's turn and deals 5 extra damage.",
+          "effects": [
+            {
+              "op": "apply",
+              "status": "regen",
+              "duration": 6,
+              "stacks": 6
+            },
+            {
+              "op": "buff",
+              "stat": "damage",
+              "amount": 5,
+              "duration": 6
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 0,
+        "combat_damage": 0.0,
+        "forge_speed": 0.35,
+        "craft_quality": 0.4,
+        "shop_charm": 0.1
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    },
+    {
+      "id": "umibozu",
+      "name": "Umib\u014dzu",
+      "element": "water",
+      "role": "tank",
+      "silhouette": "blob",
+      "summary": "A sea apparition that builds Tide under pressure and turns it into powerful shields.",
+      "max_health": 140,
+      "attack_range": 3.2,
+      "passive": {
+        "name": "Rising Tide",
+        "description": "Whenever Umib\u014dzu takes damage, it gains 1 Tide. Each stack adds 5 to future shields it gains. Tide is not consumed.",
+        "hooks": [
+          {
+            "on": "take_damage",
+            "effects": [
+              {
+                "op": "stack",
+                "status": "tide",
+                "stacks": 1,
+                "max": 10,
+                "at_max": {
+                  "op": "shield",
+                  "amount": 0
+                },
+                "consume": false
+              }
+            ]
+          }
+        ]
+      },
+      "moves": [
+        {
+          "id": "capsize",
+          "name": "Capsize",
+          "cooldown": 1.6,
+          "range": 3.3,
+          "description": "Deal 25 damage to an enemy. If the target has a shield when the attack begins, deal 10 extra damage.",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 25
+            },
+            {
+              "op": "damage_if_shield",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "black_sea",
+          "name": "Black Sea",
+          "cooldown": 6.5,
+          "range": 7.0,
+          "description": "Surround the enemy team with Black Sea for 2 turns. Whenever an enemy uses a harmful move, it takes 10 damage, or 15 damage if it targets Umib\u014dzu.",
+          "effects": [
+            {
+              "op": "damage_aoe",
+              "amount": 12
+            },
+            {
+              "op": "dot",
+              "status": "black_sea",
+              "dps": 5,
+              "duration": 4
+            },
+            {
+              "op": "thorns",
+              "amount": 8,
+              "duration": 4
+            }
+          ]
+        },
+        {
+          "id": "drowning_depths",
+          "name": "Drowning Depths",
+          "cooldown": 8.0,
+          "range": 6.0,
+          "description": "Give Umib\u014dzu 30 shield, plus 5 for each Tide stack, and deal 15 damage to every enemy. While Umib\u014dzu has at least 30 shield, incoming damage is reduced by 10.",
+          "effects": [
+            {
+              "op": "shield",
+              "amount": 30
+            },
+            {
+              "op": "shield_per_stack",
+              "status": "tide",
+              "amount": 5,
+              "consume": false
+            },
+            {
+              "op": "damage_aoe",
+              "amount": 15
+            },
+            {
+              "op": "buff",
+              "stat": "guard",
+              "amount": 10,
+              "duration": 5
+            }
+          ]
+        }
+      ],
+      "jobs": [
+        "harvest",
+        "mine",
+        "haul",
+        "craft",
+        "research",
+        "shopkeep",
+        "restock",
+        "assist",
+        "follow",
+        "explore",
+        "roam"
+      ],
+      "bonuses": {
+        "carry_bonus": 2,
+        "combat_damage": 0.0,
+        "alchemy_speed": 0.44999999999999996,
+        "herb_speed": 0.25
+      },
+      "base_carry": 8,
+      "base_speed": 4.4,
+      "source": "SpiritRoster.kt sha256 67b28c79302071270c321f9a72fb82d0fa336840bec33605e09cc6dbcc3d37bb from Spirit-Arena-v0.2.79-Balance-Study.zip"
+    }
+  ]
+}

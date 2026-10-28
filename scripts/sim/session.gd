@@ -1,0 +1,3380 @@
+class_name GameSession
+extends RefCounted
+
+## Persistent shop simulation. Presentation reads this state.
+## Ticking does not depend on which area is on screen.
+
+const SAVE_VERSION := 1
+
+var content: Dictionary = {}
+var spirits: Dictionary = {}
+var ledger: ItemLedger = ItemLedger.new()
+var rng := RandomNumberGenerator.new()
+
+var pieces: Array = []
+var sigils: Array = []
+var workers: Array = []
+var customers: Array = []
+var goals: Array = []
+var rules: Array = []
+var contracts: Array = []
+var templates: Array = []
+var research_queue: Array = []
+var research_done: Array = []
+var research_active: Dictionary = {}
+var sales: Array = []
+var problems: Array = []
+var planner_problems: Array = []
+var messages: Array = []
+var selection: Array = []
+var undo_stack: Array = []
+var redo_stack: Array = []
+var blueprints: Array = []
+
+var unlocked: Dictionary = {}
+var owned: Array = []
+var grants_pending: int = 0
+var shop_level: int = 1
+var shop_xp: int = 0
+var reputation: int = 12
+var hours := {"open": 8, "close": 20, "always": false, "closed": false}
+var price_overrides: Dictionary = {}
+var markups: Dictionary = {}
+var perks: Dictionary = {}
+
+var view_area: String = "shop"
+var player_pos := Vector3.ZERO
+var player_floor: int = 0
+var camera_mode: String = "third"
+var show_routes: bool = false
+var snap: bool = true
+var visual_loaded: bool = true
+
+var meadow_gate := Vector3(0, 0, 0)
+var shop_gate := Vector3(0, 0, 4)
+var street_inside := Vector3(0, 0, -3)
+var checkpoint := {"area": "shop", "pos": Vector3(0, 0, 0), "floor": 0}
+var bounds := {
+	"shop": {"min": Vector2(-12, -10), "max": Vector2(12, 12)},
+	"meadow": {"min": Vector2(-36, -36), "max": Vector2(36, 36)},
+	"forest": {"min": Vector2(-28, -28), "max": Vector2(28, 28)},
+	"crystal": {"min": Vector2(-28, -28), "max": Vector2(28, 28)},
+	"ember": {"min": Vector2(-28, -28), "max": Vector2(28, 28)},
+	"grove": {"min": Vector2(-28, -28), "max": Vector2(28, 28)},
+}
+
+var navs: Dictionary = {}
+var extra_blocked: Dictionary = {}
+var next_id: int = 1
+var sim_time: float = 0.0
+var game_seconds: float = 8.0 * 3600.0
+var spawn_cd: float = 8.0
+var research_pause: String = ""
+var planner_cd: float = 0.0
+var access_cd: float = 0.0
+var started: bool = false
+var portal_id: String = ""
+var sanctuary_id: String = ""
+var shelf_id: String = ""
+var stats := {
+	"harvested": {},
+	"granted": {},
+	"refunded": {},
+	"crafted": {},
+	"sold": {},
+	"ticks": 0,
+}
+var combat: Dictionary = {}
+var combat_input: Dictionary = {}
+var unknown_ops: Array = []
+
+const EFFECT_OPS: PackedStringArray = [
+	"damage", "damage_aoe", "damage_if", "damage_if_shield", "damage_if_self_below",
+	"damage_if_unhurt", "damage_per_stack", "damage_per_negative", "aoe_if_stack",
+	"apply", "stack", "shield", "shield_per_stack", "shield_if_revived",
+	"heal", "heal_if_stack", "heal_if_revived", "stun", "stun_if_stack",
+	"thorns", "dot", "weaken", "self_damage", "shield_steal", "buff", "summon",
+	"aura", "cleanse", "silence", "reveal", "revive", "copy_fallen",
+	"spread_negative", "pierce_if_idle", "pride_on_counter",
+]
+var defeated: Dictionary = {}
+var last_tick_us: int = 0
+var regions_state: Dictionary = {}
+var chute_t: float = 0.0
+
+func _init() -> void:
+	rng.seed = 14021
+	_load_content()
+
+func _load_content() -> void:
+	content = _read_json("res://data/content.json")
+	var roster := _read_json("res://data/spirits.json")
+	spirits = {}
+	for row in roster.get("spirits", []):
+		spirits[str(row["id"])] = row
+
+func _read_json(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("Missing data file %s" % path)
+		return {}
+	var parsed = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	return parsed
+
+func new_game(spirit_id: String) -> String:
+	if not spirits.has(spirit_id):
+		return "unknown spirit"
+	_reset()
+	for entry in content.get("start_unlocked", []):
+		unlocked[str(entry)] = true
+	for key in content.get("regions", {}).keys():
+		var reg: Dictionary = content["regions"][key]
+		regions_state[str(key)] = {"unlocked": bool(reg.get("unlocked", false))}
+	ledger.gold = int(content["economy"]["start_gold"])
+	reputation = int(content["economy"]["start_reputation"])
+	game_seconds = 9.0 * 3600.0
+	owned = [spirit_id]
+	_build_starter()
+	_add_worker(spirit_id, "meadow", Vector3(1, 0, 2))
+	goals = [
+		{"item": "plank", "qty": 12},
+		{"item": "wooden_charm", "qty": 4},
+	]
+	rules = [
+		{"id": "keep_wood", "kind": "maintain", "item": "wood", "qty": 36},
+		{"id": "keep_plank", "kind": "maintain", "item": "plank", "qty": 12},
+		{"id": "keep_charm", "kind": "maintain", "item": "wooden_charm", "qty": 4},
+	]
+	contracts = [_make_contract("village_charms", "Village charm order", "wooden_charm", 2, "common", 48, 24, 3, false)]
+	_post("The meadow door is at the back of the shop. Place a wood sigil and your spirit will bring the first wood in.")
+	started = true
+	_rebuild_nav()
+	return "ok"
+
+func _reset() -> void:
+	pieces.clear()
+	sigils.clear()
+	workers.clear()
+	customers.clear()
+	goals.clear()
+	rules.clear()
+	contracts.clear()
+	templates.clear()
+	research_queue.clear()
+	research_done.clear()
+	research_active = {}
+	sales.clear()
+	problems.clear()
+	planner_problems.clear()
+	messages.clear()
+	research_pause = ""
+	selection.clear()
+	undo_stack.clear()
+	redo_stack.clear()
+	blueprints.clear()
+	unlocked.clear()
+	owned.clear()
+	perks.clear()
+	price_overrides.clear()
+	markups.clear()
+	defeated.clear()
+	extra_blocked.clear()
+	combat = {}
+	combat_input = {}
+	ledger = ItemLedger.new()
+	ledger.gold = 0
+	grants_pending = 0
+	shop_level = 1
+	shop_xp = 0
+	next_id = 1
+	sim_time = 0.0
+	spawn_cd = 0.0
+	planner_cd = 0.0
+	stats = {"harvested": {}, "granted": {}, "refunded": {}, "crafted": {}, "sold": {}, "ticks": 0}
+	portal_id = ""
+	sanctuary_id = ""
+	shelf_id = ""
+
+func _build_starter() -> void:
+	for x in range(-6, 8, 2):
+		for z in range(-4, 8, 2):
+			_spawn("floor", "shop", Vector3(x, 0, z), 0, 0, true)
+	for x in [-6, -4, -2, 2, 4, 6]:
+		_spawn("wall", "shop", Vector3(x, 0, -6), 0, 0, true)
+		_spawn("wall", "shop", Vector3(x, 0, 8), 0, 0, true)
+	for z in [-4, -2, 0, 2, 4, 6]:
+		_spawn("wall", "shop", Vector3(-8, 0, z), 1, 0, true)
+		_spawn("wall", "shop", Vector3(8, 0, z), 1, 0, true)
+	_spawn("door", "shop", Vector3(0, 0, -6), 0, 0, true)
+	var door := _spawn("impossible_door", "shop", Vector3(0, 0, 5.2), 0, 0, true)
+	portal_id = str(door["id"])
+	var shelf := _spawn("shelf", "shop", Vector3(-4, 0, 2), 0, 0, true)
+	shelf_id = str(shelf["id"])
+	shelf["display"] = {"item": "wooden_charm", "target": 2}
+	_spawn("counter", "shop", Vector3(2, 0, -2), 0, 0, true)
+	_spawn("register", "shop", Vector3(2, 0, -1), 0, 0, true)
+	_spawn("storage", "shop", Vector3(5, 0, 4), 0, 0, true)
+	_spawn("light", "shop", Vector3(-2, 0, -1), 0, 0, true)
+	_spawn("light", "shop", Vector3(3, 0, 3), 0, 0, true)
+	_spawn("sign", "shop", Vector3(0, 0, -4.2), 0, 0, true)
+	var store := _spawn("storage", "meadow", Vector3(2, 0, 4), 0, 0, true)
+	store["label"] = "Meadow stores"
+	var sanc := _spawn("sanctuary", "meadow", Vector3(-10, 0, -8), 0, 0, true)
+	sanctuary_id = str(sanc["id"])
+	_spawn("research_desk", "meadow", Vector3(-6, 0, -8), 0, 0, true)
+	_spawn("light", "meadow", Vector3(0, 0, 2), 0, 0, true)
+	for i in range(-4, 6, 2):
+		_spawn("road", "meadow", Vector3(i, 0, 1), 0, 0, true)
+	checkpoint = {"area": "meadow", "pos": Vector3(-10, 0, -6), "floor": 0}
+	player_pos = Vector3(0, 0, 0)
+	view_area = "shop"
+
+func tick(dt: float) -> void:
+	if not started:
+		return
+	var start_us := Time.get_ticks_usec()
+	var left := dt
+	var guard := 0
+	while left > 0.0001 and guard < 800:
+		var step := minf(left, 0.2)
+		_substep(step)
+		left -= step
+		guard += 1
+	stats["ticks"] = int(stats["ticks"]) + 1
+	last_tick_us = Time.get_ticks_usec() - start_us
+
+func _substep(dt: float) -> void:
+	sim_time += dt
+	var scale := float(content["economy"].get("clock_scale", 48))
+	game_seconds += dt * scale
+	_regen(dt)
+	_tick_workers(dt)
+	_tick_stations(dt)
+	_tick_research(dt)
+	_tick_contracts(dt)
+	planner_cd -= dt
+	if planner_cd <= 0.0:
+		planner_cd = 1.5
+		_plan()
+	_tick_customers(dt)
+	_tick_chute(dt)
+	if bool(combat.get("active", false)):
+		_tick_combat(dt)
+	access_cd -= dt
+	if access_cd <= 0.0:
+		access_cd = 2.0
+		_refresh_problems()
+
+# --- ids, pieces, building -------------------------------------------------
+
+func _nid(prefix: String) -> String:
+	next_id += 1
+	return "%s%d" % [prefix, next_id]
+
+func _spawn(kind: String, area: String, pos: Vector3, rot: int, floor: int, free: bool) -> Dictionary:
+	var spec: Dictionary = content["pieces"][kind]
+	var piece := {
+		"id": _nid("p"),
+		"kind": kind,
+		"name": str(spec["name"]),
+		"area": area,
+		"pos": pos,
+		"rot": rot,
+		"floor": floor,
+		"w": float(spec["w"]),
+		"d": float(spec["d"]),
+		"h": float(spec["h"]),
+		"blocks": bool(spec.get("blocks", false)),
+		"passage": bool(spec.get("passage", false)),
+		"stair": bool(spec.get("stair", false)),
+		"road": bool(spec.get("road", false)),
+		"magical": bool(spec.get("magical", false)),
+	}
+	if spec.has("storage"):
+		piece["storage"] = {"accept": ["*"], "capacity": int(spec["capacity"])}
+		ledger.set_capacity("loc:" + piece["id"], int(spec["capacity"]))
+	if spec.has("display"):
+		piece["display"] = {"item": "", "target": 0}
+		ledger.set_capacity("loc:" + piece["id"], int(spec["capacity"]))
+	if spec.has("station"):
+		piece["station_kind"] = str(spec["station"])
+		piece["station"] = {"repeat": _default_recipe(str(spec["station"])), "cap": _default_cap(str(spec["station"])), "progress": 0.0, "active_recipe": "", "paused": ""}
+		ledger.set_capacity("in:" + piece["id"], 24)
+		ledger.set_capacity("out:" + piece["id"], 24)
+	if spec.has("sigil"):
+		_attach_sigil(piece, str(spec["sigil"]))
+	pieces.append(piece)
+	if not free:
+		var cost := int(spec.get("cost", 0))
+		ledger.spend(cost)
+	return piece
+
+func _default_recipe(station: String) -> String:
+	match station:
+		"sawmill":
+			return "planks"
+		"bench":
+			return "charms"
+		"stonecutter":
+			return "cut_stone"
+		"kiln":
+			return "charcoal"
+		"forge":
+			return "blade"
+		"alchemy":
+			return "potion"
+		"workshop":
+			return "staff_basic"
+		_:
+			return ""
+
+func _default_cap(station: String) -> int:
+	match station:
+		"sawmill":
+			return 12
+		"bench":
+			return 4
+		_:
+			return 8
+
+func place_piece(kind: String, area: String, pos: Vector3, rot: int = 0, floor: int = 0, charge: bool = true) -> Dictionary:
+	if not content["pieces"].has(kind):
+		return {"ok": false, "error": "unknown piece"}
+	var spec: Dictionary = content["pieces"][kind]
+	if spec.has("unlock") and not unlocked.has(str(spec["unlock"])):
+		return {"ok": false, "error": "locked"}
+	var areas: Array = spec.get("areas", [])
+	if not areas.has(area):
+		return {"ok": false, "error": "wrong area"}
+	if not _in_bounds(area, pos):
+		return {"ok": false, "error": "outside territory"}
+	if snap:
+		pos = Vector3(round(pos.x), pos.y, round(pos.z))
+	var ghost := {"pos": pos, "w": float(spec["w"]), "d": float(spec["d"]), "floor": floor, "kind": kind, "rot": rot, "area": area}
+	if rot % 2 == 1:
+		ghost["w"] = float(spec["d"])
+		ghost["d"] = float(spec["w"])
+	if _hits_piece(ghost, ""):
+		return {"ok": false, "error": "blocked"}
+	var cost := int(spec.get("cost", 0)) if charge else 0
+	if charge and ledger.gold < cost:
+		return {"ok": false, "error": "not enough gold"}
+	var piece := _spawn(kind, area, pos, rot, floor, not charge)
+	if spec.has("sigil"):
+		pass
+	_rebuild_nav()
+	_clear_stuck()
+	undo_stack.append({"op": "place", "id": piece["id"], "gold": cost})
+	if undo_stack.size() > 50:
+		undo_stack.pop_front()
+	redo_stack.clear()
+	return {"ok": true, "id": piece["id"], "error": ""}
+
+func delete_piece(id: String, refund_ratio: float = 0.5) -> Dictionary:
+	var piece := get_piece(id)
+	if piece.is_empty():
+		return {"ok": false, "error": "missing"}
+	if str(piece["kind"]) == "impossible_door":
+		return {"ok": false, "error": "the meadow door can only be moved"}
+	if str(piece["kind"]) == "sanctuary" and _count_kind("sanctuary") <= 1:
+		return {"ok": false, "error": "the sanctuary stays"}
+	var snapshot := _snapshot_piece(piece)
+	_relocate_contents(piece)
+	_remove_piece(piece)
+	var spec: Dictionary = content["pieces"][str(piece["kind"])]
+	var refund := int(floor(float(spec.get("cost", 0)) * refund_ratio))
+	if refund > 0:
+		ledger.earn(refund)
+	_rebuild_nav()
+	_clear_stuck()
+	undo_stack.append({"op": "delete", "snapshot": snapshot, "refund": refund})
+	redo_stack.clear()
+	return {"ok": true, "error": ""}
+
+func move_piece(id: String, pos: Vector3, rot: int = -1, floor: int = -1) -> Dictionary:
+	var piece := get_piece(id)
+	if piece.is_empty():
+		return {"ok": false, "error": "missing"}
+	if snap:
+		pos = Vector3(round(pos.x), pos.y, round(pos.z))
+	if not _in_bounds(str(piece["area"]), pos):
+		return {"ok": false, "error": "outside territory"}
+	var before := {"pos": piece["pos"], "rot": int(piece["rot"]), "floor": int(piece["floor"])}
+	var rot_use := int(piece["rot"]) if rot < 0 else rot
+	var floor_use := int(piece["floor"]) if floor < 0 else floor
+	var ghost := {"pos": pos, "w": float(piece["w"]), "d": float(piece["d"]), "floor": floor_use, "kind": piece["kind"], "rot": rot_use, "area": str(piece["area"])}
+	if rot_use % 2 == 1:
+		ghost["w"] = float(piece["d"])
+		ghost["d"] = float(piece["w"])
+	if _hits_piece(ghost, id):
+		return {"ok": false, "error": "blocked"}
+	var delta: Vector3 = pos - piece["pos"]
+	piece["pos"] = pos
+	piece["rot"] = rot_use
+	piece["floor"] = floor_use
+	if str(piece["kind"]) == "impossible_door":
+		shop_gate = pos
+	for sigil in sigils:
+		if str(sigil.get("piece_id", "")) == id:
+			sigil["pos"] = pos
+			for node in sigil["nodes"]:
+				node["pos"] = node["pos"] + delta
+	_rebuild_nav()
+	_clear_stuck()
+	undo_stack.append({"op": "move", "id": id, "before": before, "after": {"pos": pos, "rot": rot_use, "floor": floor_use}})
+	redo_stack.clear()
+	return {"ok": true, "error": ""}
+
+func undo() -> bool:
+	if undo_stack.is_empty():
+		return false
+	var cmd: Dictionary = undo_stack.pop_back()
+	if str(cmd["op"]) == "place":
+		var piece := get_piece(str(cmd["id"]))
+		if not piece.is_empty():
+			cmd["snapshot"] = _snapshot_piece(piece)
+			_relocate_contents(piece)
+			_remove_piece(piece)
+		ledger.earn(int(cmd.get("gold", 0)))
+		_rebuild_nav()
+	elif str(cmd["op"]) == "delete":
+		var snap: Dictionary = cmd["snapshot"]
+		ledger.spend(int(cmd.get("refund", 0)))
+		_restore_piece(snap)
+		_rebuild_nav()
+	elif str(cmd["op"]) == "move":
+		var piece := get_piece(str(cmd["id"]))
+		if not piece.is_empty():
+			var b: Dictionary = cmd["before"]
+			var delta: Vector3 = b["pos"] - piece["pos"]
+			piece["pos"] = b["pos"]
+			piece["rot"] = int(b["rot"])
+			piece["floor"] = int(b["floor"])
+			if str(piece["kind"]) == "impossible_door":
+				shop_gate = b["pos"]
+			for sigil in sigils:
+				if str(sigil.get("piece_id", "")) == str(piece["id"]):
+					sigil["pos"] = b["pos"]
+					for node in sigil["nodes"]:
+						node["pos"] = node["pos"] + delta
+			_rebuild_nav()
+	redo_stack.append(cmd)
+	return true
+
+func redo() -> bool:
+	if redo_stack.is_empty():
+		return false
+	var cmd: Dictionary = redo_stack.pop_back()
+	if str(cmd["op"]) == "place" and cmd.has("snapshot"):
+		if not ledger.spend(int(cmd.get("gold", 0))):
+			redo_stack.append(cmd)
+			return false
+		_restore_piece(cmd["snapshot"])
+		_rebuild_nav()
+		undo_stack.append({"op": "place", "id": str(cmd["snapshot"]["id"]), "gold": int(cmd.get("gold", 0))})
+		return true
+	if str(cmd["op"]) == "delete":
+		var piece := get_piece(str(cmd["snapshot"]["id"]))
+		if piece.is_empty():
+			return false
+		delete_piece(str(piece["id"]), 0.5)
+		return true
+	if str(cmd["op"]) == "move":
+		var after: Dictionary = cmd["after"]
+		move_piece(str(cmd["id"]), after["pos"], int(after["rot"]), int(after["floor"]))
+		return true
+	return false
+
+func copy_selection() -> Dictionary:
+	var rows: Array = []
+	for id in selection:
+		var piece := get_piece(str(id))
+		if piece.is_empty():
+			continue
+		rows.append(_snapshot_piece(piece))
+	var bp := {"id": _nid("bp"), "pieces": rows}
+	blueprints.append(bp)
+	return bp
+
+func paste_blueprint(bp: Dictionary, offset: Vector3) -> int:
+	var n := 0
+	for snap in bp.get("pieces", []):
+		var pos: Vector3 = _v3(snap["pos"]) + offset
+		var res := place_piece(str(snap["kind"]), str(snap["area"]), pos, int(snap["rot"]), int(snap["floor"]), true)
+		if bool(res["ok"]):
+			n += 1
+	return n
+
+func _hits_piece(ghost: Dictionary, ignore_id: String) -> bool:
+	for piece in pieces:
+		if str(piece["id"]) == ignore_id:
+			continue
+		if int(piece["floor"]) != int(ghost["floor"]):
+			continue
+		if str(piece["area"]) != str(ghost.get("area", "")):
+			continue
+		if _floorish(str(piece["kind"])) != _floorish(str(ghost["kind"])):
+			if _floorish(str(piece["kind"])) or _floorish(str(ghost["kind"])):
+				continue
+		if _overlap(piece, ghost):
+			return true
+	return false
+
+func _floorish(kind: String) -> bool:
+	return kind in ["floor", "road", "roof", "balcony"]
+
+func _overlap(a: Dictionary, b: Dictionary) -> bool:
+	var aw := float(a["w"])
+	var ad := float(a["d"])
+	if int(a.get("rot", 0)) % 2 == 1 and a.has("kind"):
+		aw = float(a["d"])
+		ad = float(a["w"])
+	var bw := float(b["w"])
+	var bd := float(b["d"])
+	var ap: Vector3 = a["pos"]
+	var bp: Vector3 = b["pos"]
+	return absf(ap.x - bp.x) < (aw + bw) * 0.5 - 0.05 and absf(ap.z - bp.z) < (ad + bd) * 0.5 - 0.05
+
+func _in_bounds(area: String, pos: Vector3) -> bool:
+	if not bounds.has(area):
+		return false
+	var b: Dictionary = bounds[area]
+	var mn: Vector2 = b["min"]
+	var mx: Vector2 = b["max"]
+	return pos.x >= mn.x and pos.x <= mx.x and pos.z >= mn.y and pos.z <= mx.y
+
+func expand_territory(area: String) -> Dictionary:
+	if not bounds.has(area):
+		return {"ok": false, "error": "unknown territory"}
+	var cost := 80 + int(bounds[area]["max"].x)
+	if not ledger.spend(cost):
+		return {"ok": false, "error": "not enough gold"}
+	var b: Dictionary = bounds[area]
+	var mn: Vector2 = b["min"]
+	var mx: Vector2 = b["max"]
+	bounds[area] = {"min": mn - Vector2(8, 8), "max": mx + Vector2(8, 8)}
+	_post("Territory expanded.")
+	return {"ok": true, "error": ""}
+
+func get_piece(id: String) -> Dictionary:
+	for piece in pieces:
+		if str(piece["id"]) == id:
+			return piece
+	return {}
+
+func _count_kind(kind: String) -> int:
+	var n := 0
+	for piece in pieces:
+		if str(piece["kind"]) == kind:
+			n += 1
+	return n
+
+func _remove_piece(piece: Dictionary) -> void:
+	var id := str(piece["id"])
+	for i in range(sigils.size() - 1, -1, -1):
+		if str(sigils[i].get("piece_id", "")) == id:
+			sigils.remove_at(i)
+	for i in range(pieces.size() - 1, -1, -1):
+		if str(pieces[i]["id"]) == id:
+			pieces.remove_at(i)
+			return
+
+func _relocate_contents(piece: Dictionary) -> void:
+	var id := str(piece["id"])
+	for loc in ["loc:" + id, "in:" + id, "out:" + id]:
+		if not ledger.locations.has(loc):
+			continue
+		var items: Dictionary = ledger.locations[loc].duplicate()
+		for item in items.keys():
+			var qty := int(items[item])
+			ledger.transfer(loc, "overflow", str(item), qty)
+	ledger.set_capacity("overflow", -1)
+
+func _snapshot_piece(piece: Dictionary) -> Dictionary:
+	var snap := piece.duplicate(true)
+	snap["pos"] = _v3_to(piece["pos"])
+	return snap
+
+func _restore_piece(snap: Dictionary) -> void:
+	var piece := snap.duplicate(true)
+	piece["pos"] = _v3(snap["pos"])
+	pieces.append(piece)
+	if piece.has("storage"):
+		ledger.set_capacity("loc:" + str(piece["id"]), int(piece["storage"]["capacity"]))
+	if piece.has("display"):
+		ledger.set_capacity("loc:" + str(piece["id"]), 8)
+	if piece.has("station"):
+		ledger.set_capacity("in:" + str(piece["id"]), 24)
+		ledger.set_capacity("out:" + str(piece["id"]), 24)
+	if piece.has("sigil_id"):
+		pass
+
+func _rebuild_nav() -> void:
+	navs.clear()
+	var areas: Dictionary = {}
+	for piece in pieces:
+		areas[str(piece["area"])] = true
+	for area in areas.keys():
+		var nav := NavGrid.new()
+		var subset: Array = []
+		for piece in pieces:
+			if str(piece["area"]) == str(area):
+				subset.append(piece)
+		nav.rebuild(subset)
+		if extra_blocked.has(area):
+			for key in extra_blocked[area]:
+				nav.blocked[str(key)] = true
+		navs[str(area)] = nav
+
+func seal_cells(area: String, cells: Array) -> void:
+	var keys: Array = []
+	for c in cells:
+		var v: Vector3 = c
+		keys.append("%d,%d,%d" % [int(round(v.x)), int(round(v.z)), 0])
+	extra_blocked[area] = keys
+	_rebuild_nav()
+
+func nav_for(area: String) -> NavGrid:
+	if not navs.has(area):
+		_rebuild_nav()
+	return navs.get(area, NavGrid.new())
+
+# --- sigils ----------------------------------------------------------------
+
+func _attach_sigil(piece: Dictionary, sigil_kind: String) -> void:
+	var spec: Dictionary = content["sigils"][sigil_kind]
+	var sigil := {
+		"id": _nid("s"),
+		"kind": sigil_kind,
+		"resource": str(spec["resource"]),
+		"area": str(piece["area"]),
+		"pos": piece["pos"],
+		"level": 1,
+		"regen": float(spec["regen"]),
+		"radius": float(spec["radius"]),
+		"piece_id": str(piece["id"]),
+		"nodes": [],
+	}
+	piece["sigil_id"] = sigil["id"]
+	var count := int(spec["nodes"])
+	var node_max := int(spec["node_max"])
+	for i in range(count):
+		var ang := float(i) / float(count) * TAU
+		var ring := 2.2 + float(i % 2) * 1.4
+		var npos := piece["pos"] + Vector3(cos(ang) * ring, 0, sin(ang) * ring)
+		sigil["nodes"].append({
+			"id": "%s_n%d" % [sigil["id"], i],
+			"pos": npos,
+			"amount": node_max,
+			"max": node_max,
+			"regen_t": 0.0,
+			"reserved_by": "",
+			"taken": 0,
+		})
+	sigils.append(sigil)
+
+func upgrade_sigil(sigil_id: String) -> Dictionary:
+	var sigil := get_sigil(sigil_id)
+	if sigil.is_empty():
+		return {"ok": false, "error": "missing"}
+	if int(sigil["level"]) >= 3:
+		return {"ok": false, "error": "max level"}
+	var cost := 25 * int(sigil["level"])
+	if not ledger.spend(cost):
+		return {"ok": false, "error": "not enough gold"}
+	sigil["level"] = int(sigil["level"]) + 1
+	sigil["regen"] = float(sigil["regen"]) * 0.85
+	for node in sigil["nodes"]:
+		node["max"] = int(node["max"]) + 1
+	var spec: Dictionary = content["sigils"][str(sigil["kind"])]
+	var have: int = sigil["nodes"].size()
+	var want: int = int(spec["nodes"]) + int(sigil["level"])
+	for i in range(have, want):
+		var ang := float(i) * 0.9
+		sigil["nodes"].append({
+			"id": "%s_n%d" % [sigil["id"], i],
+			"pos": sigil["pos"] + Vector3(cos(ang) * 3.5, 0, sin(ang) * 3.5),
+			"amount": 0,
+			"max": int(spec["node_max"]) + int(sigil["level"]),
+			"regen_t": 0.0,
+			"reserved_by": "",
+			"taken": 0,
+		})
+	return {"ok": true, "error": ""}
+
+func get_sigil(id: String) -> Dictionary:
+	for sigil in sigils:
+		if str(sigil["id"]) == id:
+			return sigil
+	return {}
+
+func _regen(dt: float) -> void:
+	for sigil in sigils:
+		var bonus := 1.0
+		if str(sigil["resource"]) in ["herb", "mushroom", "moonpetal"]:
+			for w in workers:
+				if str(w.get("sigil_id", "")) == str(sigil["id"]) and not bool(w["suspended"]):
+					var b: Dictionary = spirits[str(w["spirit_id"])]["bonuses"]
+					bonus = minf(bonus, 1.0 / (1.0 + float(b.get("herb_speed", 0.0)) * 0.25))
+		var reg := regions_state.get(str(sigil["area"]), {})
+		if str(sigil["area"]) == "forest":
+			bonus *= 0.85
+		if str(sigil["area"]) == "crystal" and str(sigil["resource"]) == "crystal":
+			bonus *= 0.8
+		for node in sigil["nodes"]:
+			if int(node["amount"]) >= int(node["max"]):
+				node["regen_t"] = 0.0
+				continue
+			node["regen_t"] = float(node["regen_t"]) + dt / bonus
+			if float(node["regen_t"]) >= float(sigil["regen"]):
+				node["regen_t"] = 0.0
+				node["amount"] = int(node["amount"]) + 1
+
+# --- spirits / workforce ---------------------------------------------------
+
+func _add_worker(spirit_id: String, area: String, pos: Vector3) -> Dictionary:
+	var defn: Dictionary = spirits[spirit_id]
+	var w := {
+		"id": _nid("w"),
+		"spirit_id": spirit_id,
+		"name": str(defn["name"]),
+		"area": area,
+		"floor": 0,
+		"pos": pos,
+		"job": "harvest",
+		"priorities": ["restock", "haul", "craft", "research", "shopkeep", "assist", "harvest", "mine", "follow", "roam"],
+		"phase": "idle",
+		"task": {},
+		"path": [],
+		"path_i": 0,
+		"work_t": 0.0,
+		"stuck_t": 0.0,
+		"progress_t": 0.0,
+		"last_pos": pos,
+		"retries": 0,
+		"error": "",
+		"label": "idle",
+		"suspended": false,
+		"saved_job": "",
+		"work_xp": 0,
+		"combat_xp": 0,
+		"portal_t": 0.0,
+		"dest": pos,
+		"dest_area": area,
+		"dest_floor": 0,
+		"sigil_id": "",
+		"station_id": "",
+		"district": "",
+	}
+	ledger.set_capacity("carry:" + w["id"], _carry_cap(w))
+	workers.append(w)
+	return w
+
+func set_priorities(worker_id: String, prios: Array) -> void:
+	var w := get_worker(worker_id)
+	if w.is_empty():
+		return
+	w["priorities"] = prios.duplicate()
+	w["phase"] = "idle"
+	w["task"] = {}
+	_release_worker(w)
+
+func assign_job(worker_id: String, job: String, target_id: String = "") -> Dictionary:
+	var w := get_worker(worker_id)
+	if w.is_empty():
+		return {"ok": false, "error": "missing spirit"}
+	var jobs: Array = spirits[str(w["spirit_id"])]["jobs"]
+	if not jobs.has(job):
+		return {"ok": false, "error": "unknown job"}
+	_release_worker(w)
+	w["job"] = job
+	var prios: Array = w["priorities"]
+	prios.erase(job)
+	prios.push_front(job)
+	w["priorities"] = prios
+	w["sigil_id"] = ""
+	w["station_id"] = ""
+	w["district"] = ""
+	if target_id.begins_with("s") and not get_sigil(target_id).is_empty():
+		w["sigil_id"] = target_id
+	elif not get_piece(target_id).is_empty():
+		var piece := get_piece(target_id)
+		if piece.has("station"):
+			w["station_id"] = target_id
+		elif piece.has("sigil_id"):
+			w["sigil_id"] = str(piece["sigil_id"])
+	w["phase"] = "idle"
+	w["error"] = ""
+	w["retries"] = 0
+	return {"ok": true, "error": ""}
+
+func get_worker(id: String) -> Dictionary:
+	for w in workers:
+		if str(w["id"]) == id:
+			return w
+	return {}
+
+func get_worker_by_spirit(spirit_id: String) -> Dictionary:
+	for w in workers:
+		if str(w["spirit_id"]) == spirit_id:
+			return w
+	return {}
+
+func _carry_cap(w: Dictionary) -> int:
+	var defn: Dictionary = spirits[str(w["spirit_id"])]
+	var bonus: Dictionary = defn["bonuses"]
+	var cap := int(defn["base_carry"]) + int(bonus.get("carry_bonus", 0))
+	if perks.has("perk:carry"):
+		cap += 2
+	return cap
+
+func _move_speed(w: Dictionary) -> float:
+	var defn: Dictionary = spirits[str(w["spirit_id"])]
+	var bonus: Dictionary = defn["bonuses"]
+	var sp := float(defn["base_speed"]) * (1.0 + float(bonus.get("haul_speed", 0.0)))
+	sp *= 1.0 + minf(0.3, float(w["work_xp"]) * 0.002)
+	if perks.has("perk:haste"):
+		sp *= 1.12
+	var nav := nav_for(str(w["area"]))
+	if nav.road_at(w["pos"], int(w["floor"])):
+		sp *= 1.22
+	return sp
+
+func _tick_workers(dt: float) -> void:
+	for w in workers:
+		if bool(w["suspended"]):
+			w["label"] = "on expedition"
+			continue
+		_step_worker(w, dt)
+
+func _step_worker(w: Dictionary, dt: float) -> void:
+	var phase := str(w["phase"])
+	if phase == "stuck":
+		w["stuck_t"] = float(w["stuck_t"]) + dt
+		w["label"] = "stuck"
+		if float(w["stuck_t"]) > 6.0:
+			w["stuck_t"] = 0.0
+			w["retries"] = 0
+			w["phase"] = "idle"
+			w["path"] = []
+			_release_worker(w)
+		return
+	if phase == "portal":
+		w["portal_t"] = float(w["portal_t"]) - dt
+		w["label"] = "crossing"
+		if float(w["portal_t"]) <= 0.0:
+			var task: Dictionary = w["task"]
+			w["area"] = str(task.get("final_area", w["dest_area"]))
+			w["pos"] = _arrival(str(w["area"]))
+			w["floor"] = int(task.get("final_floor", 0))
+			w["dest"] = task.get("final_dest", w["dest"])
+			w["dest_area"] = str(w["area"])
+			w["dest_floor"] = int(w["floor"])
+			task.erase("final_area")
+			task.erase("final_dest")
+			task.erase("final_floor")
+			w["task"] = task
+			w["path"] = []
+			w["phase"] = "goto"
+		return
+	if phase == "to_gate":
+		var gate := _local_gate(str(w["area"]))
+		w["label"] = "to the door"
+		if _move_toward(w, gate, int(w["floor"]), dt):
+			w["phase"] = "portal"
+			w["portal_t"] = _portal_seconds()
+			w["label"] = "crossing"
+		return
+	if phase != "portal" and str(w["area"]) != str(w["dest_area"]):
+		_begin_portal(w)
+		return
+	if phase == "idle" or phase == "roam" or phase == "follow":
+		if phase == "follow":
+			var aim: Vector3 = player_pos
+			if str(view_area) == str(w["area"]):
+				_move_toward(w, aim, int(w["floor"]), dt)
+			w["label"] = "following"
+			if str(w["priorities"][0]) != "follow":
+				_assign_task(w)
+			return
+		if phase == "roam":
+			w["work_t"] = float(w["work_t"]) + dt
+			if float(w["work_t"]) > 3.5:
+				w["work_t"] = 0.0
+				w["dest"] = w["pos"] + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4))
+			_move_toward(w, w["dest"], int(w["floor"]), dt)
+			w["label"] = "roaming"
+		_assign_task(w)
+		return
+	if str(w["area"]) != str(w["dest_area"]):
+		_begin_portal(w)
+		return
+	var arrived := _move_toward(w, w["dest"], int(w["dest_floor"]), dt)
+	if not arrived:
+		w["label"] = "walking"
+		return
+	if phase == "goto":
+		var task: Dictionary = w["task"]
+		var kind := str(task.get("kind", ""))
+		if kind == "harvest":
+			w["phase"] = "work"
+			w["work_t"] = 0.0
+		elif kind == "pickup":
+			_do_pickup(w)
+		elif kind == "deposit":
+			_do_deposit(w)
+		elif kind == "operate":
+			w["phase"] = "operate"
+			w["label"] = "crafting"
+		elif kind == "research":
+			w["phase"] = "operate"
+			w["label"] = "researching"
+		elif kind == "shop":
+			w["phase"] = "operate"
+			w["label"] = "shopkeeping"
+		else:
+			w["phase"] = "idle"
+	elif phase == "work":
+		_do_harvest(w, dt)
+	elif phase == "operate":
+		if _operate_finished(w):
+			w["phase"] = "idle"
+			w["task"] = {}
+			w["label"] = "idle"
+			return
+		w["label"] = str(w["job"])
+		w["progress_t"] = 0.0
+
+func _assign_task(w: Dictionary) -> void:
+	if ledger.total("carry:" + str(w["id"])) > 0:
+		if _try_deposit(w):
+			return
+		_stick(w, "storage full")
+		return
+	for job in w["priorities"]:
+		var j := str(job)
+		if j == "restock" and _try_restock(w):
+			return
+		if j == "haul" and _try_haul(w):
+			return
+		if j == "craft" and _try_craft_task(w):
+			return
+		if j == "research" and _try_research_task(w):
+			return
+		if (j == "shopkeep" or j == "assist") and _try_shop_task(w):
+			return
+		if j == "harvest" and _try_gather(w, ["wood", "herb", "mushroom", "rare_wood", "moonpetal", "dried_herb"]):
+			return
+		if j == "mine" and _try_gather(w, ["stone", "iron_ore", "gold_ore", "crystal", "ember_ore"]):
+			return
+		if j == "follow":
+			w["job"] = "follow"
+			w["phase"] = "follow"
+			w["label"] = "following"
+			return
+		if j == "roam" or j == "explore":
+			w["job"] = j
+			w["phase"] = "roam"
+			w["label"] = "roaming"
+			return
+	w["phase"] = "roam"
+	w["job"] = "roam"
+
+func _try_gather(w: Dictionary, resources: Array) -> bool:
+	var best: Dictionary = {}
+	var best_sigil: Dictionary = {}
+	var best_d := 100000.0
+	for sigil in sigils:
+		if not _sigil_ok(w, sigil):
+			continue
+		if not resources.has(str(sigil["resource"])):
+			continue
+		if _maintain_met(str(sigil["resource"])):
+			continue
+		for node in sigil["nodes"]:
+			if int(node["amount"]) <= 0:
+				continue
+			var holder := str(node.get("reserved_by", ""))
+			if holder != "" and holder != str(w["id"]):
+				continue
+			var dist := _travel_dist(w, sigil["pos"])
+			dist += w["pos"].distance_to(node["pos"]) if str(w["area"]) == str(sigil["area"]) else 8.0
+			if dist < best_d:
+				best_d = dist
+				best = node
+				best_sigil = sigil
+	if best.is_empty():
+		return false
+	best["reserved_by"] = str(w["id"])
+	w["job"] = "mine" if resources.has("stone") and not resources.has("wood") else "harvest"
+	w["phase"] = "goto"
+	w["task"] = {"kind": "harvest", "node_id": str(best["id"]), "sigil_id": str(best_sigil["id"]), "item": str(best_sigil["resource"])}
+	w["dest"] = best["pos"]
+	w["dest_area"] = str(best_sigil["area"])
+	w["dest_floor"] = 0
+	w["path"] = []
+	w["error"] = ""
+	w["label"] = "gathering"
+	return true
+
+func _do_harvest(w: Dictionary, dt: float) -> void:
+	var task: Dictionary = w["task"]
+	var node := _find_node(str(task.get("node_id", "")))
+	if node.is_empty() or int(node["amount"]) <= 0:
+		if not node.is_empty():
+			node["reserved_by"] = ""
+		w["phase"] = "idle"
+		return
+	if w["pos"].distance_to(node["pos"]) > 1.45:
+		w["phase"] = "goto"
+		w["dest"] = node["pos"]
+		return
+	w["work_t"] = float(w["work_t"]) + dt
+	var need := _gather_time(w, str(task.get("item", "")))
+	w["label"] = "harvesting"
+	if float(w["work_t"]) < need:
+		return
+	w["work_t"] = 0.0
+	if ledger.total("carry:" + str(w["id"])) >= _carry_cap(w):
+		node["reserved_by"] = ""
+		w["phase"] = "idle"
+		return
+	node["amount"] = int(node["amount"]) - 1
+	node["taken"] = int(node.get("taken", 0)) + 1
+	var item := str(task["item"])
+	stats["harvested"][item] = int(stats["harvested"].get(item, 0)) + 1
+	ledger.add("carry:" + str(w["id"]), item, 1)
+	w["work_xp"] = int(w["work_xp"]) + 1
+	w["progress_t"] = 0.0
+	w["retries"] = 0
+	if int(node["amount"]) <= 0 or ledger.total("carry:" + str(w["id"])) >= _carry_cap(w):
+		node["reserved_by"] = ""
+		w["phase"] = "idle"
+
+func _gather_time(w: Dictionary, item: String) -> float:
+	var bonus: Dictionary = spirits[str(w["spirit_id"])]["bonuses"]
+	var t := 1.15
+	if item in ["stone", "iron_ore", "gold_ore", "crystal", "ember_ore"]:
+		t = 1.35 / (1.0 + float(bonus.get("mine_speed", 0.0)))
+	elif item in ["herb", "mushroom", "moonpetal"]:
+		t = 1.1 / (1.0 + float(bonus.get("herb_speed", 0.0)))
+	else:
+		t = 1.15 / (1.0 + float(bonus.get("harvest_speed", 0.0)))
+	if perks.has("perk:haste"):
+		t *= 0.85
+	t /= 1.0 + minf(0.35, float(w["work_xp"]) * 0.003)
+	return maxf(0.35, t)
+
+func _try_deposit(w: Dictionary) -> bool:
+	var carry := "carry:" + str(w["id"])
+	if ledger.total(carry) <= 0:
+		return false
+	var item := ""
+	for k in ledger.locations.get(carry, {}).keys():
+		item = str(k)
+		break
+	var dest := _best_storage(str(w["area"]), item, 1)
+	var dest_area := str(w["area"])
+	if dest.is_empty():
+		dest = _any_storage(item, 1)
+		if dest.is_empty():
+			return false
+		dest_area = str(dest["area"])
+	w["phase"] = "goto"
+	w["task"] = {"kind": "deposit", "loc": "loc:" + str(dest["id"]), "item": item}
+	w["dest"] = dest["pos"]
+	w["dest_area"] = dest_area
+	w["dest_floor"] = int(dest["floor"])
+	w["path"] = []
+	w["label"] = "hauling"
+	w["job"] = "haul"
+	return true
+
+func _do_deposit(w: Dictionary) -> void:
+	var task: Dictionary = w["task"]
+	var carry := "carry:" + str(w["id"])
+	var moved := 0
+	var items: Dictionary = ledger.locations.get(carry, {}).duplicate()
+	for item in items.keys():
+		moved += ledger.transfer(carry, str(task["loc"]), str(item), int(items[item]))
+	if moved <= 0:
+		_stick(w, "storage full")
+		return
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["error"] = ""
+	w["retries"] = 0
+
+func _try_restock(w: Dictionary) -> bool:
+	for piece in pieces:
+		if not piece.has("display"):
+			continue
+		var want := str(piece["display"].get("item", ""))
+		var target := int(piece["display"].get("target", 0))
+		if want == "" or target <= 0:
+			continue
+		var have := _count_at("loc:" + str(piece["id"]), want)
+		if have >= target:
+			continue
+		var src := _storage_with(want)
+		if src.is_empty():
+			continue
+		w["phase"] = "goto"
+		w["job"] = "restock"
+		w["task"] = {"kind": "pickup", "src": "loc:" + str(src["id"]), "dst": "loc:" + str(piece["id"]), "item": want, "qty": target - have, "next": "shelf", "shelf_pos": piece["pos"], "shelf_area": str(piece["area"]), "shelf_floor": int(piece["floor"])}
+		w["dest"] = src["pos"]
+		w["dest_area"] = str(src["area"])
+		w["dest_floor"] = int(src["floor"])
+		w["path"] = []
+		w["label"] = "restocking"
+		return true
+	return false
+
+func _do_pickup(w: Dictionary) -> void:
+	var task: Dictionary = w["task"]
+	var qty := mini(int(task.get("qty", 1)), _carry_cap(w))
+	var item := str(task["item"])
+	var got := _take_base(str(task["src"]), "carry:" + str(w["id"]), item, qty)
+	if got <= 0:
+		w["phase"] = "idle"
+		w["error"] = "missing ingredients" if str(task.get("next", "")) == "station" else ""
+		return
+	if str(task.get("next", "")) == "shelf":
+		w["task"]["kind"] = "deposit"
+		w["task"]["loc"] = str(task["dst"])
+		w["dest"] = task["shelf_pos"]
+		w["dest_area"] = str(task["shelf_area"])
+		w["dest_floor"] = int(task["shelf_floor"])
+		w["phase"] = "goto"
+		w["path"] = []
+	elif str(task.get("next", "")) == "station":
+		w["task"]["kind"] = "deposit"
+		w["task"]["loc"] = str(task["dst"])
+		w["dest"] = task["station_pos"]
+		w["dest_area"] = str(task["station_area"])
+		w["dest_floor"] = int(task["station_floor"])
+		w["phase"] = "goto"
+		w["path"] = []
+		w["task"]["after"] = "operate"
+	else:
+		w["phase"] = "idle"
+
+func _try_haul(w: Dictionary) -> bool:
+	for piece in pieces:
+		if not piece.has("station"):
+			continue
+		var out := "out:" + str(piece["id"])
+		if ledger.total(out) <= 0:
+			continue
+		var item := ""
+		for k in ledger.locations[out].keys():
+			item = str(k)
+			break
+		var dest := _best_storage(str(piece["area"]), item, 1)
+		if dest.is_empty():
+			continue
+		w["phase"] = "goto"
+		w["job"] = "haul"
+		w["task"] = {"kind": "pickup", "src": out, "dst": "loc:" + str(dest["id"]), "item": _base(item), "qty": ledger.count(out, item), "next": "shelf", "shelf_pos": dest["pos"], "shelf_area": str(dest["area"]), "shelf_floor": int(dest["floor"])}
+		# pickup uses base match; exact item is in the out loc. _take_base handles suffix.
+		w["dest"] = piece["pos"]
+		w["dest_area"] = str(piece["area"])
+		w["dest_floor"] = int(piece["floor"])
+		w["path"] = []
+		return true
+	return false
+
+func _try_craft_task(w: Dictionary) -> bool:
+	for piece in pieces:
+		if not piece.has("station"):
+			continue
+		if str(w.get("station_id", "")) != "" and str(w["station_id"]) != str(piece["id"]):
+			continue
+		var recipe := _recipe_of(str(piece["station"].get("repeat", "")))
+		if recipe.is_empty():
+			continue
+		var magical := bool(recipe.get("magical", false)) or bool(piece.get("magical", false))
+		if not magical and str(w.get("station_id", "")) == "":
+			continue
+		if not _recipe_unlocked(recipe):
+			continue
+		if str(w.get("district", "")) != "" and str(piece.get("district", "")) != str(w["district"]):
+			continue
+		if _count_base(str(recipe["out"])) + _pending(str(recipe["out"])) >= int(piece["station"].get("cap", 8)) and _has_inputs(piece, recipe):
+			continue
+		if not _has_inputs(piece, recipe):
+			var missing := _first_missing(piece, recipe)
+			if missing != "":
+				var src := _storage_with(missing)
+				if not src.is_empty():
+					w["station_id"] = str(piece["id"])
+					w["job"] = "craft"
+					w["phase"] = "goto"
+					w["task"] = {
+						"kind": "pickup",
+						"src": "loc:" + str(src["id"]),
+						"dst": "in:" + str(piece["id"]),
+						"item": missing,
+						"qty": int(recipe["in"][missing]),
+						"next": "station",
+						"station_pos": piece["pos"],
+						"station_area": str(piece["area"]),
+						"station_floor": int(piece["floor"]),
+					}
+					w["dest"] = src["pos"]
+					w["dest_area"] = str(src["area"])
+					w["dest_floor"] = int(src["floor"])
+					w["path"] = []
+					w["label"] = "supplying"
+					return true
+		w["station_id"] = str(piece["id"])
+		w["job"] = "craft"
+		w["phase"] = "goto"
+		w["task"] = {"kind": "operate", "station_id": str(piece["id"])}
+		w["dest"] = piece["pos"]
+		w["dest_area"] = str(piece["area"])
+		w["dest_floor"] = int(piece["floor"])
+		w["path"] = []
+		w["label"] = "crafting"
+		return true
+	return false
+
+func _try_research_task(w: Dictionary) -> bool:
+	if research_active.is_empty():
+		if research_queue.is_empty():
+			return false
+		var node: Dictionary = content["research"][str(research_queue[0])]
+		var ready := true
+		for req in node.get("requires", []):
+			if not research_done.has(str(req)):
+				ready = false
+		if not ready or not _can_pay_research(node):
+			return false
+	var desk := _first_kind("research_desk")
+	w["job"] = "research"
+	w["phase"] = "goto"
+	w["task"] = {"kind": "research"}
+	if desk.is_empty():
+		w["dest"] = meadow_gate
+		w["dest_area"] = "meadow"
+	else:
+		w["dest"] = desk["pos"]
+		w["dest_area"] = str(desk["area"])
+	w["dest_floor"] = 0
+	w["path"] = []
+	return true
+
+func _try_shop_task(w: Dictionary) -> bool:
+	for c in customers:
+		if str(c["phase"]) == "checkout":
+			var reg := _first_kind("register")
+			if reg.is_empty():
+				return false
+			w["job"] = "shopkeep"
+			w["phase"] = "goto"
+			w["task"] = {"kind": "shop"}
+			w["dest"] = reg["pos"]
+			w["dest_area"] = "shop"
+			w["dest_floor"] = int(reg["floor"])
+			w["path"] = []
+			return true
+	return false
+
+func _move_toward(w: Dictionary, dest: Vector3, floor: int, dt: float) -> bool:
+	if w["pos"].distance_to(dest) < 1.15 and int(w["floor"]) == floor and str(w["area"]) == str(w["dest_area"]):
+		w["pos"] = dest
+		w["floor"] = floor
+		return true
+	var path: Array = w["path"]
+	if path.is_empty():
+		var nav := nav_for(str(w["area"]))
+		var found: Dictionary = nav.find_path(w["pos"], dest, int(w["floor"]), floor)
+		if not bool(found["ok"]):
+			w["retries"] = int(w["retries"]) + 1
+			w["error"] = "blocked route"
+			if int(w["retries"]) >= 3:
+				_stick(w, "blocked route")
+			else:
+				w["path"] = []
+			return false
+		w["path"] = found["path"]
+		w["path_i"] = 0
+		path = w["path"]
+	if path.is_empty():
+		return false
+	var idx := int(w["path_i"])
+	if idx >= path.size():
+		w["path"] = []
+		return true
+	var target: Vector3 = path[idx]
+	var delta := target - w["pos"]
+	delta.y = 0
+	var step := _move_speed(w) * dt
+	if delta.length() <= step + 0.001:
+		w["pos"] = Vector3(target.x, w["pos"].y, target.z)
+		w["path_i"] = idx + 1
+	else:
+		w["pos"] += delta.normalized() * step
+	if w["pos"].distance_to(w["last_pos"]) > 0.2:
+		w["last_pos"] = w["pos"]
+		w["progress_t"] = 0.0
+	else:
+		w["progress_t"] = float(w["progress_t"]) + dt
+		if float(w["progress_t"]) > 5.0:
+			w["retries"] = int(w["retries"]) + 1
+			w["path"] = []
+			w["progress_t"] = 0.0
+			if int(w["retries"]) >= 4:
+				_stick(w, "no progress")
+	return false
+
+func _portal_seconds() -> float:
+	if perks.has("perk:fast_portal"):
+		return float(content["economy"]["fast_portal_seconds"])
+	return float(content["economy"]["portal_seconds"])
+
+func _local_gate(area: String) -> Vector3:
+	if area == "shop":
+		return shop_gate
+	return meadow_gate
+
+func _arrival(area: String) -> Vector3:
+	if area == "shop":
+		return shop_gate
+	if area == "meadow":
+		return meadow_gate
+	return Vector3.ZERO
+
+func _begin_portal(w: Dictionary) -> void:
+	var task: Dictionary = w["task"]
+	if not task.has("final_area"):
+		task["final_area"] = str(w["dest_area"])
+		task["final_dest"] = w["dest"]
+		task["final_floor"] = int(w["dest_floor"])
+		w["task"] = task
+	w["phase"] = "to_gate"
+	w["dest"] = _local_gate(str(w["area"]))
+	w["dest_area"] = str(w["area"])
+	w["dest_floor"] = int(w["floor"])
+	w["path"] = []
+
+func _stick(w: Dictionary, reason: String) -> void:
+	_release_worker(w)
+	w["phase"] = "stuck"
+	w["error"] = reason
+	w["stuck_t"] = 0.0
+	w["label"] = "stuck"
+	w["path"] = []
+
+func _release_worker(w: Dictionary) -> void:
+	var task: Dictionary = w.get("task", {})
+	if task.has("node_id"):
+		var node := _find_node(str(task["node_id"]))
+		if not node.is_empty() and str(node.get("reserved_by", "")) == str(w["id"]):
+			node["reserved_by"] = ""
+
+func _clear_stuck() -> void:
+	for w in workers:
+		if str(w["phase"]) == "stuck":
+			w["phase"] = "idle"
+			w["retries"] = 0
+			w["error"] = ""
+			w["path"] = []
+
+func _sigil_ok(w: Dictionary, sigil: Dictionary) -> bool:
+	if str(w.get("sigil_id", "")) != "" and str(w["sigil_id"]) != str(sigil["id"]):
+		return false
+	if str(w.get("district", "")) != "":
+		var piece := get_piece(str(sigil.get("piece_id", "")))
+		if piece.is_empty() or str(piece.get("district", "")) != str(w["district"]):
+			return false
+	return true
+
+func set_worker_district(worker_id: String, district: String) -> void:
+	var w := get_worker(worker_id)
+	if w.is_empty():
+		return
+	w["district"] = district
+	w["phase"] = "idle"
+	w["task"] = {}
+
+func set_piece_district(piece_id: String, district: String) -> void:
+	var piece := get_piece(piece_id)
+	if piece.is_empty():
+		return
+	piece["district"] = district
+
+func set_rule(rule_id: String, kind: String, item: String, qty: int) -> void:
+	for rule in rules:
+		if str(rule.get("id", "")) == rule_id:
+			rule["kind"] = kind
+			rule["item"] = item
+			rule["qty"] = qty
+			return
+	rules.append({"id": rule_id, "kind": kind, "item": item, "qty": qty})
+
+func _operate_finished(w: Dictionary) -> bool:
+	var task: Dictionary = w.get("task", {})
+	var kind := str(task.get("kind", ""))
+	if _higher_priority_waiting(w):
+		return true
+	if kind == "shop":
+		for c in customers:
+			if str(c["phase"]) == "checkout":
+				return false
+		return true
+	if kind == "research":
+		return research_active.is_empty() and research_queue.is_empty()
+	if kind == "operate":
+		var piece := get_piece(str(task.get("station_id", "")))
+		if piece.is_empty() or not piece.has("station"):
+			return true
+		var paused := str(piece["station"].get("paused", ""))
+		if paused in ["at target", "recipe locked"]:
+			return true
+	return false
+
+func _higher_priority_waiting(w: Dictionary) -> bool:
+	var current := str(w.get("job", ""))
+	var prios: Array = w["priorities"]
+	var current_i := prios.find(current)
+	if current_i < 0:
+		current_i = prios.size()
+	for i in range(current_i):
+		if str(prios[i]) == "restock" and _restock_waiting():
+			return true
+	return false
+
+func _restock_waiting() -> bool:
+	for piece in pieces:
+		if not piece.has("display"):
+			continue
+		var want := str(piece["display"].get("item", ""))
+		var target := int(piece["display"].get("target", 0))
+		if want == "" or target <= 0:
+			continue
+		if _count_at("loc:" + str(piece["id"]), want) >= target:
+			continue
+		if not _storage_with(want).is_empty():
+			return true
+	return false
+
+func _maintain_met(item: String) -> bool:
+	for rule in rules:
+		if str(rule.get("kind", "")) == "maintain" and str(rule.get("item", "")) == item:
+			if _count_base(item) >= int(rule["qty"]):
+				return true
+	return false
+
+func _travel_dist(w: Dictionary, pos: Vector3) -> float:
+	return 0.0
+
+func _find_node(node_id: String) -> Dictionary:
+	for sigil in sigils:
+		for node in sigil["nodes"]:
+			if str(node["id"]) == node_id:
+				return node
+	return {}
+
+# --- stations, recipes, planner -------------------------------------------
+
+func _recipe_of(id: String) -> Dictionary:
+	if id == "" or not content["recipes"].has(id) and not _extra_recipes().has(id):
+		if _extra_recipes().has(id):
+			return _extra_recipes()[id]
+		return {}
+	if content["recipes"].has(id):
+		var r: Dictionary = content["recipes"][id].duplicate(true)
+		r["id"] = id
+		return r
+	return _extra_recipes()[id]
+
+func _extra_recipes() -> Dictionary:
+	if not content.has("_extra_recipes"):
+		content["_extra_recipes"] = {}
+	return content["_extra_recipes"]
+
+func register_recipe(id: String, recipe: Dictionary) -> void:
+	recipe["id"] = id
+	_extra_recipes()[id] = recipe
+	unlocked["recipe:" + id] = true
+
+func _recipe_unlocked(recipe: Dictionary) -> bool:
+	var id := str(recipe.get("id", ""))
+	if unlocked.has("recipe:" + id):
+		return true
+	# Starter recipes are listed directly.
+	if id in ["planks", "charms"] and (unlocked.has("recipe:" + id) or true):
+		return id == "planks" or id == "charms" or unlocked.has("recipe:" + id)
+	return unlocked.has("recipe:" + id)
+
+func _tick_stations(dt: float) -> void:
+	for piece in pieces:
+		if piece.has("station"):
+			_tick_station(piece, dt)
+			_push_output(piece)
+
+func _tick_station(piece: Dictionary, dt: float) -> void:
+	var st: Dictionary = piece["station"]
+	var recipe := _recipe_of(str(st.get("active_recipe", "")) if float(st.get("progress", 0.0)) > 0.0 else str(st.get("repeat", "")))
+	if recipe.is_empty():
+		st["paused"] = ""
+		return
+	if not _recipe_unlocked(recipe) and str(st.get("active_recipe", "")) == "":
+		st["paused"] = "recipe locked"
+		return
+	var magical := bool(recipe.get("magical", false)) or bool(piece.get("magical", false))
+	var att := _attendant(piece)
+	if float(st.get("progress", 0.0)) <= 0.0:
+		if _count_base(str(recipe["out"])) + _pending(str(recipe["out"])) >= int(st.get("cap", 8)):
+			st["paused"] = "at target"
+			return
+		if not _has_inputs(piece, recipe):
+			if not magical:
+				if not _pull_inputs(piece, recipe):
+					st["paused"] = _missing_text(recipe)
+					return
+			else:
+				st["paused"] = "needs a spirit" if att == null else "waiting for ingredients"
+				if att == null or not _has_inputs(piece, recipe):
+					return
+		if not _has_inputs(piece, recipe):
+			st["paused"] = _missing_text(recipe)
+			return
+		if ledger.free_space("out:" + str(piece["id"])) <= 0 and ledger.free_space("overflow") < 0:
+			st["paused"] = "output full"
+			return
+		_consume_inputs(piece, recipe)
+		st["progress"] = 0.01
+		st["active_recipe"] = str(recipe["id"])
+		st["paused"] = ""
+		return
+	if magical and att == null:
+		st["paused"] = "needs a spirit"
+		return
+	var speed := 0.85
+	if att != null:
+		speed = 1.15 + _craft_bonus(att, piece, recipe)
+	if str(piece["area"]) == "ember" and str(piece.get("station_kind", "")) in ["kiln", "forge", "spirit_forge"]:
+		speed *= 1.15
+	st["progress"] = float(st["progress"]) + dt * speed
+	st["paused"] = ""
+	if float(st["progress"]) >= float(recipe["time"]):
+		_finish_craft(piece, recipe, att)
+		st["progress"] = 0.0
+		st["active_recipe"] = ""
+
+func _attendant(piece: Dictionary):
+	for w in workers:
+		if bool(w["suspended"]):
+			continue
+		if str(w.get("job", "")) != "craft":
+			continue
+		if str(w["area"]) != str(piece["area"]):
+			continue
+		if w["pos"].distance_to(piece["pos"]) > 2.5:
+			continue
+		if str(w["phase"]) in ["operate", "goto", "work"] or true:
+			if str(w.get("station_id", "")) == str(piece["id"]) or str(w["task"].get("station_id", "")) == str(piece["id"]):
+				return w
+	return null
+
+func _craft_bonus(w: Dictionary, piece: Dictionary, recipe: Dictionary) -> float:
+	var b: Dictionary = spirits[str(w["spirit_id"])]["bonuses"]
+	var bonus := float(b.get("craft_quality", 0.0)) * 0.15
+	var kind := str(piece.get("station_kind", ""))
+	if kind in ["kiln", "forge", "spirit_forge"]:
+		bonus += float(b.get("forge_speed", 0.0))
+	if kind == "alchemy":
+		bonus += float(b.get("alchemy_speed", 0.0))
+	return bonus
+
+func _has_inputs(piece: Dictionary, recipe: Dictionary) -> bool:
+	var loc := "in:" + str(piece["id"])
+	for item in recipe["in"].keys():
+		if _count_at(loc, str(item)) < int(recipe["in"][item]):
+			return false
+	return true
+
+func _pull_inputs(piece: Dictionary, recipe: Dictionary) -> bool:
+	var loc := "in:" + str(piece["id"])
+	var ok := true
+	for item in recipe["in"].keys():
+		var need := int(recipe["in"][item]) - _count_at(loc, str(item))
+		if need <= 0:
+			continue
+		var src := _storage_with(str(item))
+		if src.is_empty():
+			ok = false
+			continue
+		var got := _take_base("loc:" + str(src["id"]), loc, str(item), need)
+		if got < need:
+			ok = false
+	return ok and _has_inputs(piece, recipe)
+
+func _consume_inputs(piece: Dictionary, recipe: Dictionary) -> void:
+	var loc := "in:" + str(piece["id"])
+	for item in recipe["in"].keys():
+		_take_base(loc, "", str(item), int(recipe["in"][item]))
+
+func _finish_craft(piece: Dictionary, recipe: Dictionary, att) -> void:
+	var quality := _roll_quality(att, bool(recipe.get("magical", false)))
+	var item := str(recipe["out"])
+	if quality != "common":
+		item = "%s|%s" % [item, quality]
+	var qty := int(recipe.get("qty", 1))
+	var placed := ledger.add("out:" + str(piece["id"]), item, qty)
+	if placed < qty:
+		ledger.add("overflow", item, qty - placed)
+	stats["crafted"][str(recipe["out"])] = int(stats["crafted"].get(str(recipe["out"]), 0)) + qty
+	if att != null:
+		att["work_xp"] = int(att["work_xp"]) + 2
+		var chance := float(spirits[str(att["spirit_id"])]["bonuses"].get("refund_chance", 0.0))
+		if chance > 0.0 and rng.randf() < chance:
+			for ing in recipe["in"].keys():
+				var sid := _nearest_storage_id(piece)
+				var rloc := "overflow" if sid == "overflow" else "loc:" + sid
+				ledger.set_capacity(rloc, -1 if sid == "overflow" else int(ledger.capacity.get(rloc, 48)))
+				ledger.add(rloc, str(ing), 1)
+				stats["refunded"][str(ing)] = int(stats["refunded"].get(str(ing), 0)) + 1
+				break
+
+func _roll_quality(att, magical: bool) -> String:
+	var score := 0.0
+	if att != null:
+		score += float(att["work_xp"]) / 80.0
+		score += float(spirits[str(att["spirit_id"])]["bonuses"].get("craft_quality", 0.0))
+	if magical:
+		score += 0.15
+	var roll := rng.randf() + score
+	if roll > 1.85:
+		return "legendary"
+	if roll > 1.55:
+		return "masterwork"
+	if roll > 1.25:
+		return "superior"
+	if roll > 0.95:
+		return "fine"
+	return "common"
+
+func _push_output(piece: Dictionary) -> void:
+	var out := "out:" + str(piece["id"])
+	if ledger.total(out) <= 0:
+		return
+	var items: Dictionary = ledger.locations.get(out, {}).duplicate()
+	for item in items.keys():
+		var dest := _best_storage(str(piece["area"]), str(item), 1)
+		if dest.is_empty():
+			piece["station"]["paused"] = "storage full"
+			return
+		ledger.transfer(out, "loc:" + str(dest["id"]), str(item), int(items[item]))
+
+func _pending(item: String) -> int:
+	var n := 0
+	for piece in pieces:
+		if not piece.has("station"):
+			continue
+		var st: Dictionary = piece["station"]
+		if float(st.get("progress", 0.0)) > 0.0:
+			var recipe := _recipe_of(str(st.get("active_recipe", "")))
+			if not recipe.is_empty() and str(recipe.get("out", "")) == item:
+				n += int(recipe.get("qty", 1))
+		n += _count_at("out:" + str(piece["id"]), item)
+		n += _count_at("in:" + str(piece["id"]), item) if false else 0
+	return n
+
+func _plan() -> void:
+	var found: Array = []
+	planner_problems = []
+	var demand := _demand_map()
+	for item in demand.keys():
+		var qty := int(demand[item])
+		var have := _count_base(str(item))
+		var pend := _pending(str(item))
+		if have + pend >= qty:
+			continue
+		var recipe := _recipe_for_output(str(item))
+		if recipe.is_empty():
+			found.append("No recipe for %s." % item)
+			continue
+		if _cycle(str(recipe["id"]), {}):
+			found.append("Recipe loop at %s." % recipe["id"])
+			continue
+		if not _recipe_unlocked(recipe):
+			found.append("Recipe not learned: %s." % recipe.get("name", recipe["id"]))
+			continue
+		var stations := _stations_for(str(recipe["station"]))
+		if stations.is_empty():
+			found.append("Missing station: %s." % recipe["station"])
+			continue
+		var station: Dictionary = stations[0]
+		station["station"]["repeat"] = str(recipe["id"])
+		station["station"]["cap"] = qty
+		# Also request ingredients recursively as soft goals without spending gold.
+		for ing in recipe["in"].keys():
+			var sub := _recipe_for_output(str(ing))
+			if sub.is_empty():
+				continue
+			var sub_stations := _stations_for(str(sub["station"]))
+			if sub_stations.is_empty():
+				if not _recipe_unlocked(sub):
+					found.append("Recipe not learned: %s." % sub.get("name", sub["id"]))
+				else:
+					found.append("Missing station: %s." % sub["station"])
+				continue
+			var need := int(recipe["in"][ing]) * maxi(1, qty - have)
+			sub_stations[0]["station"]["repeat"] = str(sub["id"])
+			sub_stations[0]["station"]["cap"] = maxi(int(sub_stations[0]["station"].get("cap", 0)), need)
+	planner_problems = found
+
+func _demand_map() -> Dictionary:
+	var demand: Dictionary = {}
+	for goal in goals:
+		demand[str(goal["item"])] = int(demand.get(goal["item"], 0)) + int(goal["qty"])
+	for piece in pieces:
+		if piece.has("display"):
+			var item := str(piece["display"].get("item", ""))
+			var target := int(piece["display"].get("target", 0))
+			if item != "" and target > 0:
+				demand[item] = int(demand.get(item, 0)) + target
+	for c in contracts:
+		if str(c["state"]) == "accepted":
+			var item := str(c["item"])
+			var left := int(c["qty"]) - int(c.get("delivered", 0))
+			if left > 0:
+				demand[item] = int(demand.get(item, 0)) + left
+	return demand
+
+func set_display(piece_id: String, item: String, target: int) -> String:
+	var piece := get_piece(piece_id)
+	if piece.is_empty() or not piece.has("display"):
+		return "not a display"
+	piece["display"] = {"item": item, "target": maxi(0, target)}
+	return "ok"
+
+func set_station_job(piece_id: String, recipe_id: String, cap: int) -> String:
+	var piece := get_piece(piece_id)
+	if piece.is_empty() or not piece.has("station"):
+		return "not a station"
+	if recipe_id != "" and _recipe_of(recipe_id).is_empty():
+		return "unknown recipe"
+	piece["station"]["repeat"] = recipe_id
+	piece["station"]["cap"] = maxi(0, cap)
+	return "ok"
+
+func set_goal(item: String, qty: int) -> void:
+	for goal in goals:
+		if str(goal["item"]) == item:
+			goal["qty"] = qty
+			return
+	goals.append({"item": item, "qty": qty})
+
+func _cycle(rid: String, stack: Dictionary) -> bool:
+	if stack.has(rid):
+		return true
+	stack[rid] = true
+	var recipe := _recipe_of(rid)
+	if recipe.is_empty():
+		stack.erase(rid)
+		return false
+	for ing in recipe.get("in", {}).keys():
+		var sub := _recipe_for_output(str(ing))
+		if not sub.is_empty() and _cycle(str(sub["id"]), stack):
+			return true
+	stack.erase(rid)
+	return false
+
+func _recipe_for_output(item: String) -> Dictionary:
+	var base := _base(item)
+	for id in content["recipes"].keys():
+		if str(content["recipes"][id]["out"]) == base:
+			return _recipe_of(str(id))
+	for id in _extra_recipes().keys():
+		if str(_extra_recipes()[id]["out"]) == base:
+			return _recipe_of(str(id))
+	return {}
+
+func _stations_for(kind: String) -> Array:
+	var rows: Array = []
+	for piece in pieces:
+		if str(piece.get("station_kind", "")) == kind:
+			rows.append(piece)
+	return rows
+
+func design_product(product_name: String, parts: Dictionary) -> Dictionary:
+	var inputs: Dictionary = {}
+	var tags: Array = ["merchandise"]
+	var value := 6
+	var element := ""
+	for slot in ["base", "core", "enchant", "fitting", "rune"]:
+		var pid := str(parts.get(slot, "none"))
+		var options: Array = content["components"].get(slot, [])
+		var chosen: Dictionary = {}
+		for opt in options:
+			if str(opt["id"]) == pid:
+				chosen = opt
+				break
+		if chosen.is_empty():
+			return {"ok": false, "error": "unknown component %s" % slot}
+		for ing in chosen.get("inputs", {}).keys():
+			inputs[str(ing)] = int(inputs.get(ing, 0)) + int(chosen["inputs"][ing])
+		for tag in chosen.get("tags", []):
+			if not tags.has(tag):
+				tags.append(tag)
+		value += int(chosen.get("value", 0))
+		if chosen.has("element") and str(chosen["element"]) != "":
+			element = str(chosen["element"])
+	if inputs.is_empty():
+		return {"ok": false, "error": "design has no ingredients"}
+	var station := "bench"
+	var magical := false
+	if element != "" or str(parts.get("core", "")) == "crystal":
+		station = "workshop"
+		magical = true
+	var id := "design_%d" % (templates.size() + 1)
+	var item_id := "product_%s" % id
+	content["items"][item_id] = {"name": product_name, "cat": "product", "value": value, "xp": 14, "tags": tags}
+	var recipe := {
+		"id": id,
+		"name": product_name,
+		"station": station,
+		"magical": magical,
+		"time": 5.0 + float(inputs.size()),
+		"in": inputs,
+		"out": item_id,
+		"qty": 1,
+	}
+	register_recipe(id, recipe)
+	var tpl := {"id": id, "name": product_name, "parts": parts.duplicate(), "recipe_id": id, "item": item_id, "element": element}
+	templates.append(tpl)
+	return {"ok": true, "template": tpl, "error": ""}
+
+# --- shop, customers, pricing ---------------------------------------------
+
+func hour() -> float:
+	return fmod(game_seconds / 3600.0, 24.0)
+
+func shop_open() -> bool:
+	if bool(hours["closed"]):
+		return false
+	if bool(hours["always"]):
+		return true
+	var h := hour()
+	var a := float(hours["open"])
+	var b := float(hours["close"])
+	if a == b:
+		return true
+	if a < b:
+		return h >= a and h < b
+	return h >= a or h < b
+
+func set_hours(open_h: int, close_h: int, always: bool, closed: bool) -> void:
+	hours = {"open": open_h, "close": close_h, "always": always, "closed": closed}
+
+func fair_price(item: String) -> int:
+	var base := _base(item)
+	if not content["items"].has(base):
+		return 1
+	var spec: Dictionary = content["items"][base]
+	var q := _quality(item)
+	var qm := float(content["quality_value"].get(q, 1.0))
+	var markup := float(markups.get(str(spec["cat"]), 1.0))
+	return maxi(1, int(round(float(spec["value"]) * qm * markup)))
+
+func price_of(item: String) -> int:
+	var base := _base(item)
+	if price_overrides.has(item):
+		return int(price_overrides[item])
+	if price_overrides.has(base):
+		return int(price_overrides[base])
+	return fair_price(item)
+
+func set_price(item: String, price: int) -> String:
+	var fair := fair_price(item)
+	if price < int(floor(float(fair) * float(content["economy"]["min_price_ratio"]))):
+		return "below cost"
+	price_overrides[_base(item)] = price
+	return "ok"
+
+func set_markup(cat: String, mult: float) -> void:
+	markups[cat] = clampf(mult, 0.5, 2.5)
+
+func _tick_customers(dt: float) -> void:
+	if not shop_open():
+		for c in customers:
+			if str(c["phase"]) != "leave":
+				c["phase"] = "leave"
+				c["dest"] = street_inside + Vector3(0, 0, -3)
+		_move_customers(dt)
+		_drop_gone()
+		return
+	spawn_cd -= dt
+	var interval := 18.0 * (70.0 / float(reputation + 30))
+	if spawn_cd <= 0.0 and customers.size() < 5:
+		spawn_cd = interval
+		_spawn_customer(false)
+	_move_customers(dt)
+	_drop_gone()
+
+func spawn_test_customer() -> String:
+	return _spawn_customer(true)
+
+func _spawn_customer(forced: bool) -> String:
+	var options: Array = content["customers"]
+	var picked: Dictionary = options[0]
+	if not forced:
+		var bag: Array = []
+		for opt in options:
+			var window: Array = opt["hours"]
+			var h := hour()
+			if h >= float(window[0]) and h < float(window[1]):
+				for i in range(int(opt["weight"])):
+					bag.append(opt)
+		if bag.is_empty():
+			return ""
+		picked = bag[rng.randi() % bag.size()]
+	else:
+		for opt in options:
+			if str(opt["type"]) == "villager":
+				picked = opt
+	var budget_range: Array = picked["budget"]
+	var c := {
+		"id": _nid("c"),
+		"type": str(picked["type"]),
+		"budget": rng.randi_range(int(budget_range[0]), int(budget_range[1])),
+		"tags": picked["tags"],
+		"patience": float(picked["patience"]),
+		"max_patience": float(picked["patience"]),
+		"pos": street_inside,
+		"floor": 0,
+		"phase": "browse",
+		"dest": street_inside,
+		"path": [],
+		"path_i": 0,
+		"display_id": "",
+		"item": "",
+		"price": 0,
+		"wait": 0.0,
+		"gone": false,
+	}
+	if not _choose_good(c):
+		c["phase"] = "leave"
+		c["dest"] = street_inside + Vector3(0, 0, -4)
+	customers.append(c)
+	return str(c["id"])
+
+func _choose_good(c: Dictionary) -> bool:
+	var best: Dictionary = {}
+	var best_score := -1.0
+	for piece in pieces:
+		if not piece.has("display"):
+			continue
+		var loc := "loc:" + str(piece["id"])
+		if not ledger.locations.has(loc):
+			continue
+		for item in ledger.locations[loc].keys():
+			if _available(piece, str(item)) <= 0:
+				continue
+			var spec: Dictionary = content["items"].get(_base(str(item)), {})
+			var tags: Array = spec.get("tags", [])
+			var match := false
+			for tag in c["tags"]:
+				if tags.has(tag):
+					match = true
+			if not match:
+				continue
+			var price := price_of(str(item))
+			var fair := fair_price(str(item))
+			if price > c["budget"]:
+				continue
+			if float(price) > float(fair) * float(content["economy"]["max_price_ratio"]):
+				continue
+			var score := 1.2 - float(price) / float(maxi(1, fair))
+			if score > best_score:
+				best_score = score
+				best = {"piece": piece, "item": str(item), "price": price}
+	if best.is_empty():
+		return false
+	var piece: Dictionary = best["piece"]
+	c["display_id"] = str(piece["id"])
+	c["item"] = str(best["item"])
+	c["price"] = int(best["price"])
+	c["dest"] = piece["pos"] + Vector3(0, 0, 1.2)
+	c["phase"] = "browse"
+	if not piece.has("holds"):
+		piece["holds"] = {}
+	piece["holds"][str(best["item"])] = int(piece["holds"].get(best["item"], 0)) + 1
+	return true
+
+func _available(piece: Dictionary, item: String) -> int:
+	var held := 0
+	if piece.has("holds"):
+		held = int(piece["holds"].get(item, 0))
+	return ledger.count("loc:" + str(piece["id"]), item) - held
+
+func _move_customers(dt: float) -> void:
+	var reg := _first_kind("register")
+	var keeper := _shopkeeper_near()
+	for c in customers:
+		c["patience"] = float(c["patience"]) - dt
+		if float(c["patience"]) <= 0.0 and str(c["phase"]) != "leave":
+			_release_hold(c)
+			c["phase"] = "leave"
+			c["dest"] = street_inside + Vector3(0, 0, -4)
+			reputation = maxi(0, reputation - 1)
+		var dest: Vector3 = c["dest"]
+		var nav := nav_for("shop")
+		if c["path"] == null or (c["path"] is Array and (c["path"] as Array).is_empty()):
+			var found: Dictionary = nav.find_path(c["pos"], dest, 0, 0)
+			if bool(found.get("ok", false)):
+				c["path"] = found["path"]
+				c["path_i"] = 0
+			else:
+				if str(c["phase"]) != "leave":
+					_note_once("A customer cannot reach a shop fixture.")
+					_release_hold(c)
+					c["phase"] = "leave"
+					c["gone"] = true
+				continue
+		var path: Array = c["path"]
+		var idx := int(c["path_i"])
+		if idx < path.size():
+			var target: Vector3 = path[idx]
+			var delta := target - c["pos"]
+			delta.y = 0
+			var step := 2.6 * dt
+			if delta.length() <= step:
+				c["pos"] = target
+				c["path_i"] = idx + 1
+			else:
+				c["pos"] += delta.normalized() * step
+			continue
+		if str(c["phase"]) == "browse":
+			c["wait"] = float(c["wait"]) + dt
+			var need := 2.2
+			if keeper:
+				need = 1.1
+			if float(c["wait"]) >= need:
+				c["wait"] = 0.0
+				if reg.is_empty():
+					_note_once("Customers are leaving because the shop has no register.")
+					_release_hold(c)
+					c["phase"] = "leave"
+					c["dest"] = street_inside + Vector3(0, 0, -4)
+					c["path"] = []
+				else:
+					c["phase"] = "checkout"
+					c["dest"] = reg["pos"] + Vector3(0, 0, 1.1)
+					c["path"] = []
+		elif str(c["phase"]) == "checkout":
+			c["wait"] = float(c["wait"]) + dt
+			var need2 := 1.5
+			if keeper:
+				need2 = 0.45
+				var wb: Dictionary = spirits[str(keeper["spirit_id"])]["bonuses"]
+				need2 /= 1.0 + float(wb.get("shop_speed", 0.0))
+			if float(c["wait"]) >= need2:
+				_complete_sale(c)
+		elif str(c["phase"]) == "leave":
+			c["gone"] = true
+
+func _complete_sale(c: Dictionary) -> void:
+	var piece := get_piece(str(c["display_id"]))
+	var item := str(c["item"])
+	if piece.is_empty() or ledger.count("loc:" + str(piece["id"]), item) <= 0:
+		_release_hold(c)
+		c["phase"] = "leave"
+		c["gone"] = true
+		return
+	if not ledger.remove("loc:" + str(piece["id"]), item, 1):
+		_release_hold(c)
+		c["gone"] = true
+		return
+	_release_hold(c)
+	var price := int(c["price"])
+	ledger.earn(price)
+	var spec: Dictionary = content["items"].get(_base(item), {})
+	add_shop_xp(int(spec.get("xp", 8)))
+	reputation = mini(100, reputation + 1)
+	stats["sold"][item] = int(stats["sold"].get(item, 0)) + 1
+	sales.append({"item": item, "price": price, "type": str(c["type"]), "time": sim_time})
+	if sales.size() > 40:
+		sales.pop_front()
+	c["phase"] = "leave"
+	c["gone"] = true
+	c["patience"] = 1
+
+func _release_hold(c: Dictionary) -> void:
+	var piece := get_piece(str(c.get("display_id", "")))
+	if piece.is_empty() or not piece.has("holds"):
+		return
+	var item := str(c.get("item", ""))
+	if item == "":
+		return
+	piece["holds"][item] = maxi(0, int(piece["holds"].get(item, 0)) - 1)
+
+func _drop_gone() -> void:
+	for i in range(customers.size() - 1, -1, -1):
+		if bool(customers[i].get("gone", false)):
+			customers.remove_at(i)
+
+func _shopkeeper_near():
+	var reg := _first_kind("register")
+	if reg.is_empty():
+		return null
+	for w in workers:
+		if bool(w["suspended"]):
+			continue
+		if str(w["job"]) != "shopkeep" and str(w["job"]) != "assist":
+			continue
+		if str(w["area"]) == "shop" and w["pos"].distance_to(reg["pos"]) < 3.5:
+			return w
+	return null
+
+# --- research and contracts ------------------------------------------------
+
+func queue_research(id: String) -> String:
+	if not content["research"].has(id):
+		return "unknown"
+	if research_done.has(id) or research_queue.has(id):
+		return "already queued"
+	if not research_active.is_empty() and str(research_active.get("id", "")) == id:
+		return "already queued"
+	research_queue.append(id)
+	return "ok"
+
+func _tick_research(dt: float) -> void:
+	if research_active.is_empty():
+		if research_queue.is_empty():
+			return
+		var id := str(research_queue[0])
+		var node: Dictionary = content["research"][id]
+		for req in node.get("requires", []):
+			if not research_done.has(str(req)):
+				return
+		if not _can_pay_research(node):
+			research_pause = _research_gap(node)
+			return
+		research_pause = ""
+		_pay_research(node)
+		research_queue.pop_front()
+		research_active = {"id": id, "progress": 0.0, "time": float(node["time"])}
+		return
+	var mult := 1.0
+	var researcher := _researcher()
+	if researcher != null:
+		var b: Dictionary = spirits[str(researcher["spirit_id"])]["bonuses"]
+		mult += float(b.get("research_speed", 0.0))
+		if str(researcher["area"]) == "grove":
+			mult += 0.2
+	research_active["progress"] = float(research_active["progress"]) + dt * mult
+	if float(research_active["progress"]) >= float(research_active["time"]):
+		var id2 := str(research_active["id"])
+		var node2: Dictionary = content["research"][id2]
+		for unlock in node2.get("unlocks", []):
+			unlocked[str(unlock)] = true
+			if str(unlock).begins_with("perk:"):
+				perks[str(unlock)] = true
+		research_done.append(id2)
+		research_active = {}
+		if perks.has("perk:carry"):
+			for w in workers:
+				ledger.set_capacity("carry:" + str(w["id"]), _carry_cap(w))
+		_post("Research complete: %s" % node2["name"])
+
+func _can_pay_research(node: Dictionary) -> bool:
+	if ledger.gold < int(node.get("gold", 0)):
+		return false
+	for item in node.get("cost", {}).keys():
+		if _count_base(str(item)) < int(node["cost"][item]):
+			return false
+	return true
+
+func _pay_research(node: Dictionary) -> void:
+	ledger.spend(int(node.get("gold", 0)))
+	for item in node.get("cost", {}).keys():
+		_consume_base(str(item), int(node["cost"][item]))
+
+func _researcher():
+	for w in workers:
+		if bool(w["suspended"]):
+			continue
+		if str(w["job"]) == "research" and str(w["phase"]) == "operate":
+			return w
+	return null
+
+func accept_contract(id: String) -> String:
+	for c in contracts:
+		if str(c["id"]) == id and str(c["state"]) == "offered":
+			c["state"] = "accepted"
+			return "ok"
+	return "missing"
+
+func deliver_contract(id: String) -> String:
+	for c in contracts:
+		if str(c["id"]) != id:
+			continue
+		if str(c["state"]) != "accepted":
+			return "not active"
+		if _count_base(str(c["item"])) < int(c["qty"]):
+			return "short"
+		if _quality_ok(str(c["item"]), str(c["quality"])) == false and _best_quality(str(c["item"])) < int(content["quality_rank"][str(c["quality"])]):
+			return "quality"
+		_consume_base(str(c["item"]), int(c["qty"]))
+		c["state"] = "done"
+		c["delivered"] = int(c["qty"])
+		ledger.earn(int(c["gold"]))
+		add_shop_xp(int(c["xp"]))
+		reputation = mini(100, reputation + int(c["rep"]))
+		_post("Contract complete: %s" % c["title"])
+		if bool(c.get("recurring", false)):
+			var nxt := _make_contract(str(c["id"]) + "b", str(c["title"]), str(c["item"]), int(c["qty"]), str(c["quality"]), int(c["gold"]), int(c["xp"]), int(c["rep"]), true)
+			nxt["state"] = "accepted"
+			nxt["deadline"] = game_seconds + 6.0 * 3600.0
+			contracts.append(nxt)
+		return "ok"
+	return "missing"
+
+func _make_contract(id: String, title: String, item: String, qty: int, quality: String, gold: int, xp: int, rep: int, recurring: bool) -> Dictionary:
+	return {
+		"id": id,
+		"title": title,
+		"item": item,
+		"qty": qty,
+		"quality": quality,
+		"gold": gold,
+		"xp": xp,
+		"rep": rep,
+		"state": "offered",
+		"deadline": game_seconds + 8.0 * 3600.0,
+		"recurring": recurring,
+		"delivered": 0,
+	}
+
+func _tick_chute(dt: float) -> void:
+	if not perks.has("perk:chute"):
+		return
+	chute_t += dt
+	if chute_t < 4.0:
+		return
+	chute_t = 0.0
+	var shop_store := {}
+	for piece in pieces:
+		if str(piece["area"]) == "shop" and piece.has("storage") and ledger.free_space("loc:" + str(piece["id"])) > 0:
+			shop_store = piece
+			break
+	if shop_store.is_empty():
+		return
+	for piece in pieces:
+		if str(piece["area"]) == "shop" or not piece.has("storage"):
+			continue
+		var loc := "loc:" + str(piece["id"])
+		if not ledger.locations.has(loc):
+			continue
+		for stack in ledger.locations[loc].keys():
+			var spec: Dictionary = content["items"].get(_base(str(stack)), {})
+			var tags: Array = spec.get("tags", [])
+			if str(spec.get("cat", "")) != "product" and not tags.has("merchandise"):
+				continue
+			if ledger.transfer(loc, "loc:" + str(shop_store["id"]), str(stack), 1) > 0:
+				return
+
+func _tick_contracts(_dt: float) -> void:
+	for c in contracts:
+		if str(c["state"]) == "accepted" and game_seconds > float(c["deadline"]):
+			c["state"] = "failed"
+			reputation = maxi(0, reputation - 2)
+			_post("Contract failed: %s" % c["title"])
+
+func _quality_ok(item: String, minimum: String) -> bool:
+	return _best_quality(item) >= int(content["quality_rank"].get(minimum, 0))
+
+func _best_quality(item: String) -> int:
+	var best := -1
+	for loc in ledger.locations.keys():
+		for stack in ledger.locations[loc].keys():
+			if _base(str(stack)) != item:
+				continue
+			if int(ledger.locations[loc][stack]) <= 0:
+				continue
+			best = maxi(best, int(content["quality_rank"].get(_quality(str(stack)), 0)))
+	return best
+
+# --- combat ----------------------------------------------------------------
+
+func start_expedition(region_id: String, party_ids: Array, tuning: Dictionary = {}) -> Dictionary:
+	if not regions_state.has(region_id):
+		return {"ok": false, "error": "unknown region"}
+	if not bool(regions_state[region_id]["unlocked"]) and not bool(tuning.get("force", false)):
+		return {"ok": false, "error": "region locked"}
+	if party_ids.is_empty():
+		return {"ok": false, "error": "choose a spirit"}
+	for sid in party_ids:
+		if not owned.has(str(sid)):
+			return {"ok": false, "error": "spirit not owned"}
+	var reg: Dictionary = content["regions"][region_id]
+	for sid in party_ids:
+		var w := get_worker_by_spirit(str(sid))
+		if w.is_empty():
+			continue
+		w["suspended"] = true
+		w["saved_job"] = str(w["job"])
+		_release_worker(w)
+	var party: Array = []
+	for sid in party_ids:
+		var defn: Dictionary = spirits[str(sid)]
+		party.append({
+			"spirit_id": str(sid),
+			"hp": int(defn["max_health"]),
+			"max_hp": int(defn["max_health"]),
+			"shield": 0,
+			"cds": {},
+			"statuses": [],
+			"alive": true,
+			"revived": false,
+			"ashes": 0.0,
+		})
+	var enemies: Array = []
+	var count := int(tuning.get("count", reg["enemy_count"]))
+	var hp := int(tuning.get("hp", reg["enemy_hp"]))
+	var dmg := int(tuning.get("damage", reg["enemy_damage"]))
+	for i in range(count):
+		enemies.append({
+			"id": "e%d" % i,
+			"name": str(reg["guardian"]) if i == 0 else "Wildling",
+			"hp": hp,
+			"max_hp": hp,
+			"shield": 0,
+			"damage": dmg,
+			"pos": Vector3(-2.0 + float(i) * 2.2, 0, 6.5),
+			"cd": 0.8 + float(i) * 0.3,
+			"telegraph": 0.0,
+			"statuses": [],
+			"alive": true,
+			"range": 1.8,
+		})
+	combat = {
+		"active": true,
+		"region": region_id,
+		"party": party,
+		"active_index": 0,
+		"enemies": enemies,
+		"shaman_hp": 100,
+		"shaman_max": 100,
+		"dodge": 0.0,
+		"dodge_cd": 0.0,
+		"iframe": 0.0,
+		"switch_cd": 0.0,
+		"basic_cd": 0.0,
+		"result": "",
+		"log": [],
+		"elapsed": 0.0,
+		"summons": [],
+		"revealed": false,
+		"hitstop": 0.0,
+	}
+	view_area = "expedition"
+	player_pos = Vector3(0, 0, -4)
+	combat_input = {}
+	return {"ok": true, "error": ""}
+
+func set_combat_input(inp: Dictionary) -> void:
+	combat_input = inp
+
+func _tick_combat(dt: float) -> void:
+	if str(combat.get("result", "")) != "":
+		return
+	combat["elapsed"] = float(combat["elapsed"]) + dt
+	combat["dodge_cd"] = maxf(0.0, float(combat["dodge_cd"]) - dt)
+	combat["iframe"] = maxf(0.0, float(combat["iframe"]) - dt)
+	combat["switch_cd"] = maxf(0.0, float(combat["switch_cd"]) - dt)
+	combat["basic_cd"] = maxf(0.0, float(combat["basic_cd"]) - dt)
+	combat["dodge"] = maxf(0.0, float(combat["dodge"]) - dt)
+	var move: Vector3 = combat_input.get("move", Vector3.ZERO)
+	if move.length() > 0.1:
+		player_pos += move.normalized() * 6.2 * dt
+		player_pos.x = clampf(player_pos.x, -11, 11)
+		player_pos.z = clampf(player_pos.z, -11, 11)
+	var aim: Vector3 = combat_input.get("aim", player_pos + Vector3(0, 0, 1))
+	if bool(combat_input.get("dodge", false)) and float(combat["dodge_cd"]) <= 0.0:
+		combat["dodge"] = 0.38
+		combat["iframe"] = 0.38
+		combat["dodge_cd"] = 0.85
+		var side := Vector3(move.x, 0, move.z)
+		if side.length() < 0.1:
+			side = Vector3(0, 0, 1)
+		player_pos += side.normalized() * 1.4
+	if bool(combat_input.get("switch", false)) and float(combat["switch_cd"]) <= 0.0:
+		_switch_spirit()
+	var user := _active_fighter()
+	if user != null:
+		_tick_status_list(user, dt, true)
+		if float(user.get("ashes", 0.0)) > 0.0:
+			user["ashes"] = float(user["ashes"]) - dt
+			if float(user["ashes"]) <= 0.0:
+				user["hp"] = 40
+				user["alive"] = true
+		elif bool(user["alive"]):
+			_cooldown_tick(user, dt)
+			if bool(combat_input.get("attack", false)) and float(combat["basic_cd"]) <= 0.0:
+				var foe := _nearest_enemy(player_pos, float(spirits[str(user["spirit_id"])]["attack_range"]))
+				if foe != null:
+					_hurt_enemy(foe, 8 + int(float(spirits[str(user["spirit_id"])]["bonuses"].get("combat_damage", 0.0)) * 20.0), user)
+					combat["basic_cd"] = 0.45
+					combat["hitstop"] = 0.05
+			var pressed: Array = combat_input.get("abilities", [false, false, false])
+			var moves: Array = spirits[str(user["spirit_id"])]["moves"]
+			for i in range(mini(3, moves.size())):
+				if i < pressed.size() and bool(pressed[i]):
+					_cast_move(user, moves[i], aim)
+	for foe in combat["enemies"]:
+		if not bool(foe["alive"]):
+			continue
+		_tick_status_list(foe, dt, false)
+		if _has_status(foe, "stun"):
+			continue
+		var dest: Vector3 = player_pos
+		var delta: Vector3 = dest - foe["pos"]
+		delta.y = 0
+		if delta.length() > float(foe["range"]):
+			foe["pos"] += delta.normalized() * 2.3 * dt
+		foe["cd"] = float(foe["cd"]) - dt
+		if float(foe["telegraph"]) > 0.0:
+			foe["telegraph"] = float(foe["telegraph"]) - dt
+			if float(foe["telegraph"]) <= 0.0 and foe["pos"].distance_to(player_pos) < float(foe["range"]) + 0.6:
+				_hurt_party(foe)
+		elif float(foe["cd"]) <= 0.0 and foe["pos"].distance_to(player_pos) <= float(foe["range"]) + 0.2:
+			if not _has_status(foe, "silence"):
+				foe["telegraph"] = 0.55
+				foe["cd"] = 1.7
+	for s in combat["summons"]:
+		s["t"] = float(s["t"]) - dt
+		s["swing"] = float(s.get("swing", 0.0)) - dt
+		if float(s["t"]) > 0.0 and float(s["swing"]) <= 0.0:
+			var foe2 := _nearest_enemy(player_pos, 20.0)
+			if foe2 != null:
+				_hurt_enemy(foe2, int(s["damage"]), null)
+			s["swing"] = 1.6
+	for i in range(combat["summons"].size() - 1, -1, -1):
+		if float(combat["summons"][i]["t"]) <= 0.0 or int(combat["summons"][i]["hp"]) <= 0:
+			combat["summons"].remove_at(i)
+	var living_enemies := 0
+	for foe in combat["enemies"]:
+		if bool(foe["alive"]):
+			living_enemies += 1
+	var living_party := 0
+	for member in combat["party"]:
+		if bool(member["alive"]):
+			living_party += 1
+	if living_enemies == 0:
+		_victory()
+	elif living_party == 0:
+		_defeat()
+
+func _active_fighter():
+	var party: Array = combat["party"]
+	var idx := int(combat["active_index"])
+	if idx < 0 or idx >= party.size():
+		return null
+	return party[idx]
+
+func _switch_spirit() -> void:
+	var party: Array = combat["party"]
+	if party.size() <= 1:
+		return
+	for n in range(1, party.size() + 1):
+		var idx := (int(combat["active_index"]) + n) % party.size()
+		if bool(party[idx]["alive"]):
+			combat["active_index"] = idx
+			combat["switch_cd"] = 0.55
+			combat["iframe"] = 0.28
+			return
+
+func _cast_move(user: Dictionary, move: Dictionary, _aim: Vector3) -> void:
+	if float(user.get("ashes", 0.0)) > 0.0 or not bool(user["alive"]):
+		return
+	var cd := float(user["cds"].get(str(move["id"]), 0.0))
+	if cd > 0.0:
+		return
+	user["cds"][str(move["id"])] = float(move["cooldown"])
+	var reach := float(move.get("range", 3.0))
+	var foe = null if reach <= 0.1 else _nearest_enemy(player_pos, reach if reach > 0.1 else 3.0)
+	_apply_effects(move.get("effects", []), user, foe)
+	_apply_hooks(user, "cast", foe)
+	combat["log"].append(str(move["name"]))
+	if combat["log"].size() > 8:
+		combat["log"].pop_front()
+
+func _apply_effects(effects: Array, user: Dictionary, foe) -> void:
+	for effect in effects:
+		_apply_one(effect, user, foe)
+
+func _apply_one(effect: Dictionary, user: Dictionary, foe) -> void:
+	var op := str(effect.get("op", ""))
+	match op:
+		"damage":
+			if foe != null:
+				_hurt_enemy(foe, int(effect["amount"]), user)
+		"damage_aoe":
+			for enemy in combat["enemies"]:
+				if bool(enemy["alive"]):
+					_hurt_enemy(enemy, int(effect["amount"]), user)
+		"damage_if":
+			if foe != null and _stack_of(foe, str(effect["status"])) > 0:
+				_hurt_enemy(foe, int(effect["amount"]), user)
+		"damage_if_shield":
+			if foe != null and int(foe.get("shield", 0)) > 0:
+				_hurt_enemy(foe, int(effect["amount"]), user)
+		"damage_if_self_below":
+			if foe != null and int(user["hp"]) <= int(effect["health"]):
+				_hurt_enemy(foe, int(effect["amount"]), user)
+		"damage_if_unhurt":
+			if foe != null and float(combat["elapsed"]) < 2.5:
+				_hurt_enemy(foe, int(effect["amount"]), user)
+		"damage_per_stack":
+			if foe != null:
+				var stacks := _stack_of(foe if str(effect["status"]) != "rage" and str(effect["status"]) != "pride" and str(effect["status"]) != "tide" else user, str(effect["status"]))
+				if str(effect["status"]) in ["rage", "pride", "harmony", "tide", "reserve", "storm"]:
+					stacks = _stack_of(user, str(effect["status"]))
+				_hurt_enemy(foe, int(effect["amount"]) * stacks, user)
+				if bool(effect.get("consume", false)):
+					_clear_status(user, str(effect["status"]))
+		"damage_per_negative":
+			if foe != null:
+				_hurt_enemy(foe, int(effect["amount"]) * _negative_count(foe), user)
+		"aoe_if_stack":
+			for enemy in combat["enemies"]:
+				if bool(enemy["alive"]) and _stack_of(enemy, str(effect["status"])) >= int(effect["need"]):
+					_hurt_enemy(enemy, int(effect["amount"]), user)
+		"apply":
+			var host = user if str(effect["status"]) in ["regen", "bewitched", "storm_guard", "umbrella", "counter", "night_form_flag", "overheal_shield", "endurance", "shield_to_heal"] else foe
+			if str(effect["status"]) in ["foxfire", "omen", "quarry", "venom", "chill", "burn", "petrify", "bewitched", "contaminated", "web", "gambit", "promise", "watch_trap", "bargain", "hunger", "restrict", "webbed"]:
+				host = foe
+			if host != null:
+				_add_status(host, str(effect["status"]), float(effect.get("duration", 3.0)), int(effect.get("stacks", 1)), 0)
+		"stack":
+			var host2 = user
+			if str(effect["status"]) in ["omen", "petrify", "chill", "cut", "grudge", "contaminated"]:
+				host2 = foe if foe != null else user
+			if host2 != null:
+				_add_status(host2, str(effect["status"]), 12.0, int(effect["stacks"]), 0)
+				if _stack_of(host2, str(effect["status"])) >= int(effect["max"]):
+					if bool(effect.get("consume", false)):
+						_clear_status(host2, str(effect["status"]))
+					if effect.has("at_max"):
+						_apply_one(effect["at_max"], user, host2 if host2 != user else foe)
+		"shield":
+			user["shield"] = int(user.get("shield", 0)) + int(effect["amount"])
+			_apply_hooks(user, "shield", foe)
+		"shield_per_stack":
+			var stacks2 := _stack_of(user, str(effect["status"]))
+			user["shield"] = int(user.get("shield", 0)) + int(effect["amount"]) * stacks2
+			if bool(effect.get("consume", false)):
+				_clear_status(user, str(effect["status"]))
+		"shield_if_revived":
+			if bool(user.get("revived", false)):
+				user["shield"] = int(user.get("shield", 0)) + int(effect["amount"])
+		"heal":
+			_heal_unit(user, int(effect["amount"]))
+		"heal_if_stack":
+			if _stack_of(user, str(effect["status"])) >= int(effect["need"]):
+				_heal_unit(user, int(effect["amount"]))
+		"heal_if_revived":
+			if bool(user.get("revived", false)):
+				_heal_unit(user, int(effect["amount"]))
+		"stun":
+			if foe != null:
+				_add_status(foe, "stun", float(effect["duration"]), 1, 0)
+		"stun_if_stack":
+			var who = user if str(effect["status"]) in ["pride", "rage"] else foe
+			var stacks3 := _stack_of(who if who != null else user, str(effect["status"]))
+			if foe != null and stacks3 >= int(effect["need"]):
+				_add_status(foe, "stun", float(effect["duration"]), 1, 0)
+		"thorns":
+			_add_status(user, "thorns", float(effect["duration"]), int(effect["amount"]), 0)
+		"dot":
+			if foe != null:
+				_add_status(foe, str(effect["status"]), float(effect["duration"]), 1, int(effect["dps"]))
+		"weaken":
+			if foe != null:
+				_add_status(foe, "weaken", float(effect["duration"]), int(effect["amount"]), 0)
+		"self_damage":
+			user["hp"] = int(user["hp"]) - int(effect["amount"])
+			if int(user["hp"]) <= 0:
+				_down_spirit(user)
+		"shield_steal":
+			if foe != null:
+				var take := mini(int(effect["amount"]), int(foe.get("shield", 0)))
+				foe["shield"] = int(foe.get("shield", 0)) - take
+				user["shield"] = int(user.get("shield", 0)) + take
+		"buff":
+			_add_status(user, "buff_" + str(effect["stat"]), float(effect["duration"]), int(effect["amount"]), 0)
+		"summon":
+			if combat["summons"].size() < 3:
+				combat["summons"].append({"name": str(effect["name"]), "hp": int(effect["hp"]), "damage": int(effect["damage"]), "t": float(effect["duration"]), "swing": 0.4})
+			else:
+				for enemy in combat["enemies"]:
+					if bool(enemy["alive"]):
+						_hurt_enemy(enemy, int(effect["damage"]), user)
+		"aura":
+			combat["aura_" + str(effect["stat"])] = int(effect["amount"])
+		"cleanse":
+			_clear_one_negative(user)
+		"silence":
+			if foe != null:
+				_add_status(foe, "silence", float(effect["duration"]), 1, 0)
+		"reveal":
+			combat["revealed"] = true
+		"revive":
+			pass
+		"copy_fallen":
+			var fallen := false
+			for member in combat["party"]:
+				if not bool(member["alive"]):
+					fallen = true
+			if fallen and foe != null:
+				_hurt_enemy(foe, 20, user)
+		"spread_negative":
+			if foe != null and combat["enemies"].size() > 1:
+				for enemy in combat["enemies"]:
+					if enemy != foe and bool(enemy["alive"]):
+						_add_status(enemy, "contaminated", 8.0, 1, 0)
+						break
+		"pierce_if_idle":
+			if foe != null:
+				_hurt_enemy(foe, int(effect["amount"]), user)
+		"pride_on_counter":
+			if _has_status(user, "counter"):
+				_add_status(user, "pride", 999.0, 1, 0)
+				if foe != null:
+					_hurt_enemy(foe, int(effect["amount"]), user)
+		_:
+			if op != "" and not effect_ops().has(op):
+				if not unknown_ops.has(op):
+					unknown_ops.append(op)
+
+func _hurt_enemy(foe: Dictionary, amount: int, user) -> void:
+	if not bool(foe.get("alive", false)):
+		return
+	var dmg := amount
+	if user != null:
+		dmg += _stack_of(user, "buff_damage")
+		dmg = int(round(float(dmg) * (1.0 + float(spirits[str(user["spirit_id"])]["bonuses"].get("combat_damage", 0.0)))))
+	var shield := int(foe.get("shield", 0))
+	if shield > 0:
+		var used := mini(shield, dmg)
+		foe["shield"] = shield - used
+		dmg -= used
+	foe["hp"] = int(foe["hp"]) - dmg
+	var away: Vector3 = foe["pos"] - player_pos
+	if away.length() > 0.1:
+		foe["pos"] += away.normalized() * 0.85
+	if user != null:
+		_apply_hooks(user, "deal_damage", foe)
+	if int(foe["hp"]) <= 0:
+		foe["alive"] = false
+		foe["hp"] = 0
+
+func _hurt_party(foe: Dictionary) -> void:
+	var user := _active_fighter()
+	if user == null or not bool(user["alive"]):
+		return
+	if float(combat["iframe"]) > 0.0 or float(combat["dodge"]) > 0.0:
+		return
+	if _has_status(user, "counter"):
+		_clear_status(user, "counter")
+		_add_status(user, "pride", 999.0, 1, 0)
+		_hurt_enemy(foe, 8, user)
+		return
+	var dmg := int(foe["damage"])
+	dmg = maxi(1, dmg - _stack_of(foe, "weaken"))
+	dmg = maxi(1, dmg - _stack_of(user, "buff_guard"))
+	var shield := int(user.get("shield", 0))
+	if shield > 0:
+		var used := mini(shield, dmg)
+		user["shield"] = shield - used
+		dmg -= used
+		if int(user["shield"]) == 0 and _has_status(user, "storm_guard"):
+			_add_status(user, "storm", 6.0, 3, 0)
+			_add_status(foe, "weaken", 4.0, 10, 0)
+		if int(user["shield"]) == 0 and _has_status(user, "umbrella"):
+			user["shield"] = int(user.get("shield", 0)) + 15
+	if dmg > 0:
+		user["hp"] = int(user["hp"]) - dmg
+		_apply_hooks(user, "take_damage", foe)
+		var thorns := _stack_of(user, "thorns")
+		if thorns > 0:
+			_hurt_enemy(foe, thorns, user)
+		if _has_status(foe, "watch_trap") or _has_status(foe, "gambit") or _has_status(foe, "promise") or _has_status(foe, "nine_lives") or _has_status(foe, "hunger"):
+			_hurt_enemy(foe, 12, user)
+	if int(user["hp"]) <= int(user["max_hp"]) * 0.5:
+		_apply_hooks(user, "low_health", foe)
+	if int(user["hp"]) <= 0:
+		_down_spirit(user)
+
+func _down_spirit(user: Dictionary) -> void:
+	var defn: Dictionary = spirits[str(user["spirit_id"])]
+	for hook in defn["passive"].get("hooks", []):
+		if str(hook.get("on", "")) == "would_die" and not bool(user.get("revived", false)):
+			user["revived"] = true
+			user["hp"] = 1
+			user["ashes"] = float(hook["effects"][0].get("delay", 1.2))
+			user["alive"] = false
+			return
+	user["hp"] = 0
+	user["alive"] = false
+	_switch_spirit()
+
+func _heal_unit(user: Dictionary, amount: int) -> void:
+	var reduction := int(combat.get("aura_heal_reduction", 0))
+	if _has_status(user, "contaminated"):
+		reduction += 10
+	var gain := maxi(0, amount - reduction)
+	var before := int(user["hp"])
+	user["hp"] = mini(int(user["max_hp"]), before + gain)
+	var over := gain - (int(user["hp"]) - before)
+	if over > 0 and _has_status(user, "overheal_shield"):
+		user["shield"] = int(user.get("shield", 0)) + over
+	_apply_hooks(user, "heal", null)
+
+func _victory() -> void:
+	combat["result"] = "victory"
+	combat["active"] = false
+	var region := str(combat["region"])
+	defeated[region] = true
+	var reg: Dictionary = content["regions"][region]
+	ledger.earn(int(reg.get("reward_gold", 20)))
+	add_shop_xp(int(reg.get("reward_xp", 20)))
+	var order := ["meadow", "forest", "crystal", "ember", "grove"]
+	var idx := order.find(region)
+	if idx >= 0 and idx + 1 < order.size():
+		regions_state[order[idx + 1]]["unlocked"] = true
+		_post("%s is open." % content["regions"][order[idx + 1]]["name"])
+	for member in combat["party"]:
+		var w := get_worker_by_spirit(str(member["spirit_id"]))
+		if w.is_empty():
+			continue
+		w["combat_xp"] = int(w["combat_xp"]) + 12
+	_restore_party()
+	view_area = "meadow"
+	player_pos = checkpoint["pos"]
+	_post("The %s yields." % reg["guardian"])
+
+func _defeat() -> void:
+	combat["result"] = "defeat"
+	combat["active"] = false
+	_restore_party()
+	view_area = str(checkpoint["area"])
+	player_pos = checkpoint["pos"]
+	_post("You wake at the last sanctuary. Nothing in the shop was lost.")
+
+func _restore_party() -> void:
+	for member in combat.get("party", []):
+		var w := get_worker_by_spirit(str(member["spirit_id"]))
+		if w.is_empty():
+			continue
+		w["suspended"] = false
+		if str(w.get("saved_job", "")) != "":
+			w["job"] = str(w["saved_job"])
+		w["phase"] = "idle"
+		w["error"] = ""
+
+func activate_checkpoint(area: String, pos: Vector3) -> void:
+	checkpoint = {"area": area, "pos": pos, "floor": 0}
+
+func _apply_hooks(user: Dictionary, event: String, foe) -> void:
+	if user == null or not spirits.has(str(user.get("spirit_id", ""))):
+		return
+	for hook in spirits[str(user["spirit_id"])]["passive"].get("hooks", []):
+		if str(hook.get("on", "")) != event:
+			continue
+		_apply_effects(hook.get("effects", []), user, foe)
+
+func _add_status(host: Dictionary, id: String, duration: float, stacks: int, dps: int) -> void:
+	if host == null:
+		return
+	for s in host["statuses"]:
+		if str(s["id"]) == id:
+			s["t"] = maxf(float(s["t"]), duration)
+			s["stacks"] = int(s["stacks"]) + maxi(1, stacks)
+			if dps > 0:
+				s["dps"] = dps
+			return
+	host["statuses"].append({"id": id, "t": duration, "stacks": maxi(1, stacks), "dps": dps})
+
+func _tick_status_list(host: Dictionary, dt: float, friendly: bool) -> void:
+	for i in range(host["statuses"].size() - 1, -1, -1):
+		var s: Dictionary = host["statuses"][i]
+		s["t"] = float(s["t"]) - dt
+		if int(s.get("dps", 0)) > 0 and not friendly:
+			host["hp"] = int(host["hp"]) - int(float(s["dps"]) * dt)
+			if int(host["hp"]) <= 0:
+				host["alive"] = false
+				host["hp"] = 0
+		if str(s["id"]) == "regen" and friendly:
+			_heal_unit(host, int(float(s.get("stacks", 1)) * dt))
+		if float(s["t"]) <= 0.0:
+			host["statuses"].remove_at(i)
+
+func _cooldown_tick(user: Dictionary, dt: float) -> void:
+	for key in user["cds"].keys():
+		user["cds"][key] = maxf(0.0, float(user["cds"][key]) - dt)
+
+func _has_status(host: Dictionary, id: String) -> bool:
+	return _stack_of(host, id) > 0
+
+func _stack_of(host: Dictionary, id: String) -> int:
+	if host == null:
+		return 0
+	for s in host.get("statuses", []):
+		if str(s["id"]) == id or str(s["id"]) == "buff_" + id:
+			return int(s["stacks"])
+	return 0
+
+func _clear_status(host: Dictionary, id: String) -> void:
+	if host == null:
+		return
+	for i in range(host["statuses"].size() - 1, -1, -1):
+		if str(host["statuses"][i]["id"]) == id:
+			host["statuses"].remove_at(i)
+
+func _clear_one_negative(host: Dictionary) -> void:
+	for i in range(host["statuses"].size()):
+		var id := str(host["statuses"][i]["id"])
+		if id in ["venom", "burn", "chill", "weaken", "contaminated"]:
+			host["statuses"].remove_at(i)
+			return
+
+func _negative_count(host: Dictionary) -> int:
+	var n := 0
+	for s in host.get("statuses", []):
+		var id := str(s["id"])
+		if id in ["venom", "burn", "chill", "weaken", "contaminated", "petrify", "stun"]:
+			n += int(s["stacks"])
+			if id == "contaminated":
+				n += int(s["stacks"])
+	return n
+
+func _nearest_enemy(from: Vector3, reach: float):
+	var best = null
+	var best_d := reach
+	if reach <= 0.1:
+		best_d = 3.0
+	for foe in combat.get("enemies", []):
+		if not bool(foe["alive"]):
+			continue
+		var d := from.distance_to(foe["pos"])
+		if d <= best_d:
+			best_d = d
+			best = foe
+	return best
+
+# --- progression, grants, alerts ------------------------------------------
+
+func add_shop_xp(amount: int) -> void:
+	if amount <= 0:
+		return
+	shop_xp += amount
+	var guard := 0
+	while shop_xp >= _xp_need() and owned.size() < spirits.size() and guard < 30:
+		shop_xp -= _xp_need()
+		shop_level += 1
+		grants_pending += 1
+		guard += 1
+		_post("The shop reached level %d. Choose a spirit at the sanctuary." % shop_level)
+
+func _xp_need() -> int:
+	return 30 + (shop_level - 1) * 18
+
+func choose_spirit(spirit_id: String) -> String:
+	if grants_pending <= 0:
+		return "no grant"
+	if not spirits.has(spirit_id):
+		return "unknown"
+	if owned.has(spirit_id):
+		return "already owned"
+	owned.append(spirit_id)
+	grants_pending -= 1
+	_add_worker(spirit_id, "meadow", Vector3(-8, 0, -4))
+	_post("%s joins the meadow." % spirits[spirit_id]["name"])
+	return "ok"
+
+func grant(loc: String, item: String, qty: int) -> void:
+	ledger.set_capacity(loc, -1)
+	ledger.add(loc, item, qty)
+	stats["granted"][item] = int(stats["granted"].get(item, 0)) + qty
+
+func _research_gap(node: Dictionary) -> String:
+	var bits: Array = []
+	if ledger.gold < int(node.get("gold", 0)):
+		bits.append("%d gold" % int(node["gold"]))
+	for item in node.get("cost", {}).keys():
+		if _count_base(str(item)) < int(node["cost"][item]):
+			var name := str(item)
+			if content["items"].has(str(item)):
+				name = str(content["items"][str(item)]["name"])
+			bits.append(name)
+	if bits.is_empty():
+		return "Research is waiting on an earlier study."
+	return "Research paused: missing %s." % ", ".join(bits)
+
+func _refresh_problems() -> void:
+	var rows: Array = planner_problems.duplicate()
+	if research_pause != "":
+		rows.append(research_pause)
+	for w in workers:
+		if str(w["error"]) != "" and str(w["phase"]) == "stuck":
+			var line := "%s: %s" % [w["name"], w["error"]]
+			if not rows.has(line):
+				rows.append(line)
+	for piece in pieces:
+		if piece.has("station"):
+			var paused := str(piece["station"].get("paused", ""))
+			if paused in ["storage full", "needs a spirit"] or paused.begins_with("Missing"):
+				var line2 := "%s: %s" % [piece["name"], paused]
+				if not rows.has(line2):
+					rows.append(line2)
+	var reg := _first_kind("register")
+	var door := get_piece(portal_id)
+	if not reg.is_empty():
+		var nav := nav_for("shop")
+		var path: Dictionary = nav.find_path(street_inside, reg["pos"], 0, int(reg["floor"]))
+		if not bool(path.get("ok", false)):
+			var line3 := "The register is unreachable from the street door."
+			if not rows.has(line3):
+				rows.append(line3)
+	if rows.size() > 12:
+		rows = rows.slice(rows.size() - 12, rows.size())
+	problems = rows
+
+func _note_once(text: String) -> void:
+	if not problems.has(text):
+		problems.append(text)
+
+func _post(text: String) -> void:
+	messages.append(text)
+	if messages.size() > 10:
+		messages.pop_front()
+
+# --- inventory helpers -----------------------------------------------------
+
+func _count_base(item: String) -> int:
+	var n := 0
+	for loc in ledger.locations.keys():
+		for stack in ledger.locations[loc].keys():
+			if _base(str(stack)) == item:
+				n += int(ledger.locations[loc][stack])
+	return n
+
+func _count_at(loc: String, item: String) -> int:
+	if not ledger.locations.has(loc):
+		return 0
+	var n := 0
+	for stack in ledger.locations[loc].keys():
+		if _base(str(stack)) == item or str(stack) == item:
+			n += int(ledger.locations[loc][stack])
+	return n
+
+func _take_base(src: String, dst: String, item: String, qty: int) -> int:
+	if not ledger.locations.has(src):
+		return 0
+	var left := qty
+	var moved := 0
+	var keys: Array = ledger.locations[src].keys()
+	for stack in keys:
+		if left <= 0:
+			break
+		if _base(str(stack)) != item and str(stack) != item:
+			continue
+		var have := int(ledger.locations[src][stack])
+		var take := mini(have, left)
+		if dst == "":
+			if ledger.remove(src, str(stack), take):
+				moved += take
+				left -= take
+		else:
+			var got := ledger.transfer(src, dst, str(stack), take)
+			moved += got
+			left -= got
+	return moved
+
+func _consume_base(item: String, qty: int) -> int:
+	var left := qty
+	for piece in pieces:
+		if left <= 0:
+			break
+		if not piece.has("storage"):
+			continue
+		var got := _take_base("loc:" + str(piece["id"]), "", item, left)
+		left -= got
+	if left > 0:
+		left -= _take_base("overflow", "", item, left)
+	return qty - left
+
+func _storage_with(item: String) -> Dictionary:
+	for piece in pieces:
+		if piece.has("storage") and _count_at("loc:" + str(piece["id"]), item) > 0:
+			return piece
+	if _count_at("overflow", item) > 0:
+		return {"id": "overflow", "area": "meadow", "pos": meadow_gate, "floor": 0, "storage": true}
+	return {}
+
+func _best_storage(area: String, item: String, qty: int) -> Dictionary:
+	for piece in pieces:
+		if str(piece["area"]) != area or not piece.has("storage"):
+			continue
+		if ledger.free_space("loc:" + str(piece["id"])) >= qty:
+			return piece
+	return {}
+
+func _any_storage(item: String, qty: int) -> Dictionary:
+	for piece in pieces:
+		if piece.has("storage") and ledger.free_space("loc:" + str(piece["id"])) >= qty:
+			return piece
+	return {}
+
+func _nearest_storage_id(piece: Dictionary) -> String:
+	var dest := _best_storage(str(piece["area"]), "wood", 1)
+	if dest.is_empty():
+		dest = _any_storage("wood", 1)
+	if dest.is_empty():
+		return "overflow"
+	return str(dest["id"])
+
+func _first_missing(piece: Dictionary, recipe: Dictionary) -> String:
+	for item in recipe["in"].keys():
+		if _count_at("in:" + str(piece["id"]), str(item)) < int(recipe["in"][item]):
+			return str(item)
+	return ""
+
+func _missing_text(recipe: Dictionary) -> String:
+	var bits: Array = []
+	for item in recipe["in"].keys():
+		if _count_base(str(item)) < int(recipe["in"][item]):
+			var name := str(item)
+			if content["items"].has(item):
+				name = str(content["items"][item]["name"])
+			bits.append(name)
+	if bits.is_empty():
+		return "waiting for ingredients"
+	return "Missing " + ", ".join(bits)
+
+func _first_kind(kind: String) -> Dictionary:
+	for piece in pieces:
+		if str(piece["kind"]) == kind:
+			return piece
+	return {}
+
+func _base(item: String) -> String:
+	if item.find("|") == -1:
+		return item
+	return item.split("|")[0]
+
+func _quality(item: String) -> String:
+	if item.find("|") == -1:
+		return "common"
+	return item.split("|")[1]
+
+func _v3_to(v: Vector3) -> Dictionary:
+	return {"x": v.x, "y": v.y, "z": v.z}
+
+func _v3(d) -> Vector3:
+	if d is Vector3:
+		return d
+	return Vector3(float(d.get("x", 0.0)), float(d.get("y", 0.0)), float(d.get("z", 0.0)))
+
+# --- save / load -----------------------------------------------------------
+
+func to_dict() -> Dictionary:
+	return {
+		"version": SAVE_VERSION,
+		"ledger": ledger.to_dict(),
+		"pieces": _pack_pieces(),
+		"sigils": _pack_sigils(),
+		"workers": _pack_workers(),
+		"goals": goals.duplicate(true),
+		"rules": rules.duplicate(true),
+		"contracts": contracts.duplicate(true),
+		"templates": templates.duplicate(true),
+		"research_queue": research_queue.duplicate(),
+		"research_done": research_done.duplicate(),
+		"research_active": research_active.duplicate(true),
+		"unlocked": unlocked.duplicate(),
+		"owned": owned.duplicate(),
+		"grants_pending": grants_pending,
+		"shop_level": shop_level,
+		"shop_xp": shop_xp,
+		"reputation": reputation,
+		"hours": hours.duplicate(),
+		"price_overrides": price_overrides.duplicate(),
+		"markups": markups.duplicate(),
+		"perks": perks.duplicate(),
+		"view_area": view_area,
+		"player_pos": _v3_to(player_pos),
+		"player_floor": player_floor,
+		"camera_mode": camera_mode,
+		"game_seconds": game_seconds,
+		"sim_time": sim_time,
+		"checkpoint": {"area": checkpoint["area"], "floor": checkpoint["floor"], "pos": _v3_to(checkpoint["pos"])},
+		"bounds": _pack_bounds(),
+		"next_id": next_id,
+		"portal_id": portal_id,
+		"sanctuary_id": sanctuary_id,
+		"shelf_id": shelf_id,
+		"stats": stats.duplicate(true),
+		"defeated": defeated.duplicate(),
+		"regions_state": regions_state.duplicate(true),
+		"extra_recipes": _extra_recipes().duplicate(true),
+		"items_extra": _extra_items(),
+		"rng": rng.seed,
+		"shop_gate": _v3_to(shop_gate),
+		"meadow_gate": _v3_to(meadow_gate),
+	}
+
+func _extra_items() -> Dictionary:
+	var extra: Dictionary = {}
+	for key in content["items"].keys():
+		if str(key).begins_with("product_"):
+			extra[key] = content["items"][key]
+	return extra
+
+func _pack_pieces() -> Array:
+	var rows: Array = []
+	for piece in pieces:
+		var row := piece.duplicate(true)
+		row["pos"] = _v3_to(piece["pos"])
+		rows.append(row)
+	return rows
+
+func _pack_sigils() -> Array:
+	var rows: Array = []
+	for sigil in sigils:
+		var row := sigil.duplicate(true)
+		row["pos"] = _v3_to(sigil["pos"])
+		var nodes: Array = []
+		for node in sigil["nodes"]:
+			var n := node.duplicate(true)
+			n["pos"] = _v3_to(node["pos"])
+			nodes.append(n)
+		row["nodes"] = nodes
+		rows.append(row)
+	return rows
+
+func _pack_workers() -> Array:
+	var rows: Array = []
+	for w in workers:
+		var row := w.duplicate(true)
+		row["pos"] = _v3_to(w["pos"])
+		row["dest"] = _v3_to(w["dest"])
+		row["last_pos"] = _v3_to(w["last_pos"])
+		row["path"] = []
+		if row["task"].has("shelf_pos"):
+			row["task"]["shelf_pos"] = _v3_to(row["task"]["shelf_pos"])
+		if row["task"].has("station_pos"):
+			row["task"]["station_pos"] = _v3_to(row["task"]["station_pos"])
+		rows.append(row)
+	return rows
+
+func _pack_bounds() -> Dictionary:
+	var out: Dictionary = {}
+	for area in bounds.keys():
+		var b: Dictionary = bounds[area]
+		var mn: Vector2 = b["min"]
+		var mx: Vector2 = b["max"]
+		out[area] = {"min": [mn.x, mn.y], "max": [mx.x, mx.y]}
+	return out
+
+func save_to(path: String) -> bool:
+	var body := JSON.stringify(to_dict())
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(body)
+	f.close()
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path + ".bak")
+		DirAccess.rename_absolute(path, path + ".bak")
+	var err := DirAccess.rename_absolute(tmp, path)
+	return err == OK
+
+func load_from(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return "missing"
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return "unreadable"
+	var parsed = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return "corrupt"
+	var version := int(parsed.get("version", 0))
+	if version <= 0 or version > SAVE_VERSION:
+		return "unsupported version"
+	if version < SAVE_VERSION:
+		parsed = _migrate(parsed, version)
+	_apply_save(parsed)
+	return "ok"
+
+func _migrate(data: Dictionary, _from: int) -> Dictionary:
+	data["version"] = SAVE_VERSION
+	return data
+
+func _apply_save(data: Dictionary) -> void:
+	_reset()
+	_load_content()
+	for key in data.get("items_extra", {}).keys():
+		content["items"][str(key)] = data["items_extra"][key]
+	content["_extra_recipes"] = data.get("extra_recipes", {})
+	ledger.from_dict(data.get("ledger", {}))
+	for row in data.get("pieces", []):
+		var piece: Dictionary = row.duplicate(true)
+		piece["pos"] = _v3(row["pos"])
+		pieces.append(piece)
+	for row in data.get("sigils", []):
+		var sigil: Dictionary = row.duplicate(true)
+		sigil["pos"] = _v3(row["pos"])
+		var nodes: Array = []
+		for node in row["nodes"]:
+			var n: Dictionary = node.duplicate(true)
+			n["pos"] = _v3(node["pos"])
+			nodes.append(n)
+		sigil["nodes"] = nodes
+		sigils.append(sigil)
+	for row in data.get("workers", []):
+		var w: Dictionary = row.duplicate(true)
+		w["pos"] = _v3(row["pos"])
+		w["dest"] = _v3(row["dest"])
+		w["last_pos"] = _v3(row.get("last_pos", row["pos"]))
+		w["path"] = []
+		if w["task"].has("shelf_pos"):
+			w["task"]["shelf_pos"] = _v3(w["task"]["shelf_pos"])
+		if w["task"].has("station_pos"):
+			w["task"]["station_pos"] = _v3(w["task"]["station_pos"])
+		workers.append(w)
+	goals = data.get("goals", [])
+	rules = data.get("rules", [])
+	contracts = data.get("contracts", [])
+	templates = data.get("templates", [])
+	research_queue = data.get("research_queue", [])
+	research_done = data.get("research_done", [])
+	research_active = data.get("research_active", {})
+	unlocked = data.get("unlocked", {})
+	owned = data.get("owned", [])
+	grants_pending = int(data.get("grants_pending", 0))
+	shop_level = int(data.get("shop_level", 1))
+	shop_xp = int(data.get("shop_xp", 0))
+	reputation = int(data.get("reputation", 0))
+	hours = data.get("hours", hours)
+	price_overrides = data.get("price_overrides", {})
+	markups = data.get("markups", {})
+	perks = data.get("perks", {})
+	view_area = str(data.get("view_area", "shop"))
+	player_pos = _v3(data.get("player_pos", {"x": 0, "y": 0, "z": 0}))
+	player_floor = int(data.get("player_floor", 0))
+	camera_mode = str(data.get("camera_mode", "third"))
+	game_seconds = float(data.get("game_seconds", 0.0))
+	sim_time = float(data.get("sim_time", 0.0))
+	var cp: Dictionary = data.get("checkpoint", {})
+	checkpoint = {"area": str(cp.get("area", "meadow")), "floor": int(cp.get("floor", 0)), "pos": _v3(cp.get("pos", {"x": 0, "y": 0, "z": 0}))}
+	for area in data.get("bounds", {}).keys():
+		var b: Dictionary = data["bounds"][area]
+		bounds[str(area)] = {"min": Vector2(float(b["min"][0]), float(b["min"][1])), "max": Vector2(float(b["max"][0]), float(b["max"][1]))}
+	next_id = int(data.get("next_id", 1))
+	portal_id = str(data.get("portal_id", ""))
+	sanctuary_id = str(data.get("sanctuary_id", ""))
+	shelf_id = str(data.get("shelf_id", ""))
+	stats = data.get("stats", stats)
+	defeated = data.get("defeated", {})
+	regions_state = data.get("regions_state", {})
+	shop_gate = _v3(data.get("shop_gate", {"x": 0, "y": 0, "z": 4}))
+	meadow_gate = _v3(data.get("meadow_gate", {"x": 0, "y": 0, "z": 0}))
+	rng.seed = int(data.get("rng", 1))
+	started = true
+	_rebuild_nav()
+
+func effect_ops() -> PackedStringArray:
+	return EFFECT_OPS
+
+func roster_effect_ops() -> Array:
+	var found: Dictionary = {}
+	for spirit_id in spirits.keys():
+		var defn: Dictionary = spirits[spirit_id]
+		_collect_ops(defn.get("passive", {}).get("hooks", []), found)
+		for move in defn.get("moves", []):
+			_collect_ops(move.get("effects", []), found)
+	return found.keys()
+
+func _collect_ops(rows: Array, found: Dictionary) -> void:
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		if row.has("op"):
+			found[str(row["op"])] = true
+		if row.has("effects"):
+			_collect_ops(row["effects"], found)
+		if row.has("at_max"):
+			_collect_ops([row["at_max"]], found)
+		if row.has("hooks"):
+			_collect_ops(row["hooks"], found)
+
+func dismiss_combat() -> void:
+	if str(combat.get("result", "")) == "":
+		return
+	combat = {}
+	combat_input = {}
+
+func cross_door() -> String:
+	if bool(combat.get("active", false)):
+		return "in combat"
+	if view_area == "shop":
+		view_area = "meadow"
+		player_pos = meadow_gate + Vector3(0, 0, 2)
+	else:
+		view_area = "shop"
+		player_pos = shop_gate + Vector3(0, 0, -1.6)
+	player_floor = 0
+	return "ok"
+
+func travel_to(area: String) -> String:
+	if bool(combat.get("active", false)):
+		return "in combat"
+	if area != "shop" and area != "meadow":
+		if not regions_state.has(area) or not bool(regions_state[area].get("unlocked", false)):
+			return "locked"
+	view_area = area
+	if area == "shop":
+		player_pos = Vector3(0, 0, 0)
+	elif area == "meadow":
+		player_pos = meadow_gate + Vector3(0, 0, 2)
+	else:
+		player_pos = Vector3(0, 0, 4)
+	return "ok"
+
+func toggle_selection(id: String, additive: bool) -> void:
+	if not additive:
+		selection = [id] if id != "" else []
+		return
+	if selection.has(id):
+		selection.erase(id)
+	else:
+		selection.append(id)
+
+func spirit_model_status() -> Dictionary:
+	var out: Dictionary = {}
+	for id in spirits.keys():
+		var glb := "res://assets/spirits/%s.glb" % id
+		out[id] = "glb" if FileAccess.file_exists(glb) else "procedural"
+	return out
+
+func audit() -> Dictionary:
+	var report := ledger.audit()
+	var node_errors: Array = []
+	for sigil in sigils:
+		for node in sigil["nodes"]:
+			if int(node["amount"]) < 0 or int(node["amount"]) > int(node["max"]):
+				node_errors.append(str(node["id"]))
+	report["nodes"] = node_errors
+	report["ok"] = bool(report["ok"]) and node_errors.is_empty()
+	return report

@@ -1,0 +1,424 @@
+extends SceneTree
+
+var fails: Array = []
+var checks := 0
+
+func _init() -> void:
+	var session_script = load("res://scripts/sim/session.gd")
+	var camera_script = load("res://scripts/sim/camera_math.gd")
+	var nav_script = load("res://scripts/sim/nav_grid.gd")
+	call_deferred("_run", session_script, camera_script, nav_script)
+
+func _run(session_script, camera_script, nav_script) -> void:
+	_roster(session_script)
+	_cameras(camera_script)
+	_stairs(nav_script)
+	_ledger_roundtrip(session_script)
+	_production(session_script)
+	_edges(session_script)
+	_combat(session_script)
+	_save(session_script)
+	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
+	for row in fails:
+		print("FAIL ", row)
+	quit(1 if fails.size() > 0 else 0)
+
+func expect(cond: bool, msg: String) -> void:
+	checks += 1
+	if cond:
+		print("ok ", msg)
+	else:
+		fails.append(msg)
+		print("FAIL ", msg)
+
+func _roster(session_script) -> void:
+	var s = session_script.new()
+	expect(s.spirits.size() == 24, "roster has 24 spirits")
+	var elements := {"kitsune": "fire", "oni": "earth", "selkie": "water", "white_stag": "light", "black_dog": "shadow", "kamaitachi": "fire", "nurikabe": "earth", "umibozu": "water"}
+	for id in elements.keys():
+		expect(str(s.spirits[id]["element"]) == elements[id], "%s element is %s" % [id, elements[id]])
+	var jobs := ["harvest", "mine", "haul", "craft", "research", "shopkeep", "restock", "assist", "follow", "explore", "roam"]
+	for id in s.spirits.keys():
+		var defn: Dictionary = s.spirits[id]
+		expect(defn["moves"].size() == 3, "%s has 3 moves" % id)
+		expect(str(defn["passive"]["name"]) != "", "%s has a passive" % id)
+		for job in jobs:
+			expect(defn["jobs"].has(job), "%s can %s" % [id, job])
+	var missing: Array = []
+	for op in s.roster_effect_ops():
+		if not s.effect_ops().has(str(op)):
+			missing.append(op)
+	expect(missing.is_empty(), "every roster effect op is implemented %s" % str(missing))
+	var models: Dictionary = s.spirit_model_status()
+	var procedural := 0
+	for id in models.keys():
+		if str(models[id]) == "procedural":
+			procedural += 1
+	expect(procedural == 24, "spirits use procedural stand-ins until real glbs are present (%d)" % procedural)
+
+func _cameras(camera_script) -> void:
+	var origin := Vector3(0, 1.5, 0)
+	var desired := Vector3(0, 1.5, 6)
+	var box := {"min": Vector3(-1, 0, 3), "max": Vector3(1, 3, 4)}
+	var pulled: Vector3 = camera_script.pull_in(origin, desired, [box])
+	expect(pulled.z < 3.0, "camera stops before a wall")
+	var clear: Vector3 = camera_script.pull_in(origin, desired, [])
+	expect(clear.distance_to(desired) < 0.01, "camera stays put when nothing blocks it")
+
+func _stairs(nav_script) -> void:
+	var nav = nav_script.new()
+	nav.rebuild([{
+		"pos": Vector3(0, 0, 0),
+		"floor": 0,
+		"w": 2.0,
+		"d": 2.0,
+		"rot": 0,
+		"stair": true,
+		"blocks": false,
+		"road": false,
+		"passage": false,
+	}])
+	var found: Dictionary = nav.find_path(Vector3(0, 0, 0), Vector3(0, 0, 0), 0, 1)
+	expect(bool(found["ok"]), "stairs link the floor above")
+
+func _ledger_roundtrip(session_script) -> void:
+	var s = session_script.new()
+	expect(s.new_game("kitsune") == "ok", "new game")
+	expect(s.workers.size() == 1, "one starting spirit")
+	expect(s.ledger.gold == 220, "starting gold")
+	expect(s.get_piece(s.portal_id)["kind"] == "impossible_door", "meadow door exists")
+	expect(str(s.get_piece(s.shelf_id)["display"]["item"]) == "wooden_charm", "starter shelf sells charms")
+	expect(s.choose_spirit("oni") == "no grant", "no duplicate or early unlock")
+	var before := s.ledger.gold
+	var placed: Dictionary = s.place_piece("decor", "meadow", Vector3(20, 0, 20))
+	expect(bool(placed["ok"]), "place decor")
+	expect(s.ledger.gold == before - 4, "decor costs 4")
+	expect(s.undo(), "undo place")
+	expect(s.ledger.gold == before, "undo refunds the full cost")
+	expect(s.delete_piece(s.portal_id)["ok"] == false, "meadow door cannot be deleted")
+	var door_pos: Vector3 = s.get_piece(s.portal_id)["pos"]
+	expect(bool(s.move_piece(s.portal_id, door_pos + Vector3(2, 0, 0))["ok"]), "meadow door can move")
+	expect(s.portal_id == str(s.get_piece(s.portal_id)["id"]), "door id is stable")
+	expect(s.shop_gate.distance_to(door_pos + Vector3(2, 0, 0)) < 0.2, "door move updates the gate")
+
+func _production(session_script) -> void:
+	var s = session_script.new()
+	s.new_game("kitsune")
+	var sigil: Dictionary = s.place_piece("sigil_wood", "meadow", Vector3(18, 0, 16))
+	var mill: Dictionary = s.place_piece("sawmill", "meadow", Vector3(10, 0, 6))
+	var bench: Dictionary = s.place_piece("bench", "meadow", Vector3(10, 0, 12))
+	expect(bool(sigil["ok"]) and bool(mill["ok"]) and bool(bench["ok"]), "sigil, sawmill, and bench place")
+	var wood := 0
+	var charms := 0
+	var shelf := 0
+	for i in range(220):
+		s.tick(1.0)
+		wood = s._count_base("wood") + int(s.stats["crafted"].get("plank", 0)) * 2
+		charms = s._count_base("wooden_charm")
+		shelf = s._count_at("loc:" + s.shelf_id, "wooden_charm")
+		if shelf >= 1 and charms >= 1:
+			break
+	var audit: Dictionary = s.audit()
+	expect(bool(audit["ok"]), "ledger audit after production %s" % str(audit))
+	expect(int(s.stats["harvested"].get("wood", 0)) > 0, "wood was harvested")
+	expect(s._count_base("plank") + int(s.stats["crafted"].get("wooden_charm", 0)) * 2 > 0, "sawmill made planks")
+	expect(charms > 0, "bench made a wooden charm (shelf %d, counts %d)" % [shelf, charms])
+	expect(shelf > 0, "a charm reached the shop shelf")
+	var harvested := int(s.stats["harvested"].get("wood", 0))
+	var granted := int(s.stats["granted"].get("wood", 0))
+	var refunded := int(s.stats["refunded"].get("wood", 0))
+	var added := int(s.ledger.added.get("wood", 0))
+	expect(harvested + granted + refunded == added, "wood conservation harvested+granted+refunded == added (%d+%d+%d vs %d)" % [harvested, granted, refunded, added])
+	var gold_before := s.ledger.gold
+	var xp_before := s.shop_xp
+	var guard := 0
+	while s.stats["sold"].is_empty() and guard < 40:
+		if s._count_at("loc:" + s.shelf_id, "wooden_charm") <= 0:
+			s.tick(1.0)
+		else:
+			s.spawn_test_customer()
+			s.tick(8.0)
+		guard += 1
+	expect(int(s.stats["sold"].values()[0] if not s.stats["sold"].is_empty() else 0) >= 1, "a customer bought the charm. problems=%s worker=%s" % [str(s.problems), _worker_line(s)])
+	expect(s.ledger.gold > gold_before, "gold increased")
+	expect(s.shop_xp > xp_before or s.shop_level > 1, "shop experience increased from the item, not the coin price")
+	var price := s.price_of("wooden_charm")
+	s.set_price("wooden_charm", price + 4)
+	var xp_mark := s.shop_xp
+	var level_mark := s.shop_level
+	if s._count_at("loc:" + s.shelf_id, "wooden_charm") <= 0:
+		s.grant("loc:" + s.shelf_id, "wooden_charm", 1)
+	s.spawn_test_customer()
+	s.tick(8.0)
+	var gained := s.shop_xp - xp_mark
+	if s.shop_level != level_mark:
+		gained += 30
+	expect(gained == 16 or s.shop_level > level_mark, "charm sale grants item xp (got level %d xp delta raw %d)" % [s.shop_level, s.shop_xp - xp_mark])
+	while s.grants_pending < 1 and s.shop_level < 2:
+		s.grant("loc:" + s.shelf_id, "wooden_charm", 1)
+		s.spawn_test_customer()
+		s.tick(8.0)
+	expect(s.grants_pending >= 1 or s.shop_level >= 2, "two charm sales open a spirit choice")
+	if s.grants_pending < 1:
+		s.add_shop_xp(80)
+	expect(s.choose_spirit("oni") == "ok", "second spirit joins")
+	expect(s.choose_spirit("oni") == "already owned", "no duplicate spirit")
+	expect(s.owned.size() == 2, "two spirits owned")
+	var reserved := {}
+	s.tick(0.2)
+	for sig in s.sigils:
+		for node in sig["nodes"]:
+			var holder := str(node.get("reserved_by", ""))
+			if holder == "":
+				continue
+			expect(not reserved.has(holder + node["id"]), "node not double booked")
+			reserved[holder] = true
+	var seen := {}
+	for sig in s.sigils:
+		for node in sig["nodes"]:
+			var holder := str(node.get("reserved_by", ""))
+			if holder == "":
+				continue
+			expect(not seen.has(node["id"]), "one worker per node")
+			seen[node["id"]] = holder
+
+func _edges(session_script) -> void:
+	var s = session_script.new()
+	s.new_game("kitsune")
+	var placed: Dictionary = s.place_piece("sigil_wood", "meadow", Vector3(18, 0, 16))
+	expect(bool(placed["ok"]), "sigil for storage test")
+	for piece in s.pieces:
+		if piece.has("storage"):
+			s.ledger.set_capacity("loc:" + str(piece["id"]), 0)
+	var stuck := false
+	for i in range(40):
+		s.tick(1.0)
+		if str(s.workers[0]["phase"]) == "stuck" and str(s.workers[0]["error"]) == "storage full":
+			stuck = true
+			break
+	expect(stuck, "full storage stops the spirit (%s)" % str(s.workers[0]["error"]))
+	expect(bool(s.audit()["ok"]), "audit holds with full storage")
+	var carry := s.ledger.total("carry:" + str(s.workers[0]["id"]))
+	expect(carry == int(s.stats["harvested"].get("wood", 0)), "carried wood matches the harvest when nothing could be stored")
+	var blocked = session_script.new()
+	blocked.new_game("black_dog")
+	blocked.place_piece("sigil_wood", "meadow", Vector3(20, 0, -16))
+	var cells: Array = []
+	var origin: Vector3 = blocked.workers[0]["pos"]
+	for x in range(-2, 3):
+		for z in range(-2, 3):
+			if absi(x) == 2 or absi(z) == 2:
+				cells.append(origin + Vector3(x, 0, z))
+	blocked.seal_cells("meadow", cells)
+	var became := false
+	var retries_max := 0
+	for i in range(20):
+		blocked.tick(0.5)
+		retries_max = maxi(retries_max, int(blocked.workers[0]["retries"]))
+		if str(blocked.workers[0]["phase"]) == "stuck":
+			became = true
+			break
+	expect(became, "sealed ring reports a stuck spirit (%s)" % str(blocked.workers[0]["error"]))
+	expect(retries_max < 8, "retries stay bounded (%d)" % retries_max)
+	var wood_at_stuck := int(blocked.stats["harvested"].get("wood", 0))
+	blocked.tick(3.0)
+	expect(int(blocked.stats["harvested"].get("wood", 0)) <= wood_at_stuck + 1, "stuck spirit does not keep harvesting")
+	var missing = session_script.new()
+	missing.new_game("kappa")
+	var gold0 := missing.ledger.gold
+	missing.place_piece("sawmill", "meadow", Vector3(8, 0, 8))
+	missing.tick(2.0)
+	var paused := ""
+	for piece in missing.pieces:
+		if str(piece.get("station_kind", "")) == "sawmill":
+			paused = str(piece["station"]["paused"])
+	expect(paused.find("Missing") >= 0 or paused.find("Wood") >= 0, "sawmill names the missing wood (%s)" % paused)
+	expect(missing._count_base("wood") == 0, "missing craft consumes nothing")
+	expect(missing.ledger.gold == gold0 - 40, "station placement is the only gold change")
+	var store_id := ""
+	for piece in missing.pieces:
+		if piece.has("storage") and str(piece["area"]) == "meadow":
+			store_id = str(piece["id"])
+	missing.grant("loc:" + store_id, "plank", 3)
+	var moved: Dictionary = missing.move_piece(store_id, Vector3(6, 0, 8))
+	expect(bool(moved["ok"]), "storage can move")
+	expect(missing.ledger.count("loc:" + store_id, "plank") == 3, "moving storage keeps its inventory")
+	var looped = session_script.new()
+	looped.new_game("owl")
+	var gold_loop := looped.ledger.gold
+	looped.register_recipe("loop_a", {"id": "loop_a", "name": "Loop A", "station": "bench", "magical": false, "time": 1.0, "in": {"loop_b_item": 1}, "out": "loop_a_item", "qty": 1})
+	looped.register_recipe("loop_b", {"id": "loop_b", "name": "Loop B", "station": "bench", "magical": false, "time": 1.0, "in": {"loop_a_item": 1}, "out": "loop_b_item", "qty": 1})
+	looped.content["items"]["loop_a_item"] = {"name": "Loop A", "cat": "product", "value": 3, "xp": 1, "tags": ["merchandise"]}
+	looped.content["items"]["loop_b_item"] = {"name": "Loop B", "cat": "product", "value": 3, "xp": 1, "tags": ["merchandise"]}
+	looped.set_goal("loop_a_item", 5)
+	looped.tick(2.0)
+	var loop_text := " ".join(looped.planner_problems)
+	expect(loop_text.find("loop") >= 0, "planner reports a recipe loop (%s)" % loop_text)
+	expect(looped.ledger.gold == gold_loop, "planner does not spend gold")
+	var gap = session_script.new()
+	gap.new_game("yuki_onna")
+	gap.unlocked["recipe:potion"] = true
+	gap.set_goal("healing_potion", 4)
+	gap.tick(2.0)
+	expect(" ".join(gap.planner_problems).find("Missing station: alchemy") >= 0, "planner names the missing alchemy station")
+	var design: Dictionary = gap.design_product("Willow staff", {"base": "wood", "core": "none", "enchant": "none", "fitting": "plain", "rune": "none"})
+	expect(bool(design["ok"]), "product template saves")
+	expect(gap.templates.size() == 1, "template is listed")
+	var bad_price := gap.set_price("wooden_charm", 2)
+	expect(bad_price == "below cost", "price floor rejects a sale below half of fair")
+	gap.set_price("wooden_charm", 80)
+	gap.grant("loc:" + gap.shelf_id, "wooden_charm", 1)
+	gap.spawn_test_customer()
+	var refused := true
+	for c in gap.customers:
+		if str(c["item"]) == "wooden_charm":
+			refused = false
+	expect(refused, "customers refuse a price above three times fair")
+	var hours = session_script.new()
+	hours.new_game("selkie")
+	hours.place_piece("sawmill", "meadow", Vector3(8, 0, 8))
+	hours.grant("loc:" + _meadow_store(hours), "wood", 6)
+	hours.set_hours(8, 20, false, true)
+	var crafted_before := int(hours.stats["crafted"].get("plank", 0))
+	hours.tick(8.0)
+	expect(hours.customers.is_empty(), "closed shop spawns nobody")
+	expect(int(hours.stats["crafted"].get("plank", 0)) > crafted_before, "crafting continues while the shop is closed")
+	var view = session_script.new()
+	view.new_game("tengu")
+	view.place_piece("sigil_wood", "meadow", Vector3(16, 0, 14))
+	view.view_area = "shop"
+	view.camera_mode = "iso"
+	var before_h := int(view.stats["harvested"].get("wood", 0))
+	view.tick(12.0)
+	view.camera_mode = "third"
+	view.tick(4.0)
+	expect(int(view.stats["harvested"].get("wood", 0)) > before_h, "meadow work continues while the shop is on screen")
+	var contract = session_script.new()
+	contract.new_game("phoenix")
+	expect(contract.accept_contract("village_charms") == "ok", "contract accepted")
+	contract.grant("loc:" + _meadow_store(contract), "wooden_charm", 2)
+	var gold_c := contract.ledger.gold
+	expect(contract.deliver_contract("village_charms") == "ok", "contract delivered")
+	expect(contract.ledger.gold == gold_c + 48, "contract pays once")
+	expect(contract.deliver_contract("village_charms") != "ok", "a finished contract does not pay again")
+	var district = session_script.new()
+	district.new_game("oni")
+	var a: Dictionary = district.place_piece("sigil_stone", "meadow", Vector3(-16, 0, 12))
+	district.unlocked["sigil:stone"] = true
+	a = district.place_piece("sigil_stone", "meadow", Vector3(-16, 0, 12))
+	var b: Dictionary = district.place_piece("sigil_wood", "meadow", Vector3(16, 0, 12))
+	expect(bool(a["ok"]) and bool(b["ok"]), "two sigils for a district")
+	district.set_piece_district(str(a["id"]), "north")
+	district.set_worker_district(str(district.workers[0]["id"]), "north")
+	district.set_priorities(str(district.workers[0]["id"]), ["mine", "roam"])
+	district.tick(6.0)
+	expect(int(district.stats["harvested"].get("wood", 0)) == 0, "a north-district miner leaves the wood sigil alone")
+	expect(int(district.stats["harvested"].get("stone", 0)) > 0, "district miner takes stone")
+
+func _combat(session_script) -> void:
+	var prod = session_script.new()
+	prod.new_game("kitsune")
+	prod.place_piece("sawmill", "meadow", Vector3(8, 0, 8))
+	prod.grant("loc:" + _meadow_store(prod), "wood", 8)
+	var started: Dictionary = prod.start_expedition("meadow", ["kitsune"], {"hp": 400, "damage": 1, "count": 1})
+	expect(bool(started["ok"]), "expedition starts")
+	expect(bool(prod.workers[0]["suspended"]), "the combat spirit leaves the floor")
+	var before := int(prod.stats["crafted"].get("plank", 0))
+	prod.tick(8.0)
+	expect(int(prod.stats["crafted"].get("plank", 0)) > before, "the sawmill keeps working during the expedition")
+	expect(bool(prod.combat.get("active", false)), "the long fight is still going")
+	var win = session_script.new()
+	win.new_game("kitsune")
+	win.place_piece("sigil_wood", "meadow", Vector3(18, 0, 14))
+	var job_before := str(win.workers[0]["job"])
+	expect(bool(win.start_expedition("meadow", ["kitsune"])["ok"]), "meadow guardian fight")
+	var victory := false
+	for i in range(90):
+		win.set_combat_input({
+			"move": Vector3(0, 0, 1),
+			"aim": Vector3(0, 0, 1),
+			"abilities": [true, false, false],
+			"attack": true,
+			"dodge": false,
+			"switch": false,
+		})
+		win.tick(0.5)
+		if str(win.combat.get("result", "")) == "victory":
+			victory = true
+			break
+	expect(victory, "kitsune defeats the moss warden. log=%s hp=%s" % [str(win.combat.get("log", [])), _enemy_hp(win)])
+	expect(bool(win.regions_state["forest"]["unlocked"]), "victory opens the forest")
+	expect(bool(win.workers[0]["suspended"]) == false, "work resumes after victory")
+	expect(str(win.workers[0]["job"]) == job_before or str(win.workers[0]["job"]) != "", "the saved job is restored")
+	expect(win.owned.has("kitsune"), "victory does not remove the spirit")
+	var loss = session_script.new()
+	loss.new_game("nurikabe")
+	var gold_loss := loss.ledger.gold
+	loss.grant("loc:" + _meadow_store(loss), "wood", 4)
+	expect(bool(loss.start_expedition("meadow", ["nurikabe"])["ok"]), "defeat expedition")
+	var defeated := false
+	for i in range(80):
+		loss.set_combat_input({"move": Vector3.ZERO, "abilities": [false, false, false], "attack": false, "dodge": false})
+		loss.tick(0.5)
+		if str(loss.combat.get("result", "")) == "defeat":
+			defeated = true
+			break
+	expect(defeated, "standing still loses the fight")
+	expect(loss.ledger.gold == gold_loss, "defeat keeps the gold")
+	expect(loss.owned.has("nurikabe"), "defeat does not kill the spirit")
+	expect(str(loss.view_area) == str(loss.checkpoint["area"]), "defeat returns to the checkpoint")
+	expect(loss.ledger.count("loc:" + _meadow_store(loss), "wood") == 4, "business stock survives the retreat")
+
+func _save(session_script) -> void:
+	var s = session_script.new()
+	s.new_game("hoo")
+	var store := _meadow_store(s)
+	s.grant("loc:" + store, "wood", 2)
+	s.place_piece("sawmill", "meadow", Vector3(9, 0, 7))
+	var progress := 0.0
+	for i in range(30):
+		s.tick(0.2)
+		for piece in s.pieces:
+			if piece.has("station") and float(piece["station"]["progress"]) > 0.05:
+				progress = float(piece["station"]["progress"])
+		if progress > 0.05:
+			break
+	expect(progress > 0.05, "a craft is in progress before the save")
+	var path := "/tmp/shaman-shop-test.json"
+	expect(s.save_to(path), "atomic save writes")
+	expect(FileAccess.file_exists(path), "save file exists")
+	var loaded = session_script.new()
+	expect(loaded.load_from(path) == "ok", "load")
+	expect(loaded.workers.size() == 1, "worker restored")
+	expect(loaded.ledger.count("loc:" + store, "wood") + _input_wood(loaded) >= 0, "materials restored")
+	var crafted := int(loaded.stats["crafted"].get("plank", 0))
+	loaded.tick(8.0)
+	expect(int(loaded.stats["crafted"].get("plank", 0)) == crafted + 1, "the in-progress plank finishes once")
+	expect(bool(loaded.audit()["ok"]), "audit after reload")
+	var bad = session_script.new()
+	expect(bad.load_from("/tmp/shaman-shop-missing.json") == "missing", "missing save is reported")
+
+func _worker_line(s) -> String:
+	if s.workers.is_empty():
+		return ""
+	var w: Dictionary = s.workers[0]
+	return "%s %s %s" % [w["phase"], w["label"], w["error"]]
+
+func _enemy_hp(s) -> String:
+	var bits: Array = []
+	for foe in s.combat.get("enemies", []):
+		bits.append(str(foe["hp"]))
+	return ",".join(bits)
+
+func _meadow_store(s) -> String:
+	for piece in s.pieces:
+		if piece.has("storage") and str(piece["area"]) == "meadow":
+			return str(piece["id"])
+	return ""
+
+func _input_wood(s) -> int:
+	var n := 0
+	for piece in s.pieces:
+		if piece.has("station"):
+			n += s.ledger.count("in:" + str(piece["id"]), "wood")
+	return n

@@ -1,0 +1,748 @@
+extends Node3D
+
+const CameraMathScript = preload("res://scripts/sim/camera_math.gd")
+const HudScript = preload("res://scripts/presentation/hud.gd")
+
+var session
+var areas := {}
+var player: CharacterBody3D
+var cam: Camera3D
+var yaw := 0.4
+var pitch := -0.28
+var distance := 6.2
+var iso_yaw := 0.8
+var iso_dist := 18.0
+var focus := Vector3.ZERO
+var build_mode := false
+var build_kind := "decor"
+var build_rot := 0
+var paused := false
+var near_door := false
+var hud
+var piece_sig := ""
+var ghost: MeshInstance3D
+var actors := {}
+var route: MeshInstance3D
+var show_perf := false
+var perf: Label
+var env: Environment
+var sun: DirectionalLight3D
+var shown_area := ""
+var velocity_y := 0.0
+var look_delta := Vector2.ZERO
+
+var kind_color := {
+	"floor": Color(0.46, 0.32, 0.22),
+	"wall": Color(0.62, 0.56, 0.46),
+	"roof": Color(0.4, 0.24, 0.18),
+	"window": Color(0.55, 0.72, 0.78, 0.7),
+	"door": Color(0.42, 0.26, 0.14),
+	"stairs": Color(0.5, 0.42, 0.32),
+	"balcony": Color(0.55, 0.48, 0.38),
+	"shelf": Color(0.52, 0.34, 0.18),
+	"counter": Color(0.4, 0.26, 0.16),
+	"register": Color(0.72, 0.58, 0.28),
+	"storage": Color(0.36, 0.28, 0.2),
+	"display": Color(0.58, 0.46, 0.28),
+	"light": Color(0.95, 0.82, 0.45),
+	"furniture": Color(0.45, 0.3, 0.18),
+	"decor": Color(0.3, 0.48, 0.28),
+	"sign": Color(0.7, 0.55, 0.3),
+	"road": Color(0.52, 0.46, 0.32),
+	"sanctuary": Color(0.35, 0.62, 0.55),
+	"research_desk": Color(0.38, 0.32, 0.5),
+	"impossible_door": Color(0.16, 0.62, 0.52),
+	"sawmill": Color(0.55, 0.38, 0.18),
+	"bench": Color(0.48, 0.32, 0.18),
+	"kiln": Color(0.55, 0.28, 0.18),
+	"forge": Color(0.6, 0.32, 0.16),
+	"alchemy": Color(0.28, 0.48, 0.42),
+	"workshop": Color(0.42, 0.32, 0.5),
+}
+
+var element_color := {
+	"fire": Color(0.9, 0.38, 0.16),
+	"water": Color(0.28, 0.55, 0.86),
+	"earth": Color(0.46, 0.58, 0.28),
+	"light": Color(0.95, 0.88, 0.55),
+	"shadow": Color(0.38, 0.3, 0.5),
+}
+
+func _ready() -> void:
+	session = Game.session
+	focus = session.player_pos
+	_world_env()
+	_make_player()
+	for area in ["shop", "meadow", "forest", "crystal", "ember", "grove", "expedition"]:
+		var node := Node3D.new()
+		node.name = area
+		add_child(node)
+		areas[area] = node
+		_dress(area)
+	ghost = MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(1, 1, 1)
+	ghost.mesh = box
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.35, 0.75, 0.62, 0.35)
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ghost.material_override = gmat
+	add_child(ghost)
+	ghost.visible = false
+	route = MeshInstance3D.new()
+	add_child(route)
+	hud = HudScript.new()
+	add_child(hud)
+	hud.setup(self)
+	perf = Label.new()
+	perf.position = Vector2(12, 220)
+	perf.visible = false
+	perf.add_theme_color_override("font_color", Color(0.8, 0.95, 0.75))
+	hud.add_child(perf)
+	_sync_area()
+
+func _process(delta: float) -> void:
+	if Game.just("pause"):
+		paused = not paused
+		hud.show_pause(paused)
+	if paused:
+		return
+	if Game.just("camera") and not _typing():
+		session.camera_mode = "iso" if session.camera_mode == "third" else "third"
+	if Game.just("build") and not _typing():
+		build_mode = not build_mode
+	if Game.just("routes"):
+		session.show_routes = not session.show_routes
+	if Game.just("perf"):
+		show_perf = not show_perf
+		perf.visible = show_perf
+	if Game.just("snap_toggle"):
+		session.snap = not session.snap
+	if Game.just("undo") and not _typing():
+		session.undo()
+	if Game.just("redo") and not _typing():
+		session.redo()
+	if Game.just("map") and not _typing():
+		hud.toggle_map()
+	if bool(session.combat.get("active", false)):
+		_combat(delta)
+	elif str(session.combat.get("result", "")) != "":
+		session.tick(delta)
+		if Game.just("interact"):
+			session.dismiss_combat()
+	else:
+		_play(delta)
+		session.tick(delta)
+	_sync_area()
+	_sync_pieces()
+	_sync_actors()
+	_routes()
+	_ghost()
+	if show_perf:
+		var nodes := 0
+		for sigil in session.sigils:
+			nodes += sigil["nodes"].size()
+		perf.text = "tick %d us\nspirits %d\nnodes %d\narea %s" % [session.last_tick_us, session.workers.size(), nodes, session.view_area]
+	hud.refresh()
+
+func _play(delta: float) -> void:
+	_look(delta)
+	if build_mode and session.camera_mode == "iso":
+		var pan := Vector3.ZERO
+		pan.x = float(Game.down("move_right")) - float(Game.down("move_left"))
+		pan.z = float(Game.down("move_back")) - float(Game.down("move_forward"))
+		var basis := Basis.from_euler(Vector3(0, iso_yaw, 0))
+		focus += basis * pan * 8.0 * delta
+	else:
+		_move_player(delta)
+		focus = player.global_position
+	if Game.just("rotate_piece"):
+		build_rot = (build_rot + 1) % 4
+	if Game.just("interact") and near_door:
+		session.cross_door()
+		_teleport_player()
+	if Game.just("delete_piece") and not _typing():
+		for id in session.selection.duplicate():
+			session.delete_piece(str(id))
+		session.selection.clear()
+	if Game.just("copy_layout") and not _typing():
+		session.copy_selection()
+	if Game.just("paste_layout") and not _typing() and not session.blueprints.is_empty():
+		session.paste_blueprint(session.blueprints.back(), Vector3(2, 0, 2))
+	if build_mode and Game.just("attack") and not _over_ui():
+		var hit := _ground_hit()
+		var res: Dictionary = session.place_piece(build_kind, _build_area(), hit, build_rot, session.player_floor, true)
+		if not bool(res.get("ok", false)):
+			hud.toast(str(res.get("error", "cannot place")))
+		else:
+			session.toggle_selection(str(res["id"]), false)
+	if Input.is_action_just_pressed("look") and build_mode and not _over_ui():
+		var picked := _nearest_piece(_ground_hit(), 2.2)
+		if picked.is_empty():
+			if not Input.is_key_pressed(KEY_SHIFT):
+				session.selection.clear()
+		else:
+			session.toggle_selection(str(picked["id"]), Input.is_key_pressed(KEY_SHIFT))
+	_camera()
+	near_door = false
+	var door := session.get_piece(session.portal_id)
+	if not door.is_empty() and str(door["area"]) == session.view_area:
+		near_door = player.global_position.distance_to(door["pos"]) < 2.4
+
+func _combat(delta: float) -> void:
+	var move := Vector3.ZERO
+	move.x = float(Game.down("move_right")) - float(Game.down("move_left"))
+	move.z = float(Game.down("move_back")) - float(Game.down("move_forward"))
+	var aim := -cam.global_transform.basis.z
+	aim.y = 0
+	if aim.length() < 0.1:
+		aim = Vector3(0, 0, 1)
+	session.set_combat_input({
+		"move": move,
+		"aim": aim.normalized(),
+		"abilities": [Game.just("ability_1") or Game.touch_down("ability_1"), Game.just("ability_2") or Game.touch_down("ability_2"), Game.just("ability_3") or Game.touch_down("ability_3")],
+		"attack": Game.just("attack") or Game.touch_down("attack"),
+		"dodge": Game.just("dodge") or Game.touch_down("dodge"),
+		"switch": Game.just("switch_spirit"),
+	})
+	session.tick(delta)
+	player.global_position = session.player_pos
+	_look(delta)
+	_camera()
+
+func _look(_delta: float) -> void:
+	if session.camera_mode == "third" and (Input.is_action_pressed("look") or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+		yaw -= look_delta.x * Game.mouse_sens * 0.01
+		pitch -= look_delta.y * Game.mouse_sens * 0.01
+		pitch = clampf(pitch, -1.1, 0.4)
+	elif session.camera_mode == "iso" and Input.is_action_pressed("camera_drag"):
+		iso_yaw -= look_delta.x * Game.mouse_sens * 0.01
+	look_delta = Vector2.ZERO
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		look_delta += event.relative
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			distance = maxf(2.5, distance - 0.6)
+			iso_dist = maxf(8.0, iso_dist - 1.2)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			distance = minf(14.0, distance + 0.6)
+			iso_dist = minf(36.0, iso_dist + 1.2)
+		elif event.button_index == MOUSE_BUTTON_RIGHT and session.camera_mode == "third" and not build_mode:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_VISIBLE
+
+func _move_player(delta: float) -> void:
+	var wish := Vector3.ZERO
+	wish.x = float(Game.down("move_right")) - float(Game.down("move_left"))
+	wish.z = float(Game.down("move_back")) - float(Game.down("move_forward"))
+	var facing := yaw if session.camera_mode == "third" else iso_yaw
+	var dir := Basis.from_euler(Vector3(0, facing, 0)) * wish
+	if dir.length() > 1.0:
+		dir = dir.normalized()
+	var vel := dir * 5.4
+	if player.is_on_floor():
+		velocity_y = 0.0
+		if Game.down("jump"):
+			velocity_y = 6.2
+	else:
+		velocity_y -= 16.0 * delta
+	player.velocity = Vector3(vel.x, velocity_y, vel.z)
+	player.move_and_slide()
+	var pos := player.global_position
+	var b: Dictionary = session.bounds.get(session.view_area, {"min": Vector2(-20, -20), "max": Vector2(20, 20)})
+	pos.x = clampf(pos.x, float(b["min"].x) + 0.5, float(b["max"].x) - 0.5)
+	pos.z = clampf(pos.z, float(b["min"].y) + 0.5, float(b["max"].y) - 0.5)
+	if pos.y < -2.0:
+		pos.y = 0.0
+		velocity_y = 0.0
+	player.global_position = pos
+	session.player_pos = Vector3(pos.x, 0, pos.z)
+
+func _camera() -> void:
+	var head := player.global_position + Vector3(0, 1.45, 0)
+	var desired := head
+	if session.camera_mode == "third":
+		var rot := Basis.from_euler(Vector3(pitch, yaw, 0))
+		desired = head + rot * Vector3(0, 0.45, distance)
+	else:
+		var target := focus if build_mode else player.global_position
+		var rot2 := Basis.from_euler(Vector3(-0.95, iso_yaw, 0))
+		desired = target + rot2 * Vector3(0, 0, iso_dist)
+		head = target + Vector3(0, 0.8, 0)
+	var placed: Vector3 = CameraMathScript.pull_in(head, desired, _camera_boxes())
+	cam.global_position = placed
+	cam.look_at(head, Vector3.UP)
+
+func _camera_boxes() -> Array:
+	var boxes: Array = []
+	for piece in session.pieces:
+		if str(piece["area"]) != session.view_area:
+			continue
+		if not bool(piece.get("blocks", false)):
+			continue
+		var pos: Vector3 = piece["pos"]
+		var w := float(piece["w"])
+		var d := float(piece["d"])
+		var h := float(piece["h"])
+		boxes.append({
+			"min": Vector3(pos.x - w * 0.5, pos.y, pos.z - d * 0.5),
+			"max": Vector3(pos.x + w * 0.5, pos.y + h, pos.z + d * 0.5),
+		})
+	return boxes
+
+func _world_env() -> void:
+	var we := WorldEnvironment.new()
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.55, 0.72, 0.84)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.62, 0.64, 0.66)
+	env.ambient_light_energy = 0.85
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_density = 0.018
+	env.fog_light_color = Color(0.72, 0.8, 0.74)
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-46, 32, 0)
+	sun.shadow_enabled = true
+	add_child(sun)
+	cam = Camera3D.new()
+	cam.current = true
+	add_child(cam)
+
+func _make_player() -> void:
+	player = CharacterBody3D.new()
+	var shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.32
+	cap.height = 1.5
+	shape.shape = cap
+	shape.position = Vector3(0, 0.9, 0)
+	player.add_child(shape)
+	var body := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = 0.32
+	mesh.mid_height = 0.8
+	body.mesh = mesh
+	body.position = Vector3(0, 0.9, 0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.4, 0.28)
+	body.material_override = mat
+	player.add_child(body)
+	add_child(player)
+	_teleport_player()
+
+func _teleport_player() -> void:
+	player.global_position = session.player_pos + Vector3(0, 0.05, 0)
+	player.velocity = Vector3.ZERO
+	velocity_y = 0.0
+	focus = player.global_position
+
+func _dress(area: String) -> void:
+	var tint := Color(0.34, 0.48, 0.28)
+	var size := 40.0
+	if area == "shop":
+		tint = Color(0.16, 0.13, 0.11)
+		size = 18.0
+	elif area == "forest":
+		tint = Color(0.16, 0.32, 0.18)
+	elif area == "crystal":
+		tint = Color(0.35, 0.4, 0.55)
+	elif area == "ember":
+		tint = Color(0.42, 0.24, 0.16)
+	elif area == "grove":
+		tint = Color(0.22, 0.32, 0.38)
+	elif area == "expedition":
+		tint = Color(0.22, 0.2, 0.24)
+		size = 16.0
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(size * 2.0, size * 2.0)
+	plane.subdivide_width = 24
+	plane.subdivide_depth = 24
+	if area != "shop" and area != "expedition":
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 28
+		var step := size * 2.0 / float(n)
+		for z in n:
+			for x in n:
+				var x0 := -size + float(x) * step
+				var z0 := -size + float(z) * step
+				_quad(tool, area, x0, z0, step)
+		ground.mesh = tool.commit()
+	else:
+		ground.mesh = plane
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	ground.material_override = mat
+	areas[area].add_child(ground)
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(size * 2.0, 1.0, size * 2.0)
+	col.shape = box
+	col.position = Vector3(0, -0.5, 0)
+	body.add_child(col)
+	areas[area].add_child(body)
+	if area != "shop":
+		for i in 5:
+			var peak := MeshInstance3D.new()
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.2
+			cone.bottom_radius = 4.0 + float(i)
+			cone.height = 7.0 + float(i) * 1.5
+			peak.mesh = cone
+			peak.position = Vector3(-size + 6.0 + float(i) * 8.0, cone.height * 0.5 - 1.0, -size + 4.0)
+			var pmat := StandardMaterial3D.new()
+			pmat.albedo_color = tint.darkened(0.25)
+			peak.material_override = pmat
+			areas[area].add_child(peak)
+
+func _quad(tool: SurfaceTool, area: String, x0: float, z0: float, step: float) -> void:
+	var pts := [Vector3(x0, _height(area, x0, z0), z0), Vector3(x0 + step, _height(area, x0 + step, z0), z0), Vector3(x0, _height(area, x0, z0 + step), z0 + step), Vector3(x0 + step, _height(area, x0 + step, z0 + step), z0 + step)]
+	_tri(tool, pts[0], pts[2], pts[1])
+	_tri(tool, pts[1], pts[2], pts[3])
+
+func _tri(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	var n := (b - a).cross(c - a).normalized()
+	tool.set_normal(n)
+	tool.add_vertex(a)
+	tool.set_normal(n)
+	tool.add_vertex(b)
+	tool.set_normal(n)
+	tool.add_vertex(c)
+
+func _height(area: String, x: float, z: float) -> float:
+	var h := sin(x * 0.09) * cos(z * 0.07) * 1.3
+	if area == "ember":
+		h = absf(sin(x * 0.15)) * 2.0
+	elif area == "crystal":
+		h = sin(x * 0.2) * sin(z * 0.2) * 1.6
+	elif area == "forest":
+		h = sin(x * 0.12 + z * 0.05) * 1.8
+	elif area == "grove":
+		h = cos(x * 0.08) * 0.8
+	return h
+
+func _sync_area() -> void:
+	var area := str(session.view_area)
+	if bool(session.combat.get("active", false)):
+		area = "expedition"
+	for key in areas.keys():
+		areas[key].visible = str(key) == area
+	if shown_area == area:
+		return
+	shown_area = area
+	_teleport_player()
+	var sky := Color(0.55, 0.72, 0.84)
+	var fog := Color(0.72, 0.8, 0.74)
+	if area == "shop":
+		sky = Color(0.22, 0.18, 0.16)
+		fog = Color(0.3, 0.24, 0.2)
+		env.fog_density = 0.01
+	elif area == "forest":
+		sky = Color(0.32, 0.42, 0.36)
+		fog = Color(0.4, 0.5, 0.4)
+		env.fog_density = 0.028
+	elif area == "crystal":
+		sky = Color(0.45, 0.5, 0.7)
+		fog = Color(0.55, 0.6, 0.75)
+		env.fog_density = 0.02
+	elif area == "ember":
+		sky = Color(0.55, 0.32, 0.22)
+		fog = Color(0.5, 0.32, 0.22)
+		env.fog_density = 0.022
+	elif area == "grove":
+		sky = Color(0.28, 0.36, 0.5)
+		fog = Color(0.45, 0.5, 0.62)
+		env.fog_density = 0.02
+	elif area == "expedition":
+		sky = Color(0.18, 0.16, 0.22)
+		fog = Color(0.2, 0.16, 0.22)
+		env.fog_density = 0.03
+	else:
+		env.fog_density = 0.016
+	env.background_color = sky
+	env.fog_light_color = fog
+
+func _sync_pieces() -> void:
+	var sig := session.view_area
+	for piece in session.pieces:
+		sig += "|%s:%s:%s:%s" % [piece["id"], piece["pos"], piece["rot"], piece.get("district", "")]
+	sig += "|%s" % session.selection
+	if sig == piece_sig:
+		_pulse_door()
+		return
+	piece_sig = sig
+	for key in areas.keys():
+		var root: Node3D = areas[key]
+		for child in root.get_children():
+			if str(child.name).begins_with("piece_"):
+				child.queue_free()
+	for piece in session.pieces:
+		var parent: Node3D = areas.get(str(piece["area"]), null)
+		if parent == null:
+			continue
+		parent.add_child(_piece_node(piece))
+	_pulse_door()
+
+func _piece_node(piece: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "piece_%s" % piece["id"]
+	var pos: Vector3 = piece["pos"]
+	root.position = pos
+	root.rotation.y = float(piece["rot"]) * PI * 0.5
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(float(piece["w"]), float(piece["h"]), float(piece["d"]))
+	mesh.mesh = box
+	mesh.position = Vector3(0, float(piece["h"]) * 0.5, 0)
+	var mat := StandardMaterial3D.new()
+	var col: Color = kind_color.get(str(piece["kind"]), Color(0.5, 0.45, 0.4))
+	if str(piece["kind"]).begins_with("sigil"):
+		col = Color(0.42, 0.75, 0.62)
+	mat.albedo_color = col
+	if str(piece["kind"]) == "impossible_door":
+		mat.emission_enabled = true
+		mat.emission = Color(0.2, 0.85, 0.7)
+		mat.emission_energy_multiplier = 0.8
+		mesh.set_meta("door", true)
+	if session.selection.has(piece["id"]):
+		mat.albedo_color = col.lightened(0.35)
+	mesh.material_override = mat
+	root.add_child(mesh)
+	if bool(piece.get("blocks", false)):
+		if bool(piece.get("passage", false)):
+			_side_collider(root, float(piece["w"]), float(piece["h"]), float(piece["d"]))
+		else:
+			var body := StaticBody3D.new()
+			var shape := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = box.size
+			shape.shape = bs
+			shape.position = mesh.position
+			body.add_child(shape)
+			root.add_child(body)
+	var label := Label3D.new()
+	label.text = str(piece["name"])
+	label.font_size = 28
+	label.position = Vector3(0, float(piece["h"]) + 0.35, 0)
+	label.modulate = Color(0.95, 0.91, 0.84)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.pixel_size = 0.004
+	root.add_child(label)
+	return root
+
+func _side_collider(root: Node3D, w: float, h: float, d: float) -> void:
+	for side in [-1.0, 1.0]:
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(w * 0.28, h, d)
+		shape.shape = bs
+		shape.position = Vector3(side * w * 0.36, h * 0.5, 0)
+		body.add_child(shape)
+		root.add_child(body)
+
+func _pulse_door() -> void:
+	var parent: Node = areas.get("shop", null)
+	if parent == null:
+		return
+	for child in parent.get_children():
+		if not str(child.name).begins_with("piece_"):
+			continue
+		for sub in child.get_children():
+			if sub is MeshInstance3D and bool(sub.get_meta("door", false)):
+				var mat := sub.material_override as StandardMaterial3D
+				if mat != null:
+					mat.emission_energy_multiplier = 0.45 + 0.4 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 280.0))
+
+func _sync_actors() -> void:
+	var keep := {}
+	var area := shown_area
+	if area != "expedition":
+		for w in session.workers:
+			if str(w["area"]) != area or bool(w["suspended"]):
+				continue
+			keep[str(w["id"])] = true
+			var node := _actor(str(w["id"]), _spirit_color(str(w["spirit_id"])), 0.85)
+			node.position = w["pos"]
+			node.position.y = 0.0
+			_set_label(node, "%s\n%s" % [w["name"], w["label"]])
+		for c in session.customers:
+			if area != "shop":
+				continue
+			keep[str(c["id"])] = true
+			var node2 := _actor(str(c["id"]), Color(0.72, 0.62, 0.48), 0.7)
+			node2.position = c["pos"]
+			_set_label(node2, str(c["type"]))
+		for sigil in session.sigils:
+			if str(sigil["area"]) != area:
+				continue
+			for node_row in sigil["nodes"]:
+				var nid := str(node_row["id"])
+				keep[nid] = true
+				var amount := int(node_row["amount"])
+				var mesh := _actor(nid, _resource_color(str(sigil["resource"])), 0.45)
+				mesh.position = node_row["pos"]
+				mesh.visible = amount > 0
+				mesh.scale = Vector3.ONE * (0.4 + float(amount) / float(maxi(1, node_row["max"])))
+				_set_label(mesh, "")
+	else:
+		for foe in session.combat.get("enemies", []):
+			if not bool(foe.get("alive", false)):
+				continue
+			keep[str(foe["id"])] = true
+			var node3 := _actor(str(foe["id"]), Color(0.7, 0.22, 0.2), 1.1)
+			node3.position = foe["pos"]
+			_set_label(node3, "%s %d" % [foe["name"], int(foe["hp"])])
+		var party: Array = session.combat.get("party", [])
+		var idx := int(session.combat.get("active_index", 0))
+		if idx >= 0 and idx < party.size():
+			var sid := str(party[idx]["spirit_id"])
+			keep["fighter"] = true
+			var fighter := _actor("fighter", _spirit_color(sid), 0.9)
+			fighter.position = session.player_pos + Vector3(0.6, 0, 0.4)
+			_set_label(fighter, str(session.spirits[sid]["name"]))
+	for id in actors.keys():
+		if not keep.has(id):
+			actors[id].queue_free()
+			actors.erase(id)
+
+func _actor(id: String, color: Color, height: float) -> Node3D:
+	if actors.has(id):
+		return actors[id]
+	var root := Node3D.new()
+	var mesh := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.28
+	cap.mid_height = height
+	mesh.mesh = cap
+	mesh.position = Vector3(0, height * 0.5 + 0.28, 0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mesh.material_override = mat
+	root.add_child(mesh)
+	var label := Label3D.new()
+	label.name = "tag"
+	label.font_size = 32
+	label.position = Vector3(0, height + 0.8, 0)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.pixel_size = 0.004
+	label.modulate = Color(0.95, 0.91, 0.84)
+	root.add_child(label)
+	add_child(root)
+	actors[id] = root
+	return root
+
+func _set_label(root: Node3D, text: String) -> void:
+	var label := root.get_node_or_null("tag")
+	if label is Label3D:
+		label.text = text
+
+func _spirit_color(id: String) -> Color:
+	if not session.spirits.has(id):
+		return Color(0.8, 0.8, 0.8)
+	return element_color.get(str(session.spirits[id]["element"]), Color(0.8, 0.8, 0.8))
+
+func _resource_color(item: String) -> Color:
+	if item.find("wood") >= 0:
+		return Color(0.28, 0.45, 0.18)
+	if item.find("ore") >= 0 or item == "stone":
+		return Color(0.45, 0.45, 0.42)
+	if item.find("crystal") >= 0:
+		return Color(0.55, 0.75, 0.9)
+	if item.find("ember") >= 0:
+		return Color(0.8, 0.35, 0.15)
+	return Color(0.3, 0.6, 0.35)
+
+func _routes() -> void:
+	if not session.show_routes:
+		route.visible = false
+		return
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
+	var any := false
+	for w in session.workers:
+		if str(w["area"]) != shown_area:
+			continue
+		var prev: Vector3 = w["pos"] + Vector3(0, 0.4, 0)
+		for point in w["path"]:
+			var p: Vector3 = point
+			im.surface_add_vertex(prev)
+			im.surface_add_vertex(p + Vector3(0, 0.4, 0))
+			prev = p + Vector3(0, 0.4, 0)
+			any = true
+	im.surface_end()
+	route.mesh = im
+	route.visible = any
+	if route.material_override == null:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.95, 0.8, 0.35)
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		route.material_override = mat
+
+func _ghost() -> void:
+	ghost.visible = build_mode and not bool(session.combat.get("active", false))
+	if not ghost.visible:
+		return
+	var spec: Dictionary = session.content["pieces"].get(build_kind, {})
+	if spec.is_empty():
+		ghost.visible = false
+		return
+	var box := ghost.mesh as BoxMesh
+	if box != null:
+		var w := float(spec.get("w", 1))
+		var d := float(spec.get("d", 1))
+		if build_rot % 2 == 1:
+			var tmp := w
+			w = d
+			d = tmp
+		box.size = Vector3(w, float(spec.get("h", 1)), d)
+	var hit := _ground_hit()
+	if session.snap:
+		hit = Vector3(round(hit.x), 0, round(hit.z))
+	ghost.position = hit + Vector3(0, float(spec.get("h", 1)) * 0.5, 0)
+
+func _ground_hit() -> Vector3:
+	var from := cam.project_ray_origin(get_viewport().get_mouse_position())
+	var dir := cam.project_ray_normal(get_viewport().get_mouse_position())
+	if absf(dir.y) < 0.0001:
+		return focus
+	var t := -from.y / dir.y
+	if t < 0.0:
+		return focus
+	return from + dir * t
+
+func _nearest_piece(pos: Vector3, reach: float) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := reach
+	for piece in session.pieces:
+		if str(piece["area"]) != session.view_area:
+			continue
+		var d := pos.distance_to(piece["pos"])
+		if d < best_d:
+			best_d = d
+			best = piece
+	return best
+
+func _build_area() -> String:
+	if session.view_area == "expedition":
+		return "meadow"
+	return session.view_area
+
+func _over_ui() -> bool:
+	return get_viewport().gui_get_hovered_control() != null
+
+func _typing() -> bool:
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	return focus_owner is LineEdit or focus_owner is TextEdit
+
+func leave_to_menu() -> void:
+	queue_free()

@@ -1,0 +1,16 @@
+.godot/
+*.tmp
+*.bak
+.env
+*.key
+export/
+*.apk
+*.aab
+*.exe
+*.pck
+assets/meshy/cache/
+assets/meshy/downloads/
+agent-tools/
+__pycache__/
+*.pyc
+.DS_Store

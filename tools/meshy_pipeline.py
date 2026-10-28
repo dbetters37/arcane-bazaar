@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Development-time Meshy text-to-3D pipeline for Shaman Shop.
+
+The game never calls Meshy. This tool generates a cached prop library.
+It refuses to spend credits unless --execute and --max-credits are both set.
+The API key is read from $MESHY_API_KEY or ~/.config/shaman-shop/meshy.key.
+A key file inside the repository is rejected.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = ROOT / "assets" / "meshy" / "manifest.json"
+CACHE = ROOT / "assets" / "meshy" / "cache"
+DOWNLOADS = ROOT / "assets" / "meshy" / "downloads"
+API = "https://api.meshy.ai/openapi"
+KEY_FILE = Path.home() / ".config" / "shaman-shop" / "meshy.key"
+
+# One preview task and one refine task per prop. Official examples report
+# consumed_credits on the task payload (a sample response used 20). The live
+# value is whatever the API returns; this tool will not assume a price and
+# will not start work without an explicit credit cap.
+PROPS = [
+    {"id": "tree_meadow", "prompt": "Stylized low-poly magical meadow tree, game asset, single object, no base plate"},
+    {"id": "tree_forest", "prompt": "Stylized low-poly ancient forest tree with hanging moss, game asset, single object"},
+    {"id": "rock_stone", "prompt": "Stylized low-poly mineable boulder, game asset, single object"},
+    {"id": "ore_iron", "prompt": "Stylized low-poly iron ore outcrop with metal seams, game asset, single object"},
+    {"id": "herb_meadow", "prompt": "Stylized low-poly magical herb cluster, game asset, single object"},
+    {"id": "flower_meadow", "prompt": "Stylized low-poly glowing meadow flowers, game asset, single clump"},
+    {"id": "mushroom", "prompt": "Stylized low-poly luminous mushroom cluster, game asset, single object"},
+    {"id": "crystal_cluster", "prompt": "Stylized low-poly crystal cluster, pale blue, game asset, single object"},
+    {"id": "ember_rock", "prompt": "Stylized low-poly volcanic rock with ember cracks, game asset, single object"},
+    {"id": "storage_chest", "prompt": "Stylized low-poly magical wooden storage chest, game asset, single object"},
+    {"id": "sawmill", "prompt": "Stylized low-poly fantasy sawmill machine, game asset, single object"},
+    {"id": "workbench", "prompt": "Stylized low-poly woodworking bench with tools, game asset, single object"},
+    {"id": "kiln", "prompt": "Stylized low-poly stone kiln, warm bricks, game asset, single object"},
+    {"id": "forge", "prompt": "Stylized low-poly magical forge with anvil, game asset, single object"},
+    {"id": "alchemy_table", "prompt": "Stylized low-poly alchemy table with bottles, game asset, single object"},
+    {"id": "shelf", "prompt": "Stylized low-poly shop shelf, empty, game asset, single object"},
+    {"id": "counter", "prompt": "Stylized low-poly shop counter, game asset, single object"},
+    {"id": "impossible_door", "prompt": "Stylized low-poly ornate wooden door with a teal magical seam, game asset, single object"},
+    {"id": "sigil_stone", "prompt": "Stylized low-poly circular stone sigil ring, glowing runes, game asset, single object"},
+    {"id": "gateway", "prompt": "Stylized low-poly stone arch gateway, magical, game asset, single object"},
+]
+
+
+def repo_contains(path: Path) -> bool:
+    try:
+        path.resolve().relative_to(ROOT.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def load_key() -> str:
+    env = os.environ.get("MESHY_API_KEY", "").strip()
+    if env:
+        return env
+    if KEY_FILE.exists():
+        if repo_contains(KEY_FILE):
+            raise SystemExit("Refusing a Meshy key stored inside the repository.")
+        return KEY_FILE.read_text(encoding="utf-8").strip()
+    return ""
+
+
+def load_manifest() -> dict:
+    if MANIFEST.exists():
+        return json.loads(MANIFEST.read_text(encoding="utf-8"))
+    return {"assets": {}}
+
+
+def save_manifest(data: dict) -> None:
+    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
+    MANIFEST.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def plan(manifest: dict) -> list[dict]:
+    rows = []
+    for prop in PROPS:
+        cached = manifest.get("assets", {}).get(prop["id"], {})
+        if cached.get("glb"):
+            rows.append({**prop, "action": "cached", "tasks": 0})
+        else:
+            rows.append({**prop, "action": "preview+refine", "tasks": 2})
+    return rows
+
+
+def print_plan(rows: list[dict]) -> int:
+    pending = [row for row in rows if row["tasks"]]
+    print(f"Props in library: {len(rows)}")
+    print(f"Already cached: {len(rows) - len(pending)}")
+    print(f"Would submit: {len(pending)} props, {sum(row['tasks'] for row in pending)} tasks (preview then refine, GLB).")
+    print("The API reports consumed_credits on each finished task. A documented example used 20 credits for one task.")
+    print("No request will be sent unless you pass --execute and --max-credits.")
+    for row in pending:
+        print(f"  pending {row['id']}: {row['prompt']}")
+    return len(pending)
+
+
+def _request(method: str, url: str, key: str, payload: dict | None = None) -> dict:
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Authorization", f"Bearer {key}")
+    req.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        body = resp.read().decode("utf-8")
+        return json.loads(body) if body else {}
+
+
+def _poll(task_id: str, key: str) -> dict:
+    deadline = time.time() + 600
+    while time.time() < deadline:
+        task = _request("GET", f"{API}/v2/text-to-3d/{task_id}", key)
+        status = str(task.get("status", ""))
+        if status in {"SUCCEEDED", "FAILED", "CANCELED"}:
+            return task
+        time.sleep(4)
+    raise TimeoutError(task_id)
+
+
+def _download(url: str, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    urllib.request.urlretrieve(url, dest)
+
+
+def execute(max_credits: int, key: str) -> int:
+    if max_credits <= 0:
+        raise SystemExit("--max-credits must be a positive integer.")
+    if not key:
+        raise SystemExit("No Meshy key. Set MESHY_API_KEY or ~/.config/shaman-shop/meshy.key")
+    if repo_contains(KEY_FILE):
+        raise SystemExit("Refusing a Meshy key stored inside the repository.")
+    manifest = load_manifest()
+    spent = 0
+    for prop in PROPS:
+        entry = manifest.setdefault("assets", {}).setdefault(prop["id"], {})
+        if entry.get("glb"):
+            print(f"cached {prop['id']}")
+            continue
+        if spent >= max_credits:
+            print(f"Stopped at the credit cap ({max_credits}) before {prop['id']}.")
+            break
+        preview = _request("POST", f"{API}/v2/text-to-3d", key, {
+            "mode": "preview",
+            "prompt": prop["prompt"],
+            "art_style": "sculpture",
+            "should_remesh": True,
+        })
+        preview_id = str(preview.get("result", ""))
+        preview_task = _poll(preview_id, key)
+        spent += int(preview_task.get("consumed_credits", 0) or 0)
+        if preview_task.get("status") != "SUCCEEDED":
+            print(f"preview failed for {prop['id']}: {preview_task.get('task_error')}")
+            save_manifest(manifest)
+            continue
+        if spent >= max_credits:
+            entry["preview_task"] = preview_id
+            save_manifest(manifest)
+            print(f"Cap reached after the preview of {prop['id']}. Refine was not started.")
+            break
+        refine = _request("POST", f"{API}/v2/text-to-3d", key, {
+            "mode": "refine",
+            "preview_task_id": preview_id,
+            "enable_pbr": True,
+            "target_formats": ["glb"],
+        })
+        refine_id = str(refine.get("result", ""))
+        refine_task = _poll(refine_id, key)
+        spent += int(refine_task.get("consumed_credits", 0) or 0)
+        if refine_task.get("status") != "SUCCEEDED":
+            entry["preview_task"] = preview_id
+            entry["refine_task"] = refine_id
+            save_manifest(manifest)
+            print(f"refine failed for {prop['id']}")
+            continue
+        model = refine_task.get("model_urls", {}) or {}
+        glb_url = str(model.get("glb", ""))
+        dest = DOWNLOADS / f"{prop['id']}.glb"
+        if glb_url:
+            _download(glb_url, dest)
+        entry.update({
+            "preview_task": preview_id,
+            "refine_task": refine_id,
+            "glb": str(dest.relative_to(ROOT)) if glb_url else "",
+            "prompt": prop["prompt"],
+        })
+        save_manifest(manifest)
+        print(f"imported {prop['id']} (running credit total reported by API: {spent})")
+    print(f"Reported credits consumed this run: {spent}")
+    return spent
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Cache Meshy props for Shaman Shop")
+    parser.add_argument("--execute", action="store_true", help="Actually call the API")
+    parser.add_argument("--max-credits", type=int, default=0, help="Stop at this many reported credits")
+    args = parser.parse_args(argv)
+    rows = plan(load_manifest())
+    print_plan(rows)
+    if not args.execute:
+        print("Dry run. No network calls were made.")
+        return 0
+    try:
+        execute(args.max_credits, load_key())
+    except urllib.error.URLError as exc:
+        print(f"Meshy request failed: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
