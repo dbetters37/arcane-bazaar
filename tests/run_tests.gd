@@ -19,6 +19,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_combat(session_script)
 	_save(session_script)
 	_storefront(session_script)
+	_shoppers(session_script)
 	_stick()
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
@@ -165,7 +166,7 @@ func _production(session_script) -> void:
 	var gained: int = int(s.shop_xp) - xp_mark
 	if s.shop_level != level_mark:
 		gained += 30
-	expect(gained == 16 or s.shop_level > level_mark, "charm sale grants item xp (got level %d xp delta raw %d)" % [s.shop_level, s.shop_xp - xp_mark])
+	expect((gained > 0 and gained % 16 == 0) or s.shop_level > level_mark, "charm sale grants item xp (got level %d xp delta raw %d)" % [s.shop_level, s.shop_xp - xp_mark])
 	while s.grants_pending < 1 and s.shop_level < 2:
 		s.grant("loc:" + s.shelf_id, "wooden_charm", 1)
 		s.spawn_test_customer()
@@ -531,6 +532,69 @@ func _input_wood(s) -> int:
 		if piece.has("station"):
 			n += s.ledger.count("in:" + str(piece["id"]), "wood")
 	return n
+
+func _shoppers(session_script) -> void:
+	var pace = session_script.new()
+	pace.new_game("kitsune")
+	pace.grant("loc:" + pace.shelf_id, "wooden_charm", 2)
+	pace.start_day()
+	pace.spawn_test_customer()
+	var start: Vector3 = pace.customers[0]["pos"]
+	pace.tick(1.0)
+	var moved: float = pace.customers[0]["pos"].distance_to(start)
+	expect(moved > 0.5, "a customer walks toward the shelf")
+	expect(moved <= 2.6 * 0.7 * 1.0 + 0.2, "customer speed is 30 percent slower (moved %.2f)" % moved)
+	var far = session_script.new()
+	far.new_game("kitsune")
+	far.grant("loc:" + far.shelf_id, "wooden_charm", 2)
+	far.start_day()
+	far.player_pos = Vector3(-20, 0, 20)
+	for w in far.workers:
+		w["suspended"] = true
+	far.spawn_test_customer()
+	for i in range(24):
+		far.tick(1.0)
+	expect(int(far.stats["sold"].get("wooden_charm", 0)) == 0, "nobody is paid until the shaman or a spirit is at the counter")
+	var waiting := false
+	for c in far.customers:
+		if str(c["phase"]) == "checkout":
+			waiting = true
+	expect(waiting, "the customer waits at the register")
+	var purse: int = int(far.ledger.gold)
+	far.player_pos = far._first_kind("register")["pos"]
+	far.view_area = "shop"
+	for i in range(4):
+		far.tick(1.0)
+	expect(int(far.stats["sold"].get("wooden_charm", 0)) >= 1, "the shaman at the counter checks the customer out")
+	expect(far.ledger.gold > purse, "the sale adds the price in gold")
+	var multi = session_script.new()
+	multi.new_game("kitsune")
+	multi.grant("loc:" + multi.shelf_id, "wooden_charm", 3)
+	multi.grant("loc:" + multi.shelf_id, "healing_potion", 2)
+	multi.start_day()
+	multi.spawn_test_customer()
+	var shopper_id := str(multi.customers[0]["id"])
+	multi.customers[0]["budget"] = 200
+	multi.customers[0]["extra_chance"] = 1.0
+	var before: int = int(multi.ledger.gold)
+	for i in range(40):
+		multi.tick(1.0)
+		if int(multi.stats["sold"].get("wooden_charm", 0)) >= 1 and int(multi.stats["sold"].get("healing_potion", 0)) >= 1:
+			break
+	expect(int(multi.stats["sold"].get("wooden_charm", 0)) >= 1, "the customer picks up a charm from the shelf")
+	expect(int(multi.stats["sold"].get("healing_potion", 0)) >= 1, "the customer adds a second item")
+	expect(multi.ledger.gold > before, "checkout pays for every item they carried")
+	var left := false
+	for i in range(20):
+		var still := false
+		for c in multi.customers:
+			if str(c["id"]) == shopper_id:
+				still = true
+		if not still:
+			left = true
+			break
+		multi.tick(1.0)
+	expect(left, "the customer walks out after paying")
 
 func _stick() -> void:
 	var hud_script = load("res://scripts/presentation/hud.gd")

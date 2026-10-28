@@ -1,6 +1,6 @@
 # Status
 
-Updated 28 Oct 2026, 5:05 PM Eastern. Download: [ShamanShop-1.2.6.apk](https://gofile.io/d/d78zLzIV) (117,944,184 bytes, SHA-256 `26ecb1f042fe883ea5ad86aa639fcb077282cf0615db6d64b53eefb6475c6185`). Package `com.shamanshop.meadow`, version 1.2.6 (code 9). The gold line shows `v1.2.6` when this build is the one running. The move stick recenters when the finger lifts, including after a drag that leaves the pad, and the base follows the thumb so a long drag does not pin the knob at the rim. Audio on this machine fell back to a dummy driver because there is no sound card. A Windows export was not built.
+Updated 28 Oct 2026, 6:39 PM Eastern. Download: [ShamanShop-1.2.7.apk](https://gofile.io/d/apQ66Nyo) (117,951,960 bytes, SHA-256 `2d09739bb2217957edef891d39da0ccdba2e1690755438f8f9d42202262f014e`). Package `com.shamanshop.meadow`, version 1.2.7 (code 10). The gold line shows `v1.2.7` when this build is the one running. Customers walk to each shelf they are buying from, pick up a quantity, may add a different item, then wait at the register until the shaman or a spirit is there. They pay and walk out. Their walk speed is 30% slower than before. The move stick still recenters when the finger lifts. Audio on this machine fell back to a dummy driver because there is no sound card. A Windows export was not built.
 
 ## Working together
 

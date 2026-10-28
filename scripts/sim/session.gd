@@ -2313,7 +2313,7 @@ func _tick_customers(dt: float) -> void:
 			if str(c["phase"]) != "leave":
 				_release_hold(c)
 				c["phase"] = "leave"
-				c["dest"] = street_inside + Vector3(0, 0, -3)
+				c["dest"] = Vector3(0, 0, -7.4)
 				c["path"] = []
 		_move_customers(dt)
 		_drop_gone()
@@ -2323,6 +2323,7 @@ func _tick_customers(dt: float) -> void:
 	if spawn_cd <= 0.0 and customers.size() < 5:
 		spawn_cd = interval
 		_spawn_customer(false)
+	_send_cashier()
 	_move_customers(dt)
 	_drop_gone()
 
@@ -2357,15 +2358,18 @@ func _spawn_customer(forced: bool) -> String:
 		"max_patience": float(picked["patience"]),
 		"pos": street_inside,
 		"floor": 0,
-		"phase": "browse",
+		"phase": "to_shelf",
 		"dest": street_inside,
 		"path": [],
 		"path_i": 0,
 		"display_id": "",
 		"item": "",
 		"price": 0,
+		"qty": 0,
+		"basket": [],
 		"wait": 0.0,
 		"gone": false,
+		"extra_chance": 0.55,
 	}
 	if not _choose_good(c):
 		c["phase"] = "leave"
@@ -2374,47 +2378,105 @@ func _spawn_customer(forced: bool) -> String:
 	return str(c["id"])
 
 func _choose_good(c: Dictionary) -> bool:
-	var best: Dictionary = {}
-	var best_score := -1.0
+	var offers := _offerings(c, {})
+	if offers.is_empty():
+		offers = _offerings(c, {}, true)
+	if offers.is_empty():
+		return false
+	_assign_line(c, _best_offer(offers))
+	return true
+
+func _basket_cost(c: Dictionary) -> int:
+	var total := 0
+	for line in c.get("basket", []):
+		total += int(line["price"]) * int(line["qty"])
+	if int(c.get("qty", 0)) > 0 and str(c.get("item", "")) != "":
+		var pending_in_basket := false
+		for line in c.get("basket", []):
+			if str(line["item"]) == str(c["item"]) and str(line["display_id"]) == str(c["display_id"]):
+				pending_in_basket = true
+		if not pending_in_basket:
+			total += int(c.get("price", 0)) * int(c["qty"])
+	return total
+
+func _basket_items(c: Dictionary) -> Dictionary:
+	var skip := {}
+	for line in c.get("basket", []):
+		skip[str(line["item"])] = true
+	if str(c.get("item", "")) != "":
+		skip[str(c["item"])] = true
+	return skip
+
+func _offerings(c: Dictionary, skip: Dictionary, ignore_tags: bool = false) -> Array:
+	var room := int(c["budget"]) - _basket_cost(c)
+	var out: Array = []
 	for piece in pieces:
-		if not piece.has("display"):
+		if not piece.has("display") or str(piece.get("area", "")) != "shop":
 			continue
 		var loc := "loc:" + str(piece["id"])
 		if not ledger.locations.has(loc):
 			continue
 		for item in ledger.locations[loc].keys():
-			if _available(piece, str(item)) <= 0:
+			var item_id := str(item)
+			if skip.has(item_id) or _available(piece, item_id) <= 0:
 				continue
-			var spec: Dictionary = content["items"].get(_base(str(item)), {})
-			var tags: Array = spec.get("tags", [])
-			var fits := false
-			for tag in c["tags"]:
-				if tags.has(tag):
-					fits = true
-			if not fits:
-				continue
-			var price := price_of(str(item))
-			var fair := fair_price(str(item))
-			if price > c["budget"]:
+			var spec: Dictionary = content["items"].get(_base(item_id), {})
+			if not ignore_tags:
+				var tags: Array = spec.get("tags", [])
+				var fits := false
+				for tag in c["tags"]:
+					if tags.has(tag):
+						fits = true
+				if not fits:
+					continue
+			var price := price_of(item_id)
+			var fair := fair_price(item_id)
+			if price > room or price <= 0:
 				continue
 			if float(price) > float(fair) * float(content["economy"]["max_price_ratio"]):
 				continue
 			var score := 1.2 - float(price) / float(maxi(1, fair))
-			if score > best_score:
-				best_score = score
-				best = {"piece": piece, "item": str(item), "price": price}
-	if best.is_empty():
-		return false
-	var piece: Dictionary = best["piece"]
+			out.append({"piece": piece, "item": item_id, "price": price, "avail": _available(piece, item_id), "score": score})
+	return out
+
+func _best_offer(offers: Array) -> Dictionary:
+	var best: Dictionary = offers[0]
+	for offer in offers:
+		if float(offer["score"]) > float(best["score"]):
+			best = offer
+	return best
+
+func _assign_line(c: Dictionary, offer: Dictionary) -> void:
+	var piece: Dictionary = offer["piece"]
+	var price := int(offer["price"])
+	var room := int(c["budget"]) - _basket_cost(c)
+	var afford := maxi(1, int(floor(float(room) / float(price))))
+	var qty := rng.randi_range(1, mini(3, mini(int(offer["avail"]), afford)))
 	c["display_id"] = str(piece["id"])
-	c["item"] = str(best["item"])
-	c["price"] = int(best["price"])
+	c["item"] = str(offer["item"])
+	c["price"] = price
+	c["qty"] = qty
 	c["dest"] = piece["pos"] + Vector3(0, 0, 1.2)
-	c["phase"] = "browse"
+	c["phase"] = "to_shelf"
+	c["path"] = []
+	c["path_i"] = 0
+	c["wait"] = 0.0
 	if not piece.has("holds"):
 		piece["holds"] = {}
-	piece["holds"][str(best["item"])] = int(piece["holds"].get(best["item"], 0)) + 1
-	return true
+	piece["holds"][str(offer["item"])] = int(piece["holds"].get(offer["item"], 0)) + qty
+
+func customer_blurb(c: Dictionary) -> String:
+	var kind := str(c.get("type", "customer"))
+	var phase := str(c.get("phase", ""))
+	if phase == "pickup":
+		return "%s\npicking up %d" % [kind, int(c.get("qty", 1))]
+	if phase == "checkout":
+		return "%s\ncheckout" % kind
+	if phase == "leave":
+		return "%s\nleaving" % kind
+	if phase == "to_shelf":
+		return "%s\nto the shelf" % kind
+	return kind
 
 func _available(piece: Dictionary, item: String) -> int:
 	var held := 0
@@ -2422,110 +2484,244 @@ func _available(piece: Dictionary, item: String) -> int:
 		held = int(piece["holds"].get(item, 0))
 	return ledger.count("loc:" + str(piece["id"]), item) - held
 
+func _customer_speed() -> float:
+	# Was 2.6. Shoppers walk 30% slower while they carry a basket around the room.
+	return 2.6 * 0.7
+
 func _move_customers(dt: float) -> void:
 	var reg := _first_kind("register")
-	var keeper: Variant = _shopkeeper_near()
 	for c in customers:
-		c["patience"] = float(c["patience"]) - dt
-		if float(c["patience"]) <= 0.0 and str(c["phase"]) != "leave":
-			_release_hold(c)
-			c["phase"] = "leave"
-			c["dest"] = street_inside + Vector3(0, 0, -4)
-			reputation = maxi(0, reputation - 1)
-		var dest: Vector3 = c["dest"]
-		var nav := nav_for("shop")
-		if c["path"] == null or (c["path"] is Array and (c["path"] as Array).is_empty()):
-			var found: Dictionary = nav.find_path(c["pos"], dest, 0, 0)
-			if bool(found.get("ok", false)):
-				c["path"] = found["path"]
-				c["path_i"] = 0
-			else:
-				if str(c["phase"]) != "leave":
-					_note_once("A customer cannot reach a shop fixture.")
+		var phase := str(c["phase"])
+		var holding := not (c.get("basket", []) as Array).is_empty() or int(c.get("qty", 0)) > 0
+		if phase != "leave" and phase != "checkout" and not holding:
+			c["patience"] = float(c["patience"]) - dt
+			if float(c["patience"]) <= 0.0:
 				_release_hold(c)
 				c["phase"] = "leave"
-				c["gone"] = true
-				continue
-		var path: Array = c["path"]
-		var idx := int(c["path_i"])
-		if idx < path.size():
-			var target: Vector3 = path[idx]
-			var delta: Vector3 = target - (c["pos"] as Vector3)
-			delta.y = 0
-			var step := 2.6 * dt
-			if delta.length() <= step:
-				c["pos"] = target
-				c["path_i"] = idx + 1
-			else:
-				c["pos"] += delta.normalized() * step
+				c["dest"] = Vector3(0, 0, -7.4)
+				c["path"] = []
+				reputation = maxi(0, reputation - 1)
+		if _walk_customer(c, dt):
 			continue
-		if str(c["phase"]) == "browse":
+		phase = str(c["phase"])
+		if phase == "to_shelf":
+			c["phase"] = "pickup"
+			c["wait"] = 0.0
+		elif phase == "pickup":
 			c["wait"] = float(c["wait"]) + dt
-			var need := 2.2
-			if keeper:
-				need = 1.1
-			if float(c["wait"]) >= need:
+			if float(c["wait"]) >= 0.4 * float(maxi(1, int(c.get("qty", 1)))):
+				_pocket_line(c)
+				if not _consider_another(c):
+					_send_checkout(c, reg)
+		elif phase == "checkout":
+			if reg.is_empty():
+				_note_once("Customers are waiting because the shop has no register.")
+				continue
+			if not _cashier_here(reg):
 				c["wait"] = 0.0
-				if reg.is_empty():
-					_note_once("Customers are leaving because the shop has no register.")
-					_release_hold(c)
-					c["phase"] = "leave"
-					c["dest"] = street_inside + Vector3(0, 0, -4)
-					c["path"] = []
-				else:
-					c["phase"] = "checkout"
-					c["dest"] = reg["pos"] + Vector3(0, 0, 1.1)
-					c["path"] = []
-		elif str(c["phase"]) == "checkout":
+				continue
 			c["wait"] = float(c["wait"]) + dt
-			var need2 := 1.5
+			var need := 0.7
+			var keeper: Variant = _shopkeeper_near()
 			if keeper:
-				need2 = 0.45
 				var wb: Dictionary = spirits[str(keeper["spirit_id"])]["bonuses"]
-				need2 /= 1.0 + float(wb.get("shop_speed", 0.0))
-			if float(c["wait"]) >= need2:
+				need /= 1.0 + float(wb.get("shop_speed", 0.0))
+			if float(c["wait"]) >= need:
 				_complete_sale(c)
-		elif str(c["phase"]) == "leave":
+		elif phase == "leave":
 			c["gone"] = true
 
+func _walk_customer(c: Dictionary, dt: float) -> bool:
+	var dest: Vector3 = c["dest"]
+	var pos: Vector3 = c["pos"]
+	if pos.distance_to(dest) <= 0.45:
+		c["pos"] = dest
+		return false
+	var nav := nav_for("shop")
+	if c["path"] == null or (c["path"] is Array and (c["path"] as Array).is_empty()):
+		var found: Dictionary = nav.find_path(pos, dest, 0, 0)
+		if bool(found.get("ok", false)):
+			c["path"] = found["path"]
+			c["path_i"] = 0
+		else:
+			return _step_customer(c, dest - pos, dt)
+	var path: Array = c["path"]
+	var idx := int(c["path_i"])
+	if idx >= path.size():
+		c["path"] = []
+		return _step_customer(c, dest - pos, dt)
+	var target: Vector3 = path[idx]
+	var delta: Vector3 = target - pos
+	if not _step_customer(c, delta, dt):
+		c["path_i"] = idx + 1
+	return true
+
+func _step_customer(c: Dictionary, delta: Vector3, dt: float) -> bool:
+	delta.y = 0
+	var step := _customer_speed() * dt
+	if delta.length() <= step or delta.length() <= 0.04:
+		c["pos"] = (c["pos"] as Vector3) + Vector3(delta.x, 0, delta.z)
+		return false
+	c["pos"] += delta.normalized() * step
+	return true
+
+func _pocket_line(c: Dictionary) -> void:
+	if int(c.get("qty", 0)) <= 0 or str(c.get("item", "")) == "":
+		return
+	var basket: Array = c.get("basket", [])
+	basket.append({
+		"item": str(c["item"]),
+		"qty": int(c["qty"]),
+		"price": int(c["price"]),
+		"display_id": str(c["display_id"]),
+	})
+	c["basket"] = basket
+	c["qty"] = 0
+
+func _consider_another(c: Dictionary) -> bool:
+	if (c.get("basket", []) as Array).size() >= 3:
+		return false
+	if rng.randf() > float(c.get("extra_chance", 0.55)):
+		return false
+	var offers := _offerings(c, _basket_items(c))
+	if offers.is_empty():
+		offers = _offerings(c, _basket_items(c), true)
+	if offers.is_empty():
+		return false
+	_assign_line(c, _best_offer(offers))
+	return true
+
+func _send_checkout(c: Dictionary, reg: Dictionary) -> void:
+	if (c.get("basket", []) as Array).is_empty():
+		if not _choose_good(c):
+			_release_hold(c)
+			c["phase"] = "leave"
+			c["dest"] = Vector3(0, 0, -7.4)
+			c["path"] = []
+		return
+	if reg.is_empty():
+		_note_once("Customers are waiting because the shop has no register.")
+		c["phase"] = "checkout"
+		c["wait"] = 0.0
+		return
+	c["phase"] = "checkout"
+	c["dest"] = reg["pos"] + Vector3(0, 0, 1.1)
+	c["path"] = []
+	c["path_i"] = 0
+	c["wait"] = 0.0
+
 func _complete_sale(c: Dictionary) -> void:
-	var piece := get_piece(str(c["display_id"]))
-	var item := str(c["item"])
-	if piece.is_empty() or ledger.count("loc:" + str(piece["id"]), item) <= 0:
-		_release_hold(c)
-		c["phase"] = "leave"
-		c["gone"] = true
-		return
-	if not ledger.remove("loc:" + str(piece["id"]), item, 1):
-		_release_hold(c)
-		c["gone"] = true
-		return
+	var total := 0
+	var xp := 0
+	var names: Array = []
+	for line in c.get("basket", []):
+		var piece := get_piece(str(line["display_id"]))
+		var item := str(line["item"])
+		var want := int(line["qty"])
+		if piece.is_empty() or want <= 0:
+			continue
+		var removed := 0
+		while removed < want and ledger.remove("loc:" + str(piece["id"]), item, 1):
+			removed += 1
+		if removed <= 0:
+			continue
+		var price := int(line["price"])
+		total += price * removed
+		var spec: Dictionary = content["items"].get(_base(item), {})
+		xp += int(spec.get("xp", 8)) * removed
+		stats["sold"][item] = int(stats["sold"].get(item, 0)) + removed
+		names.append("%d %s" % [removed, str(spec.get("name", item))])
+		sales.append({"item": item, "price": price * removed, "qty": removed, "type": str(c["type"]), "time": sim_time})
+		if sales.size() > 40:
+			sales.pop_front()
 	_release_hold(c)
-	var price := int(c["price"])
-	ledger.earn(price)
-	gold_earned += price
-	day_earned += price
-	var spec: Dictionary = content["items"].get(_base(item), {})
-	add_shop_xp(int(spec.get("xp", 8)))
+	if total <= 0:
+		c["phase"] = "leave"
+		c["dest"] = Vector3(0, 0, -7.4)
+		c["path"] = []
+		c["gone"] = false
+		return
+	ledger.earn(total)
+	gold_earned += total
+	day_earned += total
+	add_shop_xp(xp)
 	reputation = mini(100, reputation + 1)
-	stats["sold"][item] = int(stats["sold"].get(item, 0)) + 1
-	_post("A %s bought %s for %d gold." % [str(c["type"]), str(spec.get("name", item)), price])
-	sales.append({"item": item, "price": price, "type": str(c["type"]), "time": sim_time})
-	if sales.size() > 40:
-		sales.pop_front()
+	var who := "The shaman"
+	var reg := _first_kind("register")
+	if not reg.is_empty() and _shopkeeper_near() != null and not _shaman_at(reg):
+		who = "A spirit"
+	elif not reg.is_empty() and _shopkeeper_near() != null:
+		who = "The counter"
+	_post("%s checked out a %s. They paid %d gold for %s." % [who, str(c["type"]), total, ", ".join(names)])
 	c["phase"] = "leave"
-	c["gone"] = true
-	c["patience"] = 1
+	c["dest"] = Vector3(0, 0, -7.4)
+	c["path"] = []
+	c["path_i"] = 0
+	c["gone"] = false
+	c["wait"] = 0.0
 
 func _release_hold(c: Dictionary) -> void:
-	var piece := get_piece(str(c.get("display_id", "")))
-	if piece.is_empty() or not piece.has("holds"):
-		return
-	var item := str(c.get("item", ""))
-	if item == "":
-		return
-	piece["holds"][item] = maxi(0, int(piece["holds"].get(item, 0)) - 1)
+	var lines: Array = []
+	for line in c.get("basket", []):
+		lines.append(line)
+	if int(c.get("qty", 0)) > 0 and str(c.get("item", "")) != "":
+		lines.append({"item": str(c["item"]), "qty": int(c["qty"]), "display_id": str(c.get("display_id", ""))})
+	for line in lines:
+		var piece := get_piece(str(line.get("display_id", "")))
+		if piece.is_empty() or not piece.has("holds"):
+			continue
+		var item := str(line.get("item", ""))
+		if item == "":
+			continue
+		piece["holds"][item] = maxi(0, int(piece["holds"].get(item, 0)) - int(line.get("qty", 0)))
+	c["basket"] = []
 	c["item"] = ""
+	c["qty"] = 0
+
+func _shaman_at(reg: Dictionary) -> bool:
+	return str(view_area) == "shop" and player_pos.distance_to(reg["pos"]) <= 3.4
+
+func _cashier_here(reg: Dictionary) -> bool:
+	if _shaman_at(reg):
+		return true
+	return _shopkeeper_near() != null
+
+func _send_cashier() -> void:
+	var reg := _first_kind("register")
+	if reg.is_empty() or _cashier_here(reg):
+		return
+	var waiting := false
+	for c in customers:
+		if str(c["phase"]) == "checkout":
+			waiting = true
+	if not waiting:
+		return
+	for w in workers:
+		if bool(w["suspended"]):
+			continue
+		if str(w.get("task", {}).get("kind", "")) == "shop" and str(w["area"]) == "shop":
+			return
+	var best: Dictionary = {}
+	var best_d := 100000.0
+	for w in workers:
+		if bool(w["suspended"]) or str(w["phase"]) == "stuck":
+			continue
+		var dist := 40.0
+		if str(w["area"]) == "shop":
+			dist = w["pos"].distance_to(reg["pos"])
+		if dist < best_d:
+			best_d = dist
+			best = w
+	if best.is_empty():
+		return
+	best["job"] = "shopkeep"
+	best["phase"] = "goto"
+	best["task"] = {"kind": "shop"}
+	best["dest"] = reg["pos"]
+	best["dest_area"] = "shop"
+	best["dest_floor"] = int(reg["floor"])
+	best["path"] = []
+	best["label"] = "to the counter"
 
 func _drop_gone() -> void:
 	for i in range(customers.size() - 1, -1, -1):

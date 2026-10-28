@@ -820,8 +820,11 @@ func _sync_actors() -> void:
 			var node2 := _actor(str(c["id"]), Color(0.72, 0.62, 0.48), 1.65, "", _pick(VILLAGERS, str(c["id"])))
 			node2.position = c["pos"]
 			_pose_actor(node2)
-			_face_model(node2, player.global_position)
-			_set_label(node2, str(c["type"]))
+			var face_at: Vector3 = c["dest"]
+			if node2.position.distance_to(face_at) < 0.35:
+				face_at = player.global_position
+			_face_model(node2, face_at)
+			_set_label(node2, session.customer_blurb(c))
 		for sigil in session.sigils:
 			if str(sigil["area"]) != area:
 				continue

@@ -23,7 +23,7 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 5. Tab opens the ledger: stock, spirit jobs, product designs, research, contracts, and prices.
 6. M opens the region map. Winning a guardian fight unlocks the next region. Losing returns you to the sanctuary checkpoint and leaves the shop alone.
 
-The shop starts dark. Walk to the light switch beside the front door and press E (or click the switch). That opens the day at 8:00 AM. The clock in the upper right runs until 9:00 PM, then the light goes out and customers leave. Press the switch again to close early, or the next morning to start another day. Customers do not come in while the light is off. The meadow keeps working either way.
+The shop starts dark. Walk to the light switch beside the front door and press E (or click the switch). That opens the day at 8:00 AM. The clock in the upper right runs until 9:00 PM, then the light goes out and customers leave. Press the switch again to close early, or the next morning to start another day. Customers do not come in while the light is off. While the shop is open, each customer walks to a stocked shelf, picks up one or more of that item, and may walk to another shelf for a different item. They then wait at the register until you or a spirit is there, pay, and walk back out the front door. The meadow keeps working either way.
 
 Order opens the supplier. Stock cards buy goods at half of fair price. They arrive in a box inside the front door, and buying more of the same thing stacks that box. With empty hands, click the box (or press E beside it) to pick it up, carry it to a shelf, and click the shelf to unload it. Fixture cards work the same way, except a click places one copy in the room. The Door button still opens doors while you are carrying a box.
 
@@ -33,18 +33,18 @@ Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 sp
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.6 (code 9). It targets Android 10 and newer, landscape, and does not request network permission. Code 9 installs over the 1.2.5 build.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.7 (code 10). It targets Android 10 and newer, landscape, and does not request network permission. Code 10 installs over the 1.2.6 build.
 
-Download: [ShamanShop-1.2.6.apk](https://gofile.io/d/d78zLzIV)
+Download: [ShamanShop-1.2.7.apk](https://gofile.io/d/apQ66Nyo)
 
-On the phone, open that page, tap **ShamanShop-1.2.6.apk**, then **Download**. The file name has to be the one with 1.2.6 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.6`. If it still says an older version, the old install is the one running.
+On the phone, open that page, tap **ShamanShop-1.2.7.apk**, then **Download**. The file name has to be the one with 1.2.7 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.7`. If it still says an older version, the old install is the one running.
 
 The file is 117,944,184 bytes. SHA-256 `26ecb1f042fe883ea5ad86aa639fcb077282cf0615db6d64b53eefb6475c6185`. Gofile's MD5 of the stored file is `fddaca6d02bd3aa6fa9dba15d2e0e3e1`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.6.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.7.apk
 ```
 
 ## Tests
