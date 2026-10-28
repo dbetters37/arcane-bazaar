@@ -252,7 +252,8 @@ func _toggle_book() -> void:
 		_show_page(current_page)
 
 func refresh() -> void:
-	bar.text = "Gold %d   Lv %d  xp %d/%d   Rep %d   %s" % [
+	bar.text = "v%s   Gold %d   Lv %d  xp %d/%d   Rep %d   %s" % [
+		ProjectSettings.get_setting("application/config/version"),
 		session.ledger.gold,
 		session.shop_level,
 		session.shop_xp,

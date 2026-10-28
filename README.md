@@ -33,13 +33,13 @@ Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 sp
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.3 (code 6). It targets Android 10 and newer, landscape, and does not request network permission. Code 6 installs over the 1.2.2 build.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.4 (code 7). It targets Android 10 and newer, landscape, and does not request network permission. Code 7 installs over the 1.2.3 build.
 
-Download: [ShamanShop.apk](https://gofile.io/d/MOT79VT5)
+Download: [ShamanShop-1.2.4.apk](https://gofile.io/d/kroGvLtz)
 
-On the phone, open that page, tap **ShamanShop.apk**, then **Download**. Allow the browser to install unknown apps when Android asks, and open the file. The package is signed with a debug key, so the system will warn that it is not from the Play Store.
+On the phone, open that page, tap **ShamanShop-1.2.4.apk**, then **Download**. The file name has to be the one with 1.2.4 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.4`.
 
-The file is 117,938,621 bytes. SHA-256 `2633dc8b843713df4c238ce9623a86904aeff2df404432b74da8b0caf4e0977a`. Gofile's MD5 of the stored file is `bd30543e68d7775d57d8734a7689c054`, which matches this export.
+The file is 117,938,813 bytes. SHA-256 `7e30b281e08a0366a9777649c2434af6f21af5ff394fba7825c9255c4d2932e9`. Gofile's MD5 of the stored file is `54459fc29844c7b9dfe532c6665dfe22`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
