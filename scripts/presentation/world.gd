@@ -39,6 +39,7 @@ var look_delta := Vector2.ZERO
 var screen_look := false
 var tap_pos := Vector2(-9999, -9999)
 var exhibit_dog: Node3D
+var surface_textures := {}
 
 const VILLAGERS := [
 	"res://assets/impact/characters/barnaby.glb",
@@ -399,21 +400,10 @@ func _teleport_player() -> void:
 	focus = player.global_position
 
 func _dress(area: String) -> void:
-	var tint := Color(0.34, 0.48, 0.28)
 	var size := 40.0
 	if area == "shop":
-		tint = Color(0.16, 0.13, 0.11)
 		size = 18.0
-	elif area == "forest":
-		tint = Color(0.16, 0.32, 0.18)
-	elif area == "crystal":
-		tint = Color(0.35, 0.4, 0.55)
-	elif area == "ember":
-		tint = Color(0.42, 0.24, 0.16)
-	elif area == "grove":
-		tint = Color(0.22, 0.32, 0.38)
 	elif area == "expedition":
-		tint = Color(0.22, 0.2, 0.24)
 		size = 16.0
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -433,9 +423,11 @@ func _dress(area: String) -> void:
 		ground.mesh = tool.commit()
 	else:
 		ground.mesh = plane
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
-	ground.material_override = mat
+	var ground_tex := _ground_texture(area)
+	var repeats := Vector3.ONE
+	if area == "shop" or area == "expedition":
+		repeats = Vector3(size * 0.24, size * 0.24, 1.0)
+	ground.material_override = _mat_tex(ground_tex, repeats, Color.WHITE)
 	areas[area].add_child(ground)
 	var body := StaticBody3D.new()
 	var col := CollisionShape3D.new()
@@ -454,12 +446,10 @@ func _quad(tool: SurfaceTool, area: String, x0: float, z0: float, step: float) -
 
 func _tri(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 	var n := (b - a).cross(c - a).normalized()
-	tool.set_normal(n)
-	tool.add_vertex(a)
-	tool.set_normal(n)
-	tool.add_vertex(b)
-	tool.set_normal(n)
-	tool.add_vertex(c)
+	for p in [a, b, c]:
+		tool.set_normal(n)
+		tool.set_uv(Vector2(p.x, p.z) * 0.12)
+		tool.add_vertex(p)
 
 func _height(area: String, x: float, z: float) -> float:
 	var h := sin(x * 0.09) * cos(z * 0.07) * 1.3
@@ -548,23 +538,33 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	box.size = Vector3(float(piece["w"]), float(piece["h"]), float(piece["d"]))
 	mesh.mesh = box
 	mesh.position = Vector3(0, float(piece["h"]) * 0.5, 0)
-	var mat := StandardMaterial3D.new()
-	var col: Color = kind_color.get(str(piece["kind"]), Color(0.5, 0.45, 0.4))
-	if str(piece["kind"]).begins_with("sigil"):
+	var kind := str(piece["kind"])
+	var col: Color = kind_color.get(kind, Color(0.5, 0.45, 0.4))
+	if kind.begins_with("sigil"):
 		col = Color(0.42, 0.75, 0.62)
-	mat.albedo_color = col
-	if str(piece["kind"]) == "impossible_door":
+	var tex_name := _kind_texture(kind)
+	var mat: StandardMaterial3D
+	if tex_name != "":
+		mat = _mat_tex(tex_name, Vector3(maxf(float(piece["w"]), 0.4), maxf(float(piece["h"]), 0.4), 1.0), Color.WHITE)
+	else:
+		mat = StandardMaterial3D.new()
+		mat.albedo_color = col
+	if kind == "impossible_door":
 		mat.emission_enabled = true
 		mat.emission = Color(0.2, 0.85, 0.7)
 		mat.emission_energy_multiplier = 0.8
 		mesh.set_meta("door", true)
+	if kind == "window":
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = col
 	if session.selection.has(piece["id"]):
-		mat.albedo_color = col.lightened(0.35)
+		mat.albedo_color = mat.albedo_color.lightened(0.25)
 	mesh.material_override = mat
 	root.add_child(mesh)
-	var prop := _prop_for(str(piece["kind"]))
+	var prop := _prop_for(kind)
 	if prop != "" and _attach_glb(root, prop, float(piece["h"]), ""):
 		mesh.visible = false
+		_fill_missing_textures(root, _tex("wood"))
 	if bool(piece.get("blocks", false)):
 		if bool(piece.get("passage", false)):
 			_side_collider(root, float(piece["w"]), float(piece["h"]), float(piece["d"]))
@@ -587,6 +587,72 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	label.pixel_size = 0.004
 	root.add_child(label)
 	return root
+
+func _tex(name: String) -> Texture2D:
+	if surface_textures.has(name):
+		return surface_textures[name]
+	var tex := load("res://assets/impact/textures/%s.png" % name) as Texture2D
+	surface_textures[name] = tex
+	return tex
+
+func _mat_tex(name: String, repeats: Vector3, tint: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	var tex := _tex(name)
+	if tex != null:
+		mat.albedo_texture = tex
+		mat.uv1_scale = repeats
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.roughness = 0.9
+	return mat
+
+func _ground_texture(area: String) -> String:
+	match area:
+		"shop":
+			return "wood"
+		"forest":
+			return "forest"
+		"grove":
+			return "moss"
+		"ember":
+			return "volcanic"
+		"crystal":
+			return "paleStone"
+		"expedition":
+			return "shadowFloor"
+		_:
+			return "grass"
+
+func _kind_texture(kind: String) -> String:
+	if kind == "road":
+		return "roadStone"
+	if kind == "roof":
+		return "bark"
+	if kind == "sanctuary":
+		return "moss"
+	if kind == "kiln" or kind == "forge":
+		return "volcanic"
+	if kind == "alchemy":
+		return "wet"
+	if kind == "window" or kind == "light" or kind == "impossible_door" or kind.begins_with("sigil"):
+		return ""
+	return "wood"
+
+func _fill_missing_textures(node: Node, tex: Texture2D) -> void:
+	if tex == null:
+		return
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null and mi.material_override == null:
+			for s in mi.mesh.get_surface_count():
+				var current := mi.get_active_material(s)
+				if current is StandardMaterial3D and (current as StandardMaterial3D).albedo_texture == null:
+					var copy := (current as StandardMaterial3D).duplicate() as StandardMaterial3D
+					copy.albedo_texture = tex
+					copy.albedo_color = Color.WHITE
+					mi.set_surface_override_material(s, copy)
+	for child in node.get_children():
+		_fill_missing_textures(child, tex)
 
 func _prop_for(kind: String) -> String:
 	if kind in ["decor", "kiln", "forge", "alchemy"]:
@@ -615,17 +681,16 @@ func _swing_door(piece: Dictionary) -> Node3D:
 	var h := float(piece["h"])
 	var d := float(piece["d"])
 	var open := bool(piece.get("open", false))
-	var wood: Color = kind_color.get("door", Color(0.42, 0.26, 0.14))
+	var door_tint := Color(0.82, 0.78, 0.72)
 	if session.selection.has(piece["id"]):
-		wood = wood.lightened(0.35)
+		door_tint = door_tint.lightened(0.3)
 	for side in [-1.0, 1.0]:
 		var post := MeshInstance3D.new()
 		var post_box := BoxMesh.new()
 		post_box.size = Vector3(0.28, h, maxf(d, 0.18))
 		post.mesh = post_box
 		post.position = Vector3(side * (w * 0.5 - 0.14), h * 0.5, 0)
-		var post_mat := StandardMaterial3D.new()
-		post_mat.albedo_color = wood.darkened(0.15)
+		var post_mat := _mat_tex("wood", Vector3(1.2, maxf(h, 0.4), 1.0), door_tint)
 		post.material_override = post_mat
 		root.add_child(post)
 		var post_body := StaticBody3D.new()
@@ -646,8 +711,7 @@ func _swing_door(piece: Dictionary) -> Node3D:
 	leaf_box.size = Vector3(leaf_w, h * 0.92, maxf(d * 0.85, 0.08))
 	leaf.mesh = leaf_box
 	leaf.position = Vector3(leaf_w * 0.5, h * 0.46, 0)
-	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = wood
+	var leaf_mat := _mat_tex("wood", Vector3(maxf(leaf_w, 0.4), maxf(h, 0.4), 1.0), door_tint.lightened(0.12))
 	leaf.material_override = leaf_mat
 	hinge.add_child(leaf)
 	if not open:
@@ -882,6 +946,7 @@ func _plant_trees(area: String, size: float) -> void:
 		root.rotation.y = ang
 		areas[area].add_child(root)
 		_attach_glb(root, str(paths[i % paths.size()]), 7.0, "")
+		_fill_missing_textures(root, _tex("bark"))
 
 func _find_anim(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
@@ -1329,7 +1394,9 @@ func _paint_stack(stack: Node, box: Dictionary) -> void:
 		var step := Node3D.new()
 		step.position = Vector3(0, float(i) * 0.42, 0)
 		stack.add_child(step)
-		if not _attach_glb(step, "res://assets/impact/props/crate.glb", 0.4, ""):
+		if _attach_glb(step, "res://assets/impact/props/crate.glb", 0.4, ""):
+			_fill_missing_textures(step, _tex("wood"))
+		else:
 			var mesh := MeshInstance3D.new()
 			var cube := BoxMesh.new()
 			cube.size = Vector3(0.62, 0.38, 0.62)
