@@ -19,6 +19,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_combat(session_script)
 	_save(session_script)
 	_storefront(session_script)
+	_stick()
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -530,3 +531,32 @@ func _input_wood(s) -> int:
 		if piece.has("station"):
 			n += s.ledger.count("in:" + str(piece["id"]), "wood")
 	return n
+
+func _stick() -> void:
+	var hud_script = load("res://scripts/presentation/hud.gd")
+	var stick = hud_script.MoveStick.new()
+	root.add_child(stick)
+	stick.position = Vector2(24, 400)
+	stick.size = Vector2(160, 160)
+	var center: Vector2 = stick.size * 0.5
+	var game = root.get_node("Game")
+	stick._begin(center)
+	stick._drag(center + Vector2(400, 0))
+	expect(game.touch_down("move_right"), "stick dragged right walks right")
+	expect(not game.touch_down("move_left"), "stick dragged right does not walk left")
+	stick._drag(stick.base)
+	expect(not game.touch_down("move_right") and not game.touch_down("move_left"), "finger back on the stick center stops")
+	stick._drag(center + Vector2(0, -200))
+	expect(game.touch_down("move_forward"), "stick dragged up walks forward")
+	stick.touch_index = 3
+	var release := InputEventScreenTouch.new()
+	release.index = 3
+	release.pressed = false
+	release.position = stick.get_global_transform_with_canvas() * (center + Vector2(0, -200))
+	stick._input(release)
+	expect(stick.touch_index == -1, "stick forgets the finger on release")
+	expect(not game.touch_down("move_forward"), "release outside the pad stops the stick")
+	expect(not game.touch_down("move_back"), "release clears back")
+	expect(not game.touch_down("move_left"), "release clears left")
+	expect(not game.touch_down("move_right"), "release clears right")
+	stick.queue_free()

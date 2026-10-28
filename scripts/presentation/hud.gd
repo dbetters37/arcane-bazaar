@@ -793,47 +793,100 @@ class FixtureSwatch extends Control:
 		draw_colored_polygon(PackedVector2Array([floor_b + top, floor_l + top, floor_t + top, floor_r + top]), tint.lightened(0.22))
 
 class MoveStick extends Control:
-	var origin := Vector2(80, 80)
+	const TRAVEL := 56.0
+	const RING := 68.0
+	var home := Vector2(80, 80)
+	var base := Vector2(80, 80)
 	var knob := Vector2(80, 80)
-	var dragging := false
+	var touch_index := -1
+	var mouse_held := false
 
 	func _ready() -> void:
 		custom_minimum_size = Vector2(160, 160)
 		mouse_filter = Control.MOUSE_FILTER_STOP
+		resized.connect(_park)
 
-	func _gui_input(event: InputEvent) -> void:
-		var pressed := false
-		var local := Vector2.ZERO
-		if event is InputEventScreenTouch:
-			pressed = event.pressed
-			local = event.position
-		elif event is InputEventScreenDrag:
-			pressed = true
-			local = event.position
-		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-			pressed = event.pressed
-			local = event.position
-		elif event is InputEventMouseMotion and dragging:
-			pressed = true
-			local = event.position
-		else:
-			return
-		accept_event()
-		if not pressed:
-			dragging = false
-			knob = origin
-			Game.set_stick(Vector2.ZERO)
+	func _park() -> void:
+		home = size * 0.5
+		if touch_index < 0 and not mouse_held:
+			base = home
+			knob = home
 			queue_redraw()
-			return
-		dragging = true
-		var delta := local - origin
-		if delta.length() > 64.0:
-			delta = delta.normalized() * 64.0
-		knob = origin + delta
-		Game.set_stick(delta / 64.0)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_release()
+
+	# Presses start on the pad. Drags and releases are read here so the finger
+	# can leave the pad without the last direction staying held.
+	func _input(event: InputEvent) -> void:
+		if event is InputEventScreenTouch:
+			if event.pressed and touch_index < 0 and _owns(event.position):
+				touch_index = event.index
+				_begin(_to_local(event.position))
+				get_viewport().set_input_as_handled()
+			elif not event.pressed and event.index == touch_index:
+				_release()
+				get_viewport().set_input_as_handled()
+		elif event is InputEventScreenDrag and event.index == touch_index:
+			_drag(_to_local(event.position))
+			get_viewport().set_input_as_handled()
+		elif touch_index >= 0 and (event is InputEventMouseButton or event is InputEventMouseMotion):
+			get_viewport().set_input_as_handled()
+		elif touch_index < 0 and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and _owns(event.position):
+				mouse_held = true
+				_begin(_to_local(event.position))
+				get_viewport().set_input_as_handled()
+			elif not event.pressed and mouse_held:
+				_release()
+				get_viewport().set_input_as_handled()
+		elif mouse_held and event is InputEventMouseMotion:
+			_drag(_to_local(event.position))
+			get_viewport().set_input_as_handled()
+
+	func _owns(global_pos: Vector2) -> bool:
+		return Rect2(Vector2.ZERO, size).has_point(_to_local(global_pos))
+
+	func _to_local(global_pos: Vector2) -> Vector2:
+		return get_global_transform_with_canvas().affine_inverse() * global_pos
+
+	func _begin(local: Vector2) -> void:
+		home = size * 0.5 if size.x > 1.0 else Vector2(80, 80)
+		base = _limit_base(local)
+		knob = base
+		Game.set_stick(Vector2.ZERO)
+		queue_redraw()
+
+	func _drag(local: Vector2) -> void:
+		var delta := local - base
+		if delta.length() > TRAVEL:
+			base = _limit_base(local - delta.normalized() * TRAVEL)
+			delta = local - base
+			if delta.length() > TRAVEL:
+				delta = delta.normalized() * TRAVEL
+		knob = base + delta
+		Game.set_stick(delta / TRAVEL)
+		queue_redraw()
+
+	func _limit_base(local_point: Vector2) -> Vector2:
+		var xform := get_global_transform_with_canvas()
+		var global_p := xform * local_point
+		var screen := get_viewport().get_visible_rect().size
+		global_p.x = clampf(global_p.x, RING, maxf(RING + 40.0, screen.x * 0.46))
+		global_p.y = clampf(global_p.y, RING, maxf(RING, screen.y - RING))
+		return xform.affine_inverse() * global_p
+
+	func _release() -> void:
+		touch_index = -1
+		mouse_held = false
+		home = size * 0.5 if size.x > 1.0 else home
+		base = home
+		knob = home
+		Game.set_stick(Vector2.ZERO)
 		queue_redraw()
 
 	func _draw() -> void:
-		draw_circle(origin, 68.0, Color(0.95, 0.91, 0.84, 0.16))
-		draw_arc(origin, 68.0, 0, TAU, 32, Color(0.93, 0.76, 0.38, 0.7), 2.0)
+		draw_circle(base, RING, Color(0.95, 0.91, 0.84, 0.16))
+		draw_arc(base, RING, 0, TAU, 32, Color(0.93, 0.76, 0.38, 0.7), 2.0)
 		draw_circle(knob, 26.0, Color(0.93, 0.76, 0.38, 0.9))

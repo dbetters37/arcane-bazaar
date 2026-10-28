@@ -33,18 +33,18 @@ Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 sp
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.5 (code 8). It targets Android 10 and newer, landscape, and does not request network permission. Code 8 installs over the 1.2.4 build.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.6 (code 9). It targets Android 10 and newer, landscape, and does not request network permission. Code 9 installs over the 1.2.5 build.
 
-Download: [ShamanShop-1.2.5.apk](https://gofile.io/d/pGJP45p6)
+Download: [ShamanShop-1.2.6.apk](https://gofile.io/d/d78zLzIV)
 
-On the phone, open that page, tap **ShamanShop-1.2.5.apk**, then **Download**. The file name has to be the one with 1.2.5 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.5`. If it still says `v1.2.4` or older, the old install is the one running.
+On the phone, open that page, tap **ShamanShop-1.2.6.apk**, then **Download**. The file name has to be the one with 1.2.6 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.6`. If it still says an older version, the old install is the one running.
 
-The file is 117,941,100 bytes. SHA-256 `fec9a6433ec645cb442901d91eea38c2d84bb1a688662fa0cccc687561713e52`. Gofile's MD5 of the stored file is `38f2c12f6752dfdd49ead329c9c7bb0f`, which matches this export.
+The file is 117,944,184 bytes. SHA-256 `26ecb1f042fe883ea5ad86aa639fcb077282cf0615db6d64b53eefb6475c6185`. Gofile's MD5 of the stored file is `fddaca6d02bd3aa6fa9dba15d2e0e3e1`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.5.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.6.apk
 ```
 
 ## Tests
