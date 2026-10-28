@@ -176,9 +176,9 @@ func _touch() -> void:
 	var stick := MoveStick.new()
 	stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	stick.offset_left = 24
-	stick.offset_top = -210
-	stick.offset_right = 184
 	stick.offset_bottom = -50
+	stick.offset_right = 24 + MoveStick.PAD
+	stick.offset_top = -50 - MoveStick.PAD
 	add_child(stick)
 	var pad := VBoxContainer.new()
 	pad.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -567,7 +567,7 @@ func _line(text: String) -> Label:
 func _catalog() -> void:
 	catalog = Panel.new()
 	catalog.set_anchors_preset(Control.PRESET_FULL_RECT)
-	catalog.offset_left = 200
+	catalog.offset_left = 24 + MoveStick.PAD + 16
 	catalog.offset_top = 92
 	catalog.offset_right = -16
 	catalog.offset_bottom = -116
@@ -858,16 +858,18 @@ class FixtureSwatch extends Control:
 		draw_colored_polygon(PackedVector2Array([floor_b + top, floor_l + top, floor_t + top, floor_r + top]), tint.lightened(0.22))
 
 class MoveStick extends Control:
-	const TRAVEL := 56.0
-	const RING := 68.0
-	var home := Vector2(80, 80)
-	var base := Vector2(80, 80)
-	var knob := Vector2(80, 80)
+	const PAD := 176.0 # 160 grown by 10 percent
+	const TRAVEL := 61.6
+	const RING := 74.8
+	const KNOB := 28.6
+	var home := Vector2(88, 88)
+	var base := Vector2(88, 88)
+	var knob := Vector2(88, 88)
 	var touch_index := -1
 	var mouse_held := false
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(160, 160)
+		custom_minimum_size = Vector2(PAD, PAD)
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		resized.connect(_park)
 
@@ -917,7 +919,7 @@ class MoveStick extends Control:
 		return get_global_transform_with_canvas().affine_inverse() * global_pos
 
 	func _begin(local: Vector2) -> void:
-		home = size * 0.5 if size.x > 1.0 else Vector2(80, 80)
+		home = size * 0.5 if size.x > 1.0 else Vector2(PAD * 0.5, PAD * 0.5)
 		base = _limit_base(local)
 		knob = base
 		Game.set_stick(Vector2.ZERO)
@@ -954,4 +956,4 @@ class MoveStick extends Control:
 	func _draw() -> void:
 		draw_circle(base, RING, Color(0.95, 0.91, 0.84, 0.16))
 		draw_arc(base, RING, 0, TAU, 32, Color(0.93, 0.76, 0.38, 0.7), 2.0)
-		draw_circle(knob, 26.0, Color(0.93, 0.76, 0.38, 0.9))
+		draw_circle(knob, KNOB, Color(0.93, 0.76, 0.38, 0.9))
