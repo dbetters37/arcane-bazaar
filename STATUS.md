@@ -18,6 +18,7 @@ Updated 28 Oct 2026, 8:30 AM Eastern. 412 simulation checks, 0 failures, plus th
 
 - Black Dog and the meadow Ahuizotl use the real Shaman Impact meshes. The other 23 spirits and the village masters are still procedural. Those files sit in Drive archives larger than the 10 MB download cap. See `docs/ASSET_REPORT.md`.
 - Phone play uses a stick, hold-to-repeat action buttons, and a drag-to-look gesture. The APK is landscape and immersive. It was not installed on a physical handset in this session.
+- The front-door light switch opens the day at 8:00 AM and closes it at 9:00 PM. Customers stay out while the light is off. The clock sits in the upper right. Order buys fixtures onto a stacked box inside the door; carry it and click to place. A scripted play of that loop, ordering a wood sigil, sawmill, and bench, reached day 10 with 5,275 gold of profit.
 - Regions other than the meadow are enterable after a guardian falls, with their own ground color, fog, and fight. They are not separate hand-built landscapes.
 - The player walks on a flat collision floor. Hills are visual. Stairs link the navigation grid (covered by a unit test) and do not move the player body between floors yet.
 - One area is visible at a time. Distant production is simulated, not rendered. There is no mesh LOD chain beyond that.

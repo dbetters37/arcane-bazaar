@@ -18,6 +18,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_edges(session_script)
 	_combat(session_script)
 	_save(session_script)
+	_storefront(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -130,6 +131,11 @@ func _production(session_script) -> void:
 	var refunded := int(s.stats["refunded"].get("wood", 0))
 	var added := int(s.ledger.added.get("wood", 0))
 	expect(harvested + granted + refunded == added, "wood conservation harvested+granted+refunded == added (%d+%d+%d vs %d)" % [harvested, granted, refunded, added])
+	expect(not s.shop_open(), "the shop stays dark until the light is switched on")
+	expect(s.customers.is_empty(), "customers stay away while the light is off")
+	expect(s.toggle_shop_light() == "open", "the front door light starts the day")
+	expect(s.shop_open(), "customers can come in once the day has started")
+	expect(absf(s.hour() - 8.0) < 0.05, "the clock starts at 8:00")
 	var gold_before: int = int(s.ledger.gold)
 	var xp_before: int = int(s.shop_xp)
 	var guard := 0
@@ -373,6 +379,60 @@ func _combat(session_script) -> void:
 	expect(loss.owned.has("kitsune"), "defeat does not kill the spirit")
 	expect(str(loss.view_area) == str(loss.checkpoint["area"]), "defeat returns to the checkpoint")
 	expect(loss.ledger.count("loc:" + _meadow_store(loss), "wood") == 4, "business stock survives the retreat")
+
+func _storefront(session_script) -> void:
+	var dark = session_script.new()
+	dark.new_game("kitsune")
+	dark.grant("loc:" + dark.shelf_id, "wooden_charm", 2)
+	for i in range(24):
+		dark.tick(1.0)
+	expect(dark.customers.is_empty(), "nobody shops before the day starts")
+	expect(not dark.light_on, "the front light begins off")
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var gold: int = int(shop.ledger.gold)
+	var first: Dictionary = shop.order_box("shelf", 1)
+	var second: Dictionary = shop.order_box("shelf", 2)
+	expect(bool(first.get("ok", false)) and bool(second.get("stacked", false)), "buying more of a fixture stacks the box")
+	expect(shop.deliveries.size() == 1 and int(shop.deliveries[0]["qty"]) == 3, "the door box holds every copy")
+	expect(shop.ledger.gold == gold - 30, "the order spends the shelf price once per copy")
+	expect(shop.grab_box(str(first["id"])) == "ok", "the box can be picked up")
+	var placed: Dictionary = shop.place_from_box(str(first["id"]), "shop", Vector3(0, 0, 1), 0, 0)
+	expect(bool(placed.get("ok", false)), "unpacking places the fixture (%s)" % str(placed.get("error", "")))
+	expect(shop.ledger.gold == gold - 30, "placing from the box does not charge again")
+	expect(int(placed.get("left", -1)) == 2, "the stack keeps the rest of the order")
+	var other: Dictionary = shop.order_box("decor", 1)
+	expect(shop.deliveries.size() == 2, "a different item gets its own box")
+	expect(bool(other.get("ok", false)), "decor can be ordered")
+	shop.start_day()
+	shop.content["economy"]["clock_scale"] = 8000
+	shop.tick(10.0)
+	expect(not shop.day_running, "the day ends at 9:00 PM")
+	expect(not shop.light_on, "the light switches itself off at closing")
+	expect(absf(shop.hour() - 21.0) < 0.05, "the clock stops at 9:00")
+	expect(shop.toggle_shop_light() == "open", "the switch opens the next morning")
+	expect(shop.day_number == 2, "the next morning is day 2")
+	expect(absf(shop.hour() - 8.0) < 0.05, "the next day starts at 8:00")
+	var rush = session_script.new()
+	rush.new_game("selkie")
+	rush.grant("loc:" + rush.shelf_id, "wooden_charm", 3)
+	rush.start_day()
+	var saw := false
+	for i in range(30):
+		rush.tick(1.0)
+		if not rush.customers.is_empty():
+			saw = true
+			break
+	expect(saw, "customers walk in after the light is on")
+	var held = session_script.new()
+	held.new_game("kitsune")
+	held.grant("loc:" + held.shelf_id, "wooden_charm", 1)
+	held.start_day()
+	held.spawn_test_customer()
+	expect(held._available(held.get_piece(held.shelf_id), "wooden_charm") == 0, "a browsing customer reserves the charm")
+	held.end_day("switch")
+	held.tick(1.0)
+	expect(held._available(held.get_piece(held.shelf_id), "wooden_charm") == 1, "closing the shop frees the reserved charm")
 
 func _save(session_script) -> void:
 	var s = session_script.new()

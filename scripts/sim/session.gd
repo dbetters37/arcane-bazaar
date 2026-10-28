@@ -4,7 +4,9 @@ extends RefCounted
 ## Persistent shop simulation. Presentation reads this state.
 ## Ticking does not depend on which area is on screen.
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
+const DAY_OPEN_HOUR := 8.0
+const DAY_CLOSE_HOUR := 21.0
 
 var content: Dictionary = {}
 var spirits: Dictionary = {}
@@ -37,7 +39,18 @@ var grants_pending: int = 0
 var shop_level: int = 1
 var shop_xp: int = 0
 var reputation: int = 12
-var hours := {"open": 8, "close": 20, "always": false, "closed": false}
+var hours := {"open": 8, "close": 21, "always": false, "closed": false}
+var day_running := false
+var light_on := false
+var day_number := 0
+var day_earned := 0
+var day_spent := 0
+var gold_earned := 0
+var gold_spent := 0
+var deliveries: Array = []
+var carried_box := ""
+var day_reports: Array = []
+var switch_pos := Vector3(1.55, 0, -5.45)
 var price_overrides: Dictionary = {}
 var markups: Dictionary = {}
 var perks: Dictionary = {}
@@ -134,7 +147,10 @@ func new_game(spirit_id: String) -> String:
 		regions_state[str(key)] = {"unlocked": bool(reg.get("unlocked", false))}
 	ledger.gold = int(content["economy"]["start_gold"])
 	reputation = int(content["economy"]["start_reputation"])
-	game_seconds = 9.0 * 3600.0
+	game_seconds = DAY_OPEN_HOUR * 3600.0
+	day_running = false
+	light_on = false
+	day_number = 0
 	owned = [spirit_id]
 	_build_starter()
 	_add_worker(spirit_id, "meadow", Vector3(1, 0, 2))
@@ -148,7 +164,7 @@ func new_game(spirit_id: String) -> String:
 		{"id": "keep_charm", "kind": "maintain", "item": "wooden_charm", "qty": 4},
 	]
 	contracts = [_make_contract("village_charms", "Village charm order", "wooden_charm", 2, "common", 48, 24, 3, false)]
-	_post("The meadow door is at the back of the shop. Place a wood sigil and your spirit will bring the first wood in.")
+	_post("The shop is dark. The light switch by the front door opens the day at 8:00 AM and closes it at 9:00 PM.")
 	started = true
 	_rebuild_nav()
 	return "ok"
@@ -196,6 +212,16 @@ func _reset() -> void:
 	portal_id = ""
 	sanctuary_id = ""
 	shelf_id = ""
+	day_running = false
+	light_on = false
+	day_number = 0
+	day_earned = 0
+	day_spent = 0
+	gold_earned = 0
+	gold_spent = 0
+	deliveries.clear()
+	carried_box = ""
+	day_reports.clear()
 
 func _build_starter() -> void:
 	for x in range(-6, 8, 2):
@@ -247,8 +273,7 @@ func tick(dt: float) -> void:
 
 func _substep(dt: float) -> void:
 	sim_time += dt
-	var scale := float(content["economy"].get("clock_scale", 48))
-	game_seconds += dt * scale
+	_advance_clock(dt)
 	_regen(dt)
 	_tick_workers(dt)
 	_tick_stations(dt)
@@ -1855,7 +1880,212 @@ func design_product(product_name: String, parts: Dictionary) -> Dictionary:
 func hour() -> float:
 	return fmod(game_seconds / 3600.0, 24.0)
 
+func clock_label() -> String:
+	var h := hour()
+	var hh := int(h)
+	var mm := int(fmod(h, 1.0) * 60.0)
+	var suffix := "AM" if hh < 12 else "PM"
+	var shown := hh % 12
+	if shown == 0:
+		shown = 12
+	var state := "Open" if shop_open() else "Closed"
+	var day_label := "Lights off" if day_number == 0 else "Day %d" % day_number
+	return "%s\n%d:%02d %s\n%s" % [day_label, shown, mm, suffix, state]
+
+func net_profit() -> int:
+	return ledger.gold - int(content["economy"].get("start_gold", 0))
+
+func _advance_clock(dt: float) -> void:
+	if not day_running:
+		return
+	var scale := float(content["economy"].get("clock_scale", 48))
+	var tod := fmod(game_seconds, 86400.0)
+	var room := DAY_CLOSE_HOUR * 3600.0 - tod
+	if room <= 0.0:
+		end_day("nine")
+		return
+	var step := dt * scale
+	if step >= room:
+		game_seconds += room
+		end_day("nine")
+	else:
+		game_seconds += step
+
+func _snap_to_morning() -> void:
+	var add := DAY_OPEN_HOUR - hour()
+	if add < 0.02:
+		add += 24.0
+	game_seconds += add * 3600.0
+
+func start_day() -> String:
+	if day_running:
+		return "already open"
+	if day_number > 0:
+		_snap_to_morning()
+	day_number += 1
+	day_running = true
+	light_on = true
+	day_earned = 0
+	day_spent = 0
+	hours["open"] = int(DAY_OPEN_HOUR)
+	hours["close"] = int(DAY_CLOSE_HOUR)
+	hours["closed"] = false
+	hours["always"] = false
+	_post("The shop light is on. Day %d starts at 8:00 AM." % day_number)
+	return "ok"
+
+func end_day(reason: String = "closed") -> String:
+	if not day_running:
+		light_on = false
+		return "already closed"
+	day_running = false
+	light_on = false
+	var report := {
+		"day": day_number,
+		"earned": day_earned,
+		"spent": day_spent,
+		"profit": day_earned - day_spent,
+		"gold": ledger.gold,
+		"reason": reason,
+	}
+	day_reports.append(report)
+	if reason == "nine":
+		_post("9:00 PM. The light goes out. Day %d took in %d gold." % [day_number, day_earned])
+	else:
+		_post("The light is off. Day %d took in %d gold." % [day_number, day_earned])
+	return "ok"
+
+func toggle_shop_light() -> String:
+	if day_running:
+		end_day("switch")
+		return "closed"
+	return "open" if start_day() == "ok" else "closed"
+
+func catalog_kinds() -> Array:
+	var kinds: Array = content["pieces"].keys()
+	kinds.sort()
+	var out: Array = []
+	for kind in kinds:
+		if str(kind) in ["impossible_door", "sanctuary"]:
+			continue
+		var spec: Dictionary = content["pieces"][kind]
+		if spec.has("unlock") and not unlocked.has(str(spec["unlock"])):
+			continue
+		out.append(str(kind))
+	return out
+
+func order_box(kind: String, qty: int = 1) -> Dictionary:
+	if qty < 1:
+		return {"ok": false, "error": "nothing to order"}
+	if not content["pieces"].has(kind):
+		return {"ok": false, "error": "unknown piece"}
+	if str(kind) in ["impossible_door", "sanctuary"]:
+		return {"ok": false, "error": "not for sale"}
+	var spec: Dictionary = content["pieces"][kind]
+	if spec.has("unlock") and not unlocked.has(str(spec["unlock"])):
+		return {"ok": false, "error": "locked"}
+	var cost := int(spec.get("cost", 0)) * qty
+	if ledger.gold < cost:
+		return {"ok": false, "error": "not enough gold"}
+	if cost > 0:
+		ledger.spend(cost)
+	gold_spent += cost
+	if day_running:
+		day_spent += cost
+	for box in deliveries:
+		if str(box["kind"]) == kind and not bool(box["carried"]):
+			box["qty"] = int(box["qty"]) + qty
+			_post("%d more %s stacked on the box by the door." % [qty, spec["name"]])
+			return {"ok": true, "id": str(box["id"]), "stacked": true, "qty": int(box["qty"]), "error": ""}
+	var box := {
+		"id": _nid("box"),
+		"kind": kind,
+		"name": str(spec["name"]),
+		"qty": qty,
+		"pos": _dock_pos(),
+		"carried": false,
+	}
+	deliveries.append(box)
+	_post("%s arrived in a box by the front door." % spec["name"])
+	return {"ok": true, "id": str(box["id"]), "stacked": false, "qty": qty, "error": ""}
+
+func _dock_pos() -> Vector3:
+	var n := 0
+	for box in deliveries:
+		if not bool(box["carried"]):
+			n += 1
+	return Vector3(-2.2 + float(n % 4) * 1.15, 0, -4.55 - float(n / 4) * 0.85)
+
+func get_delivery(id: String) -> Dictionary:
+	for box in deliveries:
+		if str(box["id"]) == id:
+			return box
+	return {}
+
+func nearest_delivery(at: Vector3, radius: float) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := radius
+	for box in deliveries:
+		if bool(box["carried"]):
+			continue
+		var d: float = at.distance_to(box["pos"])
+		if d <= best_d:
+			best_d = d
+			best = box
+	return best
+
+func grab_box(id: String) -> String:
+	var box := get_delivery(id)
+	if box.is_empty():
+		return "no box"
+	if carried_box != "" and carried_box != id:
+		return "already carrying a box"
+	box["carried"] = true
+	carried_box = id
+	return "ok"
+
+func drop_carried(at: Vector3) -> void:
+	var box := get_delivery(carried_box)
+	carried_box = ""
+	if box.is_empty():
+		return
+	box["carried"] = false
+	box["pos"] = Vector3(at.x, 0, at.z)
+
+func follow_carried(at: Vector3) -> void:
+	var box := get_delivery(carried_box)
+	if box.is_empty():
+		carried_box = ""
+		return
+	box["pos"] = Vector3(at.x + 0.45, 0, at.z + 0.15)
+
+func place_from_box(id: String, area: String, pos: Vector3, rot: int = 0, floor: int = 0) -> Dictionary:
+	var box := get_delivery(id)
+	if box.is_empty():
+		return {"ok": false, "error": "no box"}
+	if carried_box != id:
+		return {"ok": false, "error": "pick the box up first"}
+	if int(box["qty"]) <= 0:
+		return {"ok": false, "error": "empty"}
+	var placed: Dictionary = place_piece(str(box["kind"]), area, pos, rot, floor, false)
+	if not bool(placed.get("ok", false)):
+		return placed
+	box["qty"] = int(box["qty"]) - 1
+	var left := int(box["qty"])
+	if left <= 0:
+		_remove_delivery(id)
+	return {"ok": true, "id": str(placed.get("id", "")), "left": left, "error": ""}
+
+func _remove_delivery(id: String) -> void:
+	if carried_box == id:
+		carried_box = ""
+	for i in range(deliveries.size() - 1, -1, -1):
+		if str(deliveries[i]["id"]) == id:
+			deliveries.remove_at(i)
+
 func shop_open() -> bool:
+	if not day_running or not light_on:
+		return false
 	if bool(hours["closed"]):
 		return false
 	if bool(hours["always"]):
@@ -1904,8 +2134,10 @@ func _tick_customers(dt: float) -> void:
 	if not shop_open():
 		for c in customers:
 			if str(c["phase"]) != "leave":
+				_release_hold(c)
 				c["phase"] = "leave"
 				c["dest"] = street_inside + Vector3(0, 0, -3)
+				c["path"] = []
 		_move_customers(dt)
 		_drop_gone()
 		return
@@ -2033,9 +2265,9 @@ func _move_customers(dt: float) -> void:
 			else:
 				if str(c["phase"]) != "leave":
 					_note_once("A customer cannot reach a shop fixture.")
-					_release_hold(c)
-					c["phase"] = "leave"
-					c["gone"] = true
+				_release_hold(c)
+				c["phase"] = "leave"
+				c["gone"] = true
 				continue
 		var path: Array = c["path"]
 		var idx := int(c["path_i"])
@@ -2094,6 +2326,8 @@ func _complete_sale(c: Dictionary) -> void:
 	_release_hold(c)
 	var price := int(c["price"])
 	ledger.earn(price)
+	gold_earned += price
+	day_earned += price
 	var spec: Dictionary = content["items"].get(_base(item), {})
 	add_shop_xp(int(spec.get("xp", 8)))
 	reputation = mini(100, reputation + 1)
@@ -2113,6 +2347,7 @@ func _release_hold(c: Dictionary) -> void:
 	if item == "":
 		return
 	piece["holds"][item] = maxi(0, int(piece["holds"].get(item, 0)) - 1)
+	c["item"] = ""
 
 func _drop_gone() -> void:
 	for i in range(customers.size() - 1, -1, -1):
@@ -3107,6 +3342,16 @@ func to_dict() -> Dictionary:
 		"shop_xp": shop_xp,
 		"reputation": reputation,
 		"hours": hours.duplicate(),
+		"day_running": day_running,
+		"light_on": light_on,
+		"day_number": day_number,
+		"day_earned": day_earned,
+		"day_spent": day_spent,
+		"gold_earned": gold_earned,
+		"gold_spent": gold_spent,
+		"carried_box": carried_box,
+		"deliveries": _pack_deliveries(),
+		"day_reports": day_reports.duplicate(true),
 		"price_overrides": price_overrides.duplicate(),
 		"markups": markups.duplicate(),
 		"perks": perks.duplicate(),
@@ -3138,6 +3383,14 @@ func _extra_items() -> Dictionary:
 		if str(key).begins_with("product_"):
 			extra[key] = content["items"][key]
 	return extra
+
+func _pack_deliveries() -> Array:
+	var rows: Array = []
+	for box in deliveries:
+		var row: Dictionary = (box as Dictionary).duplicate(true)
+		row["pos"] = _v3_to(box["pos"])
+		rows.append(row)
+	return rows
 
 func _pack_pieces() -> Array:
 	var rows: Array = []
@@ -3266,6 +3519,19 @@ func _apply_save(data: Dictionary) -> void:
 	shop_xp = int(data.get("shop_xp", 0))
 	reputation = int(data.get("reputation", 0))
 	hours = data.get("hours", hours)
+	day_running = bool(data.get("day_running", false))
+	light_on = bool(data.get("light_on", false))
+	day_number = int(data.get("day_number", 0))
+	day_earned = int(data.get("day_earned", 0))
+	day_spent = int(data.get("day_spent", 0))
+	gold_earned = int(data.get("gold_earned", 0))
+	gold_spent = int(data.get("gold_spent", 0))
+	carried_box = str(data.get("carried_box", ""))
+	day_reports = data.get("day_reports", [])
+	for row in data.get("deliveries", []):
+		var box: Dictionary = row.duplicate(true)
+		box["pos"] = _v3(row["pos"])
+		deliveries.append(box)
 	price_overrides = data.get("price_overrides", {})
 	markups = data.get("markups", {})
 	perks = data.get("perks", {})

@@ -4,7 +4,7 @@ var world
 var session
 var bar: Label
 var alerts: Label
-var toast: Label
+var toast_label: Label
 var notebook: Panel
 var pages := {}
 var page_box: VBoxContainer
@@ -16,45 +16,75 @@ var touch_row: HBoxContainer
 var current_page := "overview"
 var build_sig := ""
 var map_dirty := true
+var clock_label: Label
+var catalog: Panel
+var catalog_grid: GridContainer
+var catalog_sig := ""
+var report_panel: Panel
+var seen_reports := 0
 
 func setup(owner) -> void:
 	world = owner
 	session = world.session
 	layer = 10
 	_bar()
+	_clock()
 	_alerts()
 	_notebook()
+	_catalog()
+	_day_report()
 	_build_rail()
 	_pause()
 	_map()
 	_combat()
 	_touch()
-	toast = Label.new()
-	toast.position = Vector2(24, 640)
-	toast.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
-	toast.add_theme_font_size_override("font_size", 18)
-	add_child(toast)
+	toast_label = Label.new()
+	toast_label.position = Vector2(24, 640)
+	toast_label.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	toast_label.add_theme_font_size_override("font_size", 18)
+	add_child(toast_label)
 
 func _bar() -> void:
 	var panel := Panel.new()
 	panel.position = Vector2(8, 8)
-	panel.size = Vector2(1264, 36)
+	panel.size = Vector2(1000, 36)
 	add_child(panel)
 	bar = Label.new()
 	bar.position = Vector2(16, 14)
-	bar.size = Vector2(1100, 24)
+	bar.size = Vector2(620, 24)
 	bar.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	add_child(bar)
 	var row := HBoxContainer.new()
-	row.position = Vector2(820, 12)
+	row.position = Vector2(520, 12)
 	row.add_theme_constant_override("separation", 6)
 	add_child(row)
+	row.add_child(_small("Order", func() -> void: _toggle_catalog()))
 	row.add_child(_small("Build", func() -> void: world.build_mode = not world.build_mode))
 	row.add_child(_small("Ledger", func() -> void: _toggle_book()))
 	row.add_child(_small("Map", func() -> void: map_panel.visible = not map_panel.visible))
 	row.add_child(_small("Camera", func() -> void:
 		session.camera_mode = "iso" if session.camera_mode == "third" else "third"
 	))
+
+func _clock() -> void:
+	var panel := Panel.new()
+	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	panel.offset_left = -196
+	panel.offset_top = 8
+	panel.offset_right = -8
+	panel.offset_bottom = 92
+	add_child(panel)
+	clock_label = Label.new()
+	clock_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	clock_label.offset_left = -188
+	clock_label.offset_top = 12
+	clock_label.offset_right = -16
+	clock_label.offset_bottom = 88
+	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	clock_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	clock_label.add_theme_font_size_override("font_size", 22)
+	clock_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	add_child(clock_label)
 
 func _alerts() -> void:
 	alerts = Label.new()
@@ -180,7 +210,11 @@ func toggle_map() -> void:
 	map_dirty = true
 
 func toast_text(text: String) -> void:
-	toast.text = text
+	toast(text)
+
+func toast(text: String) -> void:
+	if toast_label != null:
+		toast_label.text = text
 
 func _toggle_book() -> void:
 	notebook.visible = not notebook.visible
@@ -188,25 +222,30 @@ func _toggle_book() -> void:
 		_show_page(current_page)
 
 func refresh() -> void:
-	var hour: float = float(session.hour())
-	var open_txt := "open" if session.shop_open() else "closed"
-	bar.text = "Gold %d   Lv %d  xp %d/%d   Rep %d   %02d:%02d %s   %s   %s" % [
+	bar.text = "Gold %d   Lv %d  xp %d/%d   Rep %d   %s" % [
 		session.ledger.gold,
 		session.shop_level,
 		session.shop_xp,
 		session._xp_need(),
 		session.reputation,
-		int(hour),
-		int(fmod(hour, 1.0) * 60.0),
-		open_txt,
 		session.view_area,
-		session.camera_mode,
 	]
+	if clock_label != null:
+		clock_label.text = session.clock_label()
+		clock_label.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38) if session.light_on else Color(0.95, 0.91, 0.84))
 	var lines: Array = []
 	for row in session.problems.slice(0, 4):
 		lines.append(str(row))
-	if world.near_door:
+	if session.carried_box != "":
+		lines.append("Click places one from the box. E sets it down.")
+	elif world.near_box:
+		lines.append("E — pick up the delivery box")
+	elif world.near_switch:
+		lines.append("E — light switch by the front door")
+	elif world.near_door:
 		lines.append("E — step through the meadow door")
+	if not session.day_running and session.view_area == "shop":
+		lines.append("Customers wait until the shop light is on.")
 	if str(session.combat.get("result", "")) != "":
 		lines.append("The fight is over. E returns you to work.")
 	for msg in session.messages.slice(maxi(0, session.messages.size() - 2), session.messages.size()):
@@ -215,6 +254,8 @@ func refresh() -> void:
 	_refresh_build()
 	_refresh_map()
 	_refresh_combat()
+	_refresh_catalog()
+	_refresh_report()
 
 func _refresh_build() -> void:
 	build_rail.visible = world.build_mode
@@ -498,6 +539,145 @@ func _line(text: String) -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	return l
+
+func _catalog() -> void:
+	catalog = Panel.new()
+	catalog.set_anchors_preset(Control.PRESET_FULL_RECT)
+	catalog.offset_left = 36
+	catalog.offset_top = 64
+	catalog.offset_right = -36
+	catalog.offset_bottom = -16
+	catalog.visible = false
+	add_child(catalog)
+	var title := Label.new()
+	title.text = "Supplier. Bought fixtures arrive in a box inside the front door."
+	title.position = Vector2(16, 10)
+	title.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	catalog.add_child(title)
+	var close := _small("Close", func() -> void: catalog.visible = false)
+	close.position = Vector2(16, 36)
+	catalog.add_child(close)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 12
+	scroll.offset_top = 72
+	scroll.offset_right = -12
+	scroll.offset_bottom = -12
+	catalog.add_child(scroll)
+	catalog_grid = GridContainer.new()
+	catalog_grid.columns = 4
+	catalog_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	catalog_grid.add_theme_constant_override("h_separation", 12)
+	catalog_grid.add_theme_constant_override("v_separation", 12)
+	scroll.add_child(catalog_grid)
+
+func _toggle_catalog() -> void:
+	catalog.visible = not catalog.visible
+	if catalog.visible:
+		catalog_sig = ""
+		_refresh_catalog()
+
+func _refresh_catalog() -> void:
+	if catalog == null or not catalog.visible:
+		return
+	var width := get_viewport().get_visible_rect().size.x
+	catalog_grid.columns = 2 if width < 900.0 else 4
+	var sig := "%d:%d" % [session.ledger.gold, session.unlocked.size()]
+	if sig == catalog_sig:
+		return
+	catalog_sig = sig
+	for child in catalog_grid.get_children():
+		child.queue_free()
+	for kind in session.catalog_kinds():
+		catalog_grid.add_child(_catalog_card(str(kind)))
+
+func _catalog_card(kind: String) -> Panel:
+	var spec: Dictionary = session.content["pieces"][kind]
+	var card := Panel.new()
+	card.custom_minimum_size = Vector2(176, 248)
+	var box := VBoxContainer.new()
+	box.position = Vector2(8, 8)
+	box.custom_minimum_size = Vector2(160, 230)
+	card.add_child(box)
+	var swatch := FixtureSwatch.new()
+	swatch.tint = world.piece_color(kind)
+	swatch.size3 = Vector3(float(spec.get("w", 1)), float(spec.get("h", 1)), float(spec.get("d", 1)))
+	swatch.custom_minimum_size = Vector2(160, 108)
+	box.add_child(swatch)
+	var title_label := Label.new()
+	title_label.text = str(spec["name"])
+	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	box.add_child(title_label)
+	var price := Label.new()
+	price.text = "%d gold" % int(spec.get("cost", 0))
+	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	box.add_child(price)
+	var qty := SpinBox.new()
+	qty.min_value = 1
+	qty.max_value = 20
+	qty.value = 1
+	qty.custom_minimum_size = Vector2(140, 28)
+	box.add_child(qty)
+	var buy := _small("Buy", func() -> void:
+		var res: Dictionary = session.order_box(kind, int(qty.value))
+		if bool(res.get("ok", false)):
+			var where := "stacked on the box by the door" if bool(res.get("stacked", false)) else "in a box by the front door"
+			toast("Bought %s. It is %s." % [spec["name"], where])
+			catalog_sig = ""
+		else:
+			toast(str(res.get("error", "cannot buy")))
+	)
+	box.add_child(buy)
+	return card
+
+func _day_report() -> void:
+	report_panel = Panel.new()
+	report_panel.position = Vector2(390, 160)
+	report_panel.size = Vector2(420, 220)
+	report_panel.visible = false
+	add_child(report_panel)
+
+func _refresh_report() -> void:
+	if session.day_reports.size() <= seen_reports:
+		return
+	seen_reports = session.day_reports.size()
+	var report: Dictionary = session.day_reports.back()
+	for child in report_panel.get_children():
+		child.queue_free()
+	var box := VBoxContainer.new()
+	box.position = Vector2(16, 12)
+	box.custom_minimum_size = Vector2(388, 190)
+	report_panel.add_child(box)
+	box.add_child(_caption("Day %d closed" % int(report["day"])))
+	box.add_child(_line("Took in %d gold" % int(report["earned"])))
+	box.add_child(_line("Spent %d gold on orders" % int(report["spent"])))
+	box.add_child(_line("Day profit %d    cash %d" % [int(report["profit"]), int(report["gold"])]))
+	box.add_child(_line("Career profit %d" % session.net_profit()))
+	box.add_child(_small("Close", func() -> void: report_panel.visible = false))
+	report_panel.visible = true
+
+class FixtureSwatch extends Control:
+	var tint := Color(0.55, 0.4, 0.25)
+	var size3 := Vector3(1, 1, 1)
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(160, 108)
+
+	func _draw() -> void:
+		var origin := Vector2(size.x * 0.5, size.y * 0.82)
+		var sx := clampf(size3.x, 0.25, 3.2) * 18.0
+		var sy := clampf(size3.z, 0.25, 3.2) * 12.0
+		var sh := clampf(size3.y, 0.15, 3.2) * 26.0
+		var floor_l := origin + Vector2(-sx, -sy * 0.35)
+		var floor_r := origin + Vector2(sx, -sy * 0.35)
+		var floor_b := origin + Vector2(0, sy * 0.15)
+		var floor_t := origin + Vector2(0, -sy)
+		draw_colored_polygon(PackedVector2Array([floor_b, floor_r, floor_t, floor_l]), tint.darkened(0.45))
+		var top := Vector2(0, -sh)
+		draw_colored_polygon(PackedVector2Array([floor_b, floor_r, floor_r + top, floor_b + top]), tint)
+		draw_colored_polygon(PackedVector2Array([floor_b, floor_l, floor_l + top, floor_b + top]), tint.darkened(0.22))
+		draw_colored_polygon(PackedVector2Array([floor_b + top, floor_l + top, floor_t + top, floor_r + top]), tint.lightened(0.22))
 
 class MoveStick extends Control:
 	var origin := Vector2(80, 80)

@@ -18,6 +18,12 @@ var build_kind := "decor"
 var build_rot := 0
 var paused := false
 var near_door := false
+var near_switch := false
+var near_box := false
+var shop_bulb: OmniLight3D
+var switch_button: MeshInstance3D
+var switch_glow: StandardMaterial3D
+var delivery_nodes := {}
 var hud
 var piece_sig := ""
 var ghost: MeshInstance3D
@@ -82,6 +88,7 @@ func _ready() -> void:
 		areas[area] = node
 		_dress(area)
 	_place_impact_creatures()
+	_place_shop_switch()
 	ghost = MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(1, 1, 1)
@@ -138,6 +145,8 @@ func _process(delta: float) -> void:
 		session.tick(delta)
 	_sync_area()
 	_sync_pieces()
+	_sync_switch()
+	_sync_deliveries()
 	_sync_actors()
 	_sync_exhibits()
 	_routes()
@@ -162,9 +171,9 @@ func _play(delta: float) -> void:
 		focus = player.global_position
 	if Game.just("rotate_piece"):
 		build_rot = (build_rot + 1) % 4
-	if Game.just("interact") and near_door:
-		session.cross_door()
-		_teleport_player()
+	if Game.just("interact") and not _typing():
+		_use_interact()
+	session.follow_carried(player.global_position)
 	if Game.just("delete_piece") and not _typing():
 		for id in session.selection.duplicate():
 			session.delete_piece(str(id))
@@ -173,7 +182,18 @@ func _play(delta: float) -> void:
 		session.copy_selection()
 	if Game.just("paste_layout") and not _typing() and not session.blueprints.is_empty():
 		session.paste_blueprint(session.blueprints.back(), Vector3(2, 0, 2))
-	if build_mode and Game.just("attack") and not _over_ui():
+	if session.carried_box == "" and not build_mode and Game.just("attack") and not _over_ui() and session.view_area == "shop" and player.global_position.distance_to(session.switch_pos) < 1.55:
+		var state: String = session.toggle_shop_light()
+		hud.toast("Shop light on. The day starts at 8:00 AM." if state == "open" else "Shop light off. The day has stopped.")
+	elif session.carried_box != "" and Game.just("attack") and not _over_ui():
+		var carried_hit := _ground_hit()
+		var unpacked: Dictionary = session.place_from_box(session.carried_box, _build_area(), carried_hit, build_rot, session.player_floor)
+		if not bool(unpacked.get("ok", false)):
+			hud.toast(str(unpacked.get("error", "cannot place")))
+		else:
+			var left := int(unpacked.get("left", 0))
+			hud.toast("Placed. %d left in the box." % left if left > 0 else "Placed. The box is empty.")
+	elif build_mode and Game.just("attack") and not _over_ui():
 		var hit := _ground_hit()
 		var res: Dictionary = session.place_piece(build_kind, _build_area(), hit, build_rot, session.player_floor, true)
 		if not bool(res.get("ok", false)):
@@ -189,9 +209,14 @@ func _play(delta: float) -> void:
 			session.toggle_selection(str(picked["id"]), Input.is_key_pressed(KEY_SHIFT))
 	_camera()
 	near_door = false
+	near_switch = false
+	near_box = false
 	var door: Dictionary = session.get_piece(session.portal_id)
 	if not door.is_empty() and str(door["area"]) == session.view_area:
 		near_door = player.global_position.distance_to(door["pos"]) < 2.4
+	if session.view_area == "shop":
+		near_switch = player.global_position.distance_to(session.switch_pos) < 1.55
+		near_box = not session.nearest_delivery(player.global_position, 1.7).is_empty()
 
 func _combat(delta: float) -> void:
 	var move := Vector3.ZERO
@@ -811,11 +836,180 @@ func _routes() -> void:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		route.material_override = mat
 
+func piece_color(kind: String) -> Color:
+	if str(kind).begins_with("sigil"):
+		return Color(0.42, 0.75, 0.62)
+	return kind_color.get(kind, Color(0.55, 0.42, 0.3))
+
+func _use_interact() -> void:
+	if session.carried_box != "":
+		session.drop_carried(player.global_position)
+		hud.toast("Box set down.")
+		return
+	if session.view_area == "shop":
+		var box: Dictionary = session.nearest_delivery(player.global_position, 1.7)
+		if not box.is_empty():
+			var grabbed: String = session.grab_box(str(box["id"]))
+			if grabbed == "ok":
+				build_mode = false
+				hud.toast("Carrying %s ×%d. Click places one. E sets the box down." % [box["name"], int(box["qty"])])
+			else:
+				hud.toast(grabbed)
+			return
+		if player.global_position.distance_to(session.switch_pos) < 1.55:
+			var state: String = session.toggle_shop_light()
+			hud.toast("Shop light on. The day starts at 8:00 AM." if state == "open" else "Shop light off. The day has stopped.")
+			return
+	var door: Dictionary = session.get_piece(session.portal_id)
+	if not door.is_empty() and str(door["area"]) == session.view_area and player.global_position.distance_to(door["pos"]) < 2.4:
+		session.cross_door()
+		_teleport_player()
+
+func _place_shop_switch() -> void:
+	var shop: Node3D = areas["shop"]
+	var plate := MeshInstance3D.new()
+	plate.name = "switch_plate"
+	var plate_mesh := BoxMesh.new()
+	plate_mesh.size = Vector3(0.28, 0.42, 0.06)
+	plate.mesh = plate_mesh
+	plate.position = session.switch_pos + Vector3(0, 1.25, -0.35)
+	var plate_mat := StandardMaterial3D.new()
+	plate_mat.albedo_color = Color(0.22, 0.2, 0.18)
+	plate.material_override = plate_mat
+	shop.add_child(plate)
+	switch_button = MeshInstance3D.new()
+	switch_button.name = "switch_button"
+	var knob := SphereMesh.new()
+	knob.radius = 0.07
+	knob.height = 0.14
+	switch_button.mesh = knob
+	switch_button.position = plate.position + Vector3(0, 0.02, 0.06)
+	switch_glow = StandardMaterial3D.new()
+	switch_glow.albedo_color = Color(0.45, 0.32, 0.18)
+	switch_glow.emission_enabled = true
+	switch_glow.emission = Color(0.15, 0.12, 0.08)
+	switch_button.material_override = switch_glow
+	shop.add_child(switch_button)
+	var bulb := MeshInstance3D.new()
+	bulb.name = "switch_bulb"
+	var bulb_mesh := SphereMesh.new()
+	bulb_mesh.radius = 0.16
+	bulb_mesh.height = 0.32
+	bulb.mesh = bulb_mesh
+	bulb.position = Vector3(0, 2.55, -5.2)
+	var bulb_mat := StandardMaterial3D.new()
+	bulb_mat.albedo_color = Color(0.95, 0.9, 0.7)
+	bulb_mat.emission_enabled = true
+	bulb_mat.emission = Color(1, 0.86, 0.45)
+	bulb.material_override = bulb_mat
+	bulb.set_meta("bulb", true)
+	shop.add_child(bulb)
+	shop_bulb = OmniLight3D.new()
+	shop_bulb.name = "switch_light"
+	shop_bulb.position = Vector3(0, 2.4, -4.2)
+	shop_bulb.omni_range = 9.0
+	shop_bulb.light_energy = 0.0
+	shop_bulb.light_color = Color(1, 0.9, 0.7)
+	shop.add_child(shop_bulb)
+	var tag := Label3D.new()
+	tag.name = "switch_tag"
+	tag.text = "Light switch"
+	tag.font_size = 28
+	tag.position = plate.position + Vector3(0, 0.45, 0.1)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.pixel_size = 0.004
+	tag.modulate = Color(0.95, 0.91, 0.84)
+	shop.add_child(tag)
+
+func _sync_switch() -> void:
+	if shop_bulb == null or switch_glow == null:
+		return
+	var on: bool = session.light_on
+	shop_bulb.light_energy = 1.6 if on else 0.0
+	switch_glow.emission = Color(1, 0.82, 0.35) if on else Color(0.15, 0.12, 0.08)
+	switch_glow.emission_energy_multiplier = 2.2 if on else 0.2
+	switch_button.position.y = session.switch_pos.y + (1.34 if on else 1.2)
+	var shop: Node3D = areas["shop"]
+	for child in shop.get_children():
+		if child is MeshInstance3D and bool(child.get_meta("bulb", false)):
+			var mat := (child as MeshInstance3D).material_override as StandardMaterial3D
+			if mat != null:
+				mat.emission_energy_multiplier = 1.8 if on else 0.05
+
+func _sync_deliveries() -> void:
+	var shop: Node3D = areas["shop"]
+	var keep := {}
+	for box in session.deliveries:
+		var id := str(box["id"])
+		keep[id] = true
+		var node: Node3D = delivery_nodes.get(id, null)
+		if node == null:
+			node = _delivery_node(box)
+			shop.add_child(node)
+			delivery_nodes[id] = node
+		node.position = box["pos"]
+		node.visible = not bool(box["carried"]) or session.view_area == "shop"
+		var stack: Node = node.get_node_or_null("stack")
+		if stack != null:
+			_paint_stack(stack, box)
+		var tag := node.get_node_or_null("tag") as Label3D
+		if tag != null:
+			tag.text = "%s ×%d" % [box["name"], int(box["qty"])]
+	for id in delivery_nodes.keys():
+		if not keep.has(id):
+			delivery_nodes[id].queue_free()
+			delivery_nodes.erase(id)
+
+func _delivery_node(box: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "delivery_%s" % box["id"]
+	var stack := Node3D.new()
+	stack.name = "stack"
+	root.add_child(stack)
+	_paint_stack(stack, box)
+	var tag := Label3D.new()
+	tag.name = "tag"
+	tag.font_size = 28
+	tag.position = Vector3(0, 1.15, 0)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.pixel_size = 0.004
+	tag.modulate = Color(0.95, 0.91, 0.84)
+	root.add_child(tag)
+	return root
+
+func _paint_stack(stack: Node, box: Dictionary) -> void:
+	var want := mini(int(box["qty"]), 5)
+	if stack.get_meta("painted", -1) == want:
+		return
+	stack.set_meta("painted", want)
+	for child in stack.get_children():
+		child.free()
+	var tint := piece_color(str(box["kind"]))
+	for i in want:
+		var mesh := MeshInstance3D.new()
+		var cube := BoxMesh.new()
+		cube.size = Vector3(0.62, 0.38, 0.62)
+		mesh.mesh = cube
+		mesh.position = Vector3(0, 0.22 + float(i) * 0.36, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = tint.lerp(Color(0.62, 0.45, 0.28), 0.45)
+		mesh.material_override = mat
+		stack.add_child(mesh)
+
 func _ghost() -> void:
-	ghost.visible = build_mode and not bool(session.combat.get("active", false))
+	var kind := build_kind
+	var show := build_mode
+	if session.carried_box != "":
+		var carried: Dictionary = session.get_delivery(session.carried_box)
+		if not carried.is_empty():
+			kind = str(carried["kind"])
+			show = true
+	ghost.visible = show and not bool(session.combat.get("active", false))
 	if not ghost.visible:
 		return
-	var spec: Dictionary = session.content["pieces"].get(build_kind, {})
+	var spec: Dictionary = session.content["pieces"].get(kind, {})
 	if spec.is_empty():
 		ghost.visible = false
 		return

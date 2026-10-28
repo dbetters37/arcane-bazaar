@@ -23,6 +23,10 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 5. Tab opens the ledger: stock, spirit jobs, product designs, research, contracts, and prices.
 6. M opens the region map. Winning a guardian fight unlocks the next region. Losing returns you to the sanctuary checkpoint and leaves the shop alone.
 
+The shop starts dark. Walk to the light switch beside the front door and press E (or click the switch). That opens the day at 8:00 AM. The clock in the upper right runs until 9:00 PM, then the light goes out and customers leave. Press the switch again to close early, or the next morning to start another day. Customers do not come in while the light is off. The meadow keeps working either way.
+
+Order opens the supplier. Each fixture is a large card with a picture, a price, and a quantity. Buying it spends gold and drops a box inside the front door. Buying more of the same item stacks that box. Walk up and press E to carry it, click to place one copy, and press E again to set the box down.
+
 Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 spirit moves, F switch spirit, X delete, Ctrl+Z undo, Ctrl+Y redo. On a phone the stick sits at the bottom left, the action buttons sit at the bottom right, and dragging the view orbits the camera.
 
 ## Android
