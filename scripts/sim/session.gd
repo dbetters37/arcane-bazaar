@@ -2086,6 +2086,21 @@ func catalog_kinds() -> Array:
 		out.append(str(kind))
 	return out
 
+func furniture_kinds() -> Array:
+	# Only the surfaces sale goods sit on. Walls and stations stay on the build list.
+	var holders: Array = []
+	for kind in catalog_kinds():
+		if bool(content["pieces"][kind].get("display", false)):
+			holders.append(str(kind))
+	holders.sort_custom(func(a, b):
+		var a_shelf := str(a) == "shelf"
+		var b_shelf := str(b) == "shelf"
+		if a_shelf != b_shelf:
+			return a_shelf
+		return str(content["pieces"][a]["name"]) < str(content["pieces"][b]["name"])
+	)
+	return holders
+
 func order_box(kind: String, qty: int = 1) -> Dictionary:
 	if qty < 1:
 		return {"ok": false, "error": "nothing to order"}

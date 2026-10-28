@@ -59,6 +59,34 @@ func _go() -> void:
 		print("SMOKE_FAIL Order button")
 		quit(1)
 		return
+	var restock_names := _label_texts(world.hud.catalog_grid)
+	if not restock_names.has("Wooden Charm") or restock_names.has("Shelf"):
+		print("SMOKE_FAIL restock tab ", restock_names)
+		quit(1)
+		return
+	if not await _press(world, "Furniture"):
+		print("SMOKE_FAIL Furniture tab")
+		quit(1)
+		return
+	var furniture_names := _label_texts(world.hud.catalog_grid)
+	var furniture_blob := "\n".join(furniture_names)
+	if not furniture_names.has("Shelf") or not furniture_names.has("Display plinth") or furniture_names.has("Wooden Charm") or furniture_names.has("Wall") or furniture_blob.find("Put items on this") < 0:
+		print("SMOKE_FAIL furniture tab ", furniture_names)
+		quit(1)
+		return
+	if furniture_names[0] != "Shelf":
+		print("SMOKE_FAIL shelf is not the first furniture card ", furniture_names[0])
+		quit(1)
+		return
+	if not await _press(world, "Restock"):
+		print("SMOKE_FAIL Restock tab")
+		quit(1)
+		return
+	restock_names = _label_texts(world.hud.catalog_grid)
+	if not restock_names.has("Wooden Charm") or restock_names.has("Shelf"):
+		print("SMOKE_FAIL restock tab after switch ", restock_names)
+		quit(1)
+		return
 	if not await _press(world, "Close") or world.hud.catalog.visible:
 		print("SMOKE_FAIL catalog Close button")
 		quit(1)
@@ -190,6 +218,18 @@ func _press(world, text: String) -> bool:
 	button.pressed.emit()
 	await process_frame
 	return true
+
+func _label_texts(node: Node) -> Array:
+	var out: Array = []
+	if node is Label:
+		var text := str(node.text).strip_edges()
+		if text != "":
+			out.append(text.split("\n")[0])
+			if text.find("\n") >= 0:
+				out.append(text)
+	for child in node.get_children():
+		out.append_array(_label_texts(child))
+	return out
 
 func _button_named(node: Node, text: String) -> Button:
 	if node is Button and str(node.text) == text:

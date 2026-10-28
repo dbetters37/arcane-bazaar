@@ -21,6 +21,9 @@ var clock_label: Label
 var catalog: Panel
 var catalog_grid: GridContainer
 var catalog_sig := ""
+var catalog_tab := "restock"
+var catalog_blurb: Label
+var catalog_tab_buttons := {}
 var report_panel: Panel
 var seen_reports := 0
 
@@ -564,26 +567,39 @@ func _line(text: String) -> Label:
 func _catalog() -> void:
 	catalog = Panel.new()
 	catalog.set_anchors_preset(Control.PRESET_FULL_RECT)
-	catalog.offset_left = 36
-	catalog.offset_top = 64
-	catalog.offset_right = -36
-	catalog.offset_bottom = -16
+	catalog.offset_left = 200
+	catalog.offset_top = 92
+	catalog.offset_right = -16
+	catalog.offset_bottom = -116
 	catalog.visible = false
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.11, 0.09, 0.08, 1)
+	panel_style.set_corner_radius_all(8)
+	catalog.add_theme_stylebox_override("panel", panel_style)
 	add_child(catalog)
-	var title := Label.new()
-	title.text = "Supplier. Stock unloads onto a shelf. Fixtures place from the box."
-	title.position = Vector2(16, 10)
-	title.size = Vector2(900, 24)
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
-	catalog.add_child(title)
+	catalog_blurb = Label.new()
+	catalog_blurb.position = Vector2(16, 8)
+	catalog_blurb.size = Vector2(980, 28)
+	catalog_blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	catalog_blurb.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	catalog.add_child(catalog_blurb)
+	var tabs := HBoxContainer.new()
+	tabs.position = Vector2(16, 40)
+	tabs.add_theme_constant_override("separation", 10)
+	catalog.add_child(tabs)
+	catalog_tab_buttons["restock"] = _catalog_tab_button(tabs, "Restock", "restock")
+	catalog_tab_buttons["furniture"] = _catalog_tab_button(tabs, "Furniture", "furniture")
 	var close := _small("Close", func() -> void: catalog.visible = false)
-	close.position = Vector2(16, 36)
+	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	close.offset_left = -108
+	close.offset_top = 40
+	close.offset_right = -16
+	close.offset_bottom = 84
 	catalog.add_child(close)
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 12
-	scroll.offset_top = 72
+	scroll.offset_top = 92
 	scroll.offset_right = -12
 	scroll.offset_bottom = -12
 	catalog.add_child(scroll)
@@ -591,13 +607,41 @@ func _catalog() -> void:
 	catalog_grid.columns = 4
 	catalog_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	catalog_grid.add_theme_constant_override("h_separation", 12)
-	catalog_grid.add_theme_constant_override("v_separation", 12)
+	catalog_grid.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(catalog_grid)
+	_paint_catalog_tabs()
+
+func _catalog_tab_button(parent: HBoxContainer, text: String, tab: String) -> Button:
+	var button := _small(text, _select_catalog_tab.bind(tab))
+	button.custom_minimum_size = Vector2(156, 44)
+	button.toggle_mode = true
+	parent.add_child(button)
+	return button
+
+func _select_catalog_tab(tab: String) -> void:
+	catalog_tab = tab
+	catalog_sig = ""
+	_paint_catalog_tabs()
+	_refresh_catalog()
+
+func _paint_catalog_tabs() -> void:
+	for key in catalog_tab_buttons.keys():
+		var button: Button = catalog_tab_buttons[key]
+		var on := str(key) == catalog_tab
+		button.set_pressed_no_signal(on)
+		button.modulate = Color(1.0, 0.94, 0.7) if on else Color(0.72, 0.68, 0.62)
+	if catalog_blurb == null:
+		return
+	if catalog_tab == "restock":
+		catalog_blurb.text = "Restock. These goods arrive in a box. Carry it to a shelf and unload it."
+	else:
+		catalog_blurb.text = "Furniture you put items on."
 
 func _toggle_catalog() -> void:
 	catalog.visible = not catalog.visible
 	if catalog.visible:
 		catalog_sig = ""
+		_paint_catalog_tabs()
 		_refresh_catalog()
 
 func _refresh_catalog() -> void:
@@ -605,29 +649,37 @@ func _refresh_catalog() -> void:
 		return
 	var width := get_viewport().get_visible_rect().size.x
 	catalog_grid.columns = 2 if width < 900.0 else 4
-	var sig := "%d:%d" % [session.ledger.gold, session.unlocked.size()]
+	var sig := "%s:%d:%d" % [catalog_tab, session.ledger.gold, session.unlocked.size()]
 	if sig == catalog_sig:
 		return
 	catalog_sig = sig
 	for child in catalog_grid.get_children():
 		child.queue_free()
-	for item_id in session.stock_kinds():
-		catalog_grid.add_child(_stock_card(str(item_id)))
-	for kind in session.catalog_kinds():
-		catalog_grid.add_child(_catalog_card(str(kind)))
+	if catalog_tab == "restock":
+		for item_id in session.stock_kinds():
+			catalog_grid.add_child(_stock_card(str(item_id)))
+		if session.stock_kinds().is_empty():
+			catalog_grid.add_child(_line("No goods to restock yet."))
+	else:
+		var kinds: Array = session.furniture_kinds()
+		for kind in kinds:
+			catalog_grid.add_child(_catalog_card(str(kind)))
+		if kinds.is_empty():
+			catalog_grid.add_child(_line("No furniture to order yet."))
+	_paint_catalog_tabs()
 
 func _catalog_card(kind: String) -> Panel:
 	var spec: Dictionary = session.content["pieces"][kind]
-	var card := Panel.new()
-	card.custom_minimum_size = Vector2(176, 248)
+	var card := _order_card()
+	card.custom_minimum_size = Vector2(176, 196)
 	var box := VBoxContainer.new()
-	box.position = Vector2(8, 8)
-	box.custom_minimum_size = Vector2(160, 230)
+	box.position = Vector2(8, 6)
+	box.custom_minimum_size = Vector2(160, 184)
 	card.add_child(box)
 	var swatch := FixtureSwatch.new()
 	swatch.tint = world.piece_color(kind)
 	swatch.size3 = Vector3(float(spec.get("w", 1)), float(spec.get("h", 1)), float(spec.get("d", 1)))
-	swatch.custom_minimum_size = Vector2(160, 108)
+	swatch.custom_minimum_size = Vector2(160, 44)
 	box.add_child(swatch)
 	var title_label := Label.new()
 	title_label.text = str(spec["name"])
@@ -635,7 +687,11 @@ func _catalog_card(kind: String) -> Panel:
 	title_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	box.add_child(title_label)
 	var price := Label.new()
-	price.text = "%d gold" % int(spec.get("cost", 0))
+	if bool(spec.get("display", false)):
+		price.text = "%d gold\nPut items on this" % int(spec.get("cost", 0))
+	else:
+		price.text = "%d gold" % int(spec.get("cost", 0))
+	price.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
 	var qty := SpinBox.new()
@@ -647,18 +703,26 @@ func _catalog_card(kind: String) -> Panel:
 	box.add_child(_small("Buy", _buy_fixture.bind(kind, qty)))
 	return card
 
+func _order_card() -> Panel:
+	var card := Panel.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.2, 0.17, 0.15, 1)
+	style.set_corner_radius_all(6)
+	card.add_theme_stylebox_override("panel", style)
+	return card
+
 func _stock_card(item: String) -> Panel:
 	var spec: Dictionary = session.content["items"][item]
-	var card := Panel.new()
-	card.custom_minimum_size = Vector2(176, 248)
+	var card := _order_card()
+	card.custom_minimum_size = Vector2(176, 196)
 	var box := VBoxContainer.new()
-	box.position = Vector2(8, 8)
-	box.custom_minimum_size = Vector2(160, 230)
+	box.position = Vector2(8, 6)
+	box.custom_minimum_size = Vector2(160, 184)
 	card.add_child(box)
 	var swatch := FixtureSwatch.new()
 	swatch.tint = Color(0.62, 0.45, 0.24)
 	swatch.size3 = Vector3(0.7, 0.7, 0.7)
-	swatch.custom_minimum_size = Vector2(160, 108)
+	swatch.custom_minimum_size = Vector2(160, 44)
 	box.add_child(swatch)
 	var title_label := Label.new()
 	title_label.text = str(spec["name"])
@@ -775,7 +839,8 @@ class FixtureSwatch extends Control:
 	var size3 := Vector3(1, 1, 1)
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(160, 108)
+		if custom_minimum_size.y < 8.0:
+			custom_minimum_size = Vector2(160, 64)
 
 	func _draw() -> void:
 		var origin := Vector2(size.x * 0.5, size.y * 0.82)
