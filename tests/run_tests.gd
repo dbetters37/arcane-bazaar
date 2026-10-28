@@ -34,6 +34,15 @@ func expect(cond: bool, msg: String) -> void:
 		fails.append(msg)
 		print("FAIL ", msg)
 
+func _opaque_pixels(tex: ImageTexture) -> int:
+	var img := tex.get_image()
+	var n := 0
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0.4:
+				n += 1
+	return n
+
 func _roster(session_script) -> void:
 	var s = session_script.new()
 	expect(s.spirits.size() == 24, "roster has 24 spirits")
@@ -396,6 +405,14 @@ func _storefront(session_script) -> void:
 	var furniture: Array = shop.furniture_kinds()
 	expect(goods.has("wooden_charm") and not goods.has("wood"), "restock goods are the products, not raw materials")
 	expect(furniture.size() == 2 and furniture[0] == "shelf" and furniture[1] == "display", "the furniture tab is the shelf and the plinth")
+	var icons = load("res://scripts/presentation/box_icons.gd").new()
+	var charm_tex: ImageTexture = icons.texture_for({"kind": "stock", "item": "wooden_charm"})
+	var potion_tex: ImageTexture = icons.texture_for({"kind": "stock", "item": "healing_potion"})
+	var shelf_tex: ImageTexture = icons.texture_for({"kind": "shelf", "name": "Shelf"})
+	expect(_opaque_pixels(charm_tex) > 80, "a charm box lid has a drawn sprite")
+	expect(_opaque_pixels(potion_tex) > 80, "a potion box lid has a drawn sprite")
+	expect(_opaque_pixels(shelf_tex) > 80, "a shelf box lid has a drawn sprite")
+	expect(charm_tex.get_image().get_pixel(32, 36) != potion_tex.get_image().get_pixel(32, 40), "each box picture matches what is inside")
 	expect(not goods.has("shelf") and not furniture.has("wooden_charm") and not furniture.has("wall"), "restock goods and furniture stay in separate lists")
 	var gold: int = int(shop.ledger.gold)
 	var first: Dictionary = shop.order_box("shelf", 1)

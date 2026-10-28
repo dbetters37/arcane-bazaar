@@ -2,6 +2,7 @@ extends Node3D
 
 const CameraMathScript = preload("res://scripts/sim/camera_math.gd")
 const HudScript = preload("res://scripts/presentation/hud.gd")
+const BoxIconsScript = preload("res://scripts/presentation/box_icons.gd")
 
 var session
 var areas := {}
@@ -24,6 +25,7 @@ var shop_bulb: OmniLight3D
 var switch_button: MeshInstance3D
 var switch_glow: StandardMaterial3D
 var delivery_nodes := {}
+var box_icons = BoxIconsScript.new()
 var hud
 var piece_sig := ""
 var ghost: MeshInstance3D
@@ -1564,6 +1566,27 @@ func _paint_stack(stack: Node, box: Dictionary) -> void:
 			mat.albedo_color = Color(0.45, 0.3, 0.16)
 			mesh.material_override = mat
 			step.add_child(mesh)
+		if i == want - 1:
+			_add_lid_sprite(step, box)
+
+func _add_lid_sprite(step: Node3D, box: Dictionary) -> void:
+	var lid := MeshInstance3D.new()
+	lid.name = "lid"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.36, 0.36)
+	lid.mesh = quad
+	# Crate fit puts the lid at y = 0.4. The picture lies flat on that face.
+	lid.position = Vector3(0, 0.43, 0)
+	lid.rotation.x = -PI * 0.5
+	lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = box_icons.texture_for(box)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lid.material_override = mat
+	step.add_child(lid)
 
 func _ghost() -> void:
 	var kind := build_kind

@@ -1,0 +1,320 @@
+class_name BoxIcons
+extends RefCounted
+
+## Flat pictures painted onto delivery-box lids. One sprite per contents.
+
+const N := 64
+var cache := {}
+
+func texture_for(box: Dictionary) -> ImageTexture:
+	var key := _key(box)
+	if cache.has(key):
+		return cache[key]
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	_paint(img, key)
+	var tex := ImageTexture.create_from_image(img)
+	cache[key] = tex
+	return tex
+
+func _key(box: Dictionary) -> String:
+	if str(box.get("kind", "")) == "stock":
+		return "item:" + str(box.get("item", ""))
+	return "piece:" + str(box.get("kind", ""))
+
+func _paint(img: Image, key: String) -> void:
+	var id := key.substr(key.find(":") + 1)
+	if key.begins_with("item:"):
+		match id:
+			"wooden_charm":
+				_charm(img)
+			"healing_potion":
+				_potion(img)
+			"iron_blade":
+				_blade(img)
+			"lantern":
+				_lantern(img)
+			"spirit_staff":
+				_staff(img)
+			_:
+				_parcel(img, Color(0.62, 0.45, 0.24))
+		return
+	if id.begins_with("sigil"):
+		_sigil(img, id)
+		return
+	match id:
+		"shelf":
+			_shelf(img)
+		"display":
+			_plinth(img)
+		"door":
+			_door(img)
+		"wall":
+			_wall(img)
+		"floor":
+			_floor(img)
+		"window":
+			_window(img)
+		"counter":
+			_counter(img)
+		"register":
+			_register(img)
+		"storage":
+			_chest(img)
+		"light":
+			_post(img)
+		"decor":
+			_planter(img)
+		"sign":
+			_sign(img)
+		"sawmill":
+			_saw(img)
+		"bench":
+			_workbench(img)
+		"furniture":
+			_seat(img)
+		"stairs":
+			_stairs(img)
+		"roof":
+			_roof(img)
+		"road":
+			_road(img)
+		"research_desk":
+			_desk(img)
+		_:
+			_parcel(img, Color(0.5, 0.38, 0.24))
+
+func _rect(img: Image, x: int, y: int, w: int, h: int, c: Color) -> void:
+	if w <= 0 or h <= 0:
+		return
+	img.fill_rect(Rect2i(x, y, w, h), c)
+
+func _disc(img: Image, cx: int, cy: int, r: int, c: Color) -> void:
+	var r2 := r * r
+	for y in range(cy - r, cy + r + 1):
+		for x in range(cx - r, cx + r + 1):
+			if x < 0 or y < 0 or x >= N or y >= N:
+				continue
+			var dx := x - cx
+			var dy := y - cy
+			if dx * dx + dy * dy <= r2:
+				img.set_pixel(x, y, c)
+
+func _charm(img: Image) -> void:
+	var cord := Color(0.42, 0.26, 0.14)
+	var gold := Color(0.95, 0.78, 0.28)
+	var wood := Color(0.55, 0.34, 0.16)
+	_rect(img, 29, 4, 6, 14, cord)
+	_disc(img, 32, 36, 18, gold)
+	_disc(img, 32, 36, 12, wood)
+	_rect(img, 29, 28, 6, 16, gold)
+	_rect(img, 24, 33, 16, 6, gold)
+
+func _potion(img: Image) -> void:
+	var cork := Color(0.62, 0.42, 0.22)
+	var glass := Color(0.78, 0.9, 0.94, 0.95)
+	var red := Color(0.78, 0.14, 0.18)
+	var shine := Color(1, 1, 1, 0.7)
+	_rect(img, 26, 6, 12, 7, cork)
+	_rect(img, 28, 13, 8, 8, glass)
+	_disc(img, 32, 40, 16, glass)
+	_disc(img, 32, 44, 13, red)
+	_rect(img, 24, 36, 4, 12, shine)
+
+func _blade(img: Image) -> void:
+	var iron := Color(0.78, 0.8, 0.84)
+	var edge := Color(0.92, 0.93, 0.95)
+	var grip := Color(0.36, 0.2, 0.12)
+	var guard := Color(0.55, 0.42, 0.22)
+	for i in 36:
+		_rect(img, 14 + i, 46 - i, 7, 7, iron)
+		_rect(img, 16 + i, 44 - i, 3, 3, edge)
+	_rect(img, 10, 46, 16, 6, guard)
+	_rect(img, 14, 50, 6, 10, grip)
+
+func _lantern(img: Image) -> void:
+	var metal := Color(0.28, 0.3, 0.34)
+	var glow := Color(0.98, 0.82, 0.28)
+	var glass := Color(1, 0.94, 0.7, 0.9)
+	_rect(img, 28, 4, 8, 6, metal)
+	_rect(img, 20, 10, 24, 5, metal)
+	_rect(img, 18, 16, 28, 30, glass)
+	_rect(img, 18, 16, 28, 4, metal)
+	_rect(img, 18, 42, 28, 4, metal)
+	_rect(img, 30, 16, 4, 30, metal)
+	_disc(img, 32, 30, 7, glow)
+	_rect(img, 22, 46, 20, 6, metal)
+
+func _staff(img: Image) -> void:
+	var wood := Color(0.45, 0.28, 0.14)
+	var wrap := Color(0.72, 0.22, 0.18)
+	var orb := Color(0.45, 0.72, 0.95)
+	var core := Color(0.9, 0.96, 1)
+	_rect(img, 29, 20, 6, 38, wood)
+	_rect(img, 29, 36, 6, 4, wrap)
+	_rect(img, 29, 46, 6, 4, wrap)
+	_disc(img, 32, 16, 12, orb)
+	_disc(img, 32, 16, 5, core)
+
+func _shelf(img: Image) -> void:
+	var wood := Color(0.5, 0.32, 0.16)
+	var dark := Color(0.32, 0.18, 0.08)
+	_rect(img, 10, 8, 8, 48, wood)
+	_rect(img, 46, 8, 8, 48, wood)
+	_rect(img, 10, 8, 44, 6, wood)
+	_rect(img, 14, 22, 36, 5, dark)
+	_rect(img, 14, 36, 36, 5, dark)
+	_rect(img, 14, 50, 36, 6, dark)
+	_rect(img, 20, 14, 8, 8, Color(0.7, 0.18, 0.16))
+	_rect(img, 34, 26, 10, 10, Color(0.25, 0.45, 0.3))
+
+func _plinth(img: Image) -> void:
+	var stone := Color(0.72, 0.66, 0.56)
+	var shade := Color(0.5, 0.44, 0.36)
+	var gem := Color(0.35, 0.75, 0.85)
+	_rect(img, 12, 46, 40, 10, shade)
+	_rect(img, 20, 28, 24, 18, stone)
+	_rect(img, 16, 24, 32, 6, stone)
+	_rect(img, 28, 10, 8, 14, gem)
+	_rect(img, 22, 16, 20, 8, gem)
+
+func _door(img: Image) -> void:
+	var wood := Color(0.46, 0.28, 0.14)
+	var panel := Color(0.32, 0.18, 0.08)
+	_rect(img, 16, 6, 32, 52, wood)
+	_rect(img, 22, 12, 20, 16, panel)
+	_rect(img, 22, 32, 20, 16, panel)
+	_disc(img, 42, 34, 3, Color(0.85, 0.7, 0.3))
+
+func _wall(img: Image) -> void:
+	var brick := Color(0.62, 0.42, 0.34)
+	var mortar := Color(0.78, 0.74, 0.68)
+	_rect(img, 6, 8, 52, 48, mortar)
+	for row in 4:
+		var y := 10 + row * 12
+		var shift := 8 if row % 2 == 1 else 0
+		for col in 3:
+			_rect(img, 8 + col * 18 + shift, y, 14, 8, brick)
+
+func _floor(img: Image) -> void:
+	var a := Color(0.62, 0.46, 0.28)
+	var b := Color(0.48, 0.34, 0.18)
+	for i in 4:
+		_rect(img, 8, 8 + i * 12, 48, 10, a if i % 2 == 0 else b)
+
+func _window(img: Image) -> void:
+	var frame := Color(0.42, 0.28, 0.16)
+	var sky := Color(0.55, 0.75, 0.88)
+	_rect(img, 10, 8, 44, 48, frame)
+	_rect(img, 16, 14, 14, 16, sky)
+	_rect(img, 34, 14, 14, 16, sky)
+	_rect(img, 16, 34, 14, 16, sky)
+	_rect(img, 34, 34, 14, 16, sky)
+
+func _counter(img: Image) -> void:
+	var top := Color(0.55, 0.36, 0.18)
+	var body := Color(0.36, 0.22, 0.12)
+	_rect(img, 8, 18, 48, 10, top)
+	_rect(img, 12, 28, 40, 26, body)
+
+func _register(img: Image) -> void:
+	var body := Color(0.72, 0.58, 0.28)
+	var screen := Color(0.2, 0.45, 0.32)
+	_rect(img, 12, 22, 40, 28, body)
+	_rect(img, 18, 12, 28, 12, Color(0.45, 0.32, 0.14))
+	_rect(img, 20, 28, 24, 10, screen)
+	_rect(img, 18, 42, 8, 4, Color(0.3, 0.2, 0.1))
+	_rect(img, 30, 42, 8, 4, Color(0.3, 0.2, 0.1))
+
+func _chest(img: Image) -> void:
+	var wood := Color(0.4, 0.26, 0.14)
+	var lid := Color(0.55, 0.36, 0.18)
+	var band := Color(0.72, 0.58, 0.28)
+	_rect(img, 10, 28, 44, 26, wood)
+	_rect(img, 10, 14, 44, 16, lid)
+	_rect(img, 10, 26, 44, 4, band)
+	_disc(img, 32, 36, 4, band)
+
+func _post(img: Image) -> void:
+	_rect(img, 28, 22, 8, 34, Color(0.35, 0.24, 0.14))
+	_lantern(img)
+
+func _planter(img: Image) -> void:
+	_rect(img, 16, 34, 32, 18, Color(0.48, 0.28, 0.16))
+	_disc(img, 24, 28, 8, Color(0.28, 0.55, 0.28))
+	_disc(img, 36, 24, 10, Color(0.2, 0.48, 0.22))
+	_disc(img, 30, 18, 6, Color(0.72, 0.28, 0.32))
+
+func _sign(img: Image) -> void:
+	_rect(img, 30, 6, 4, 10, Color(0.4, 0.26, 0.14))
+	_rect(img, 12, 16, 40, 28, Color(0.72, 0.52, 0.24))
+	_rect(img, 18, 24, 28, 4, Color(0.35, 0.2, 0.1))
+	_rect(img, 18, 32, 18, 4, Color(0.35, 0.2, 0.1))
+
+func _saw(img: Image) -> void:
+	_rect(img, 8, 36, 48, 16, Color(0.42, 0.26, 0.14))
+	_disc(img, 40, 28, 12, Color(0.72, 0.74, 0.76))
+	_rect(img, 14, 18, 16, 20, Color(0.55, 0.36, 0.18))
+
+func _workbench(img: Image) -> void:
+	_rect(img, 8, 22, 48, 10, Color(0.52, 0.34, 0.16))
+	_rect(img, 12, 32, 6, 22, Color(0.36, 0.22, 0.12))
+	_rect(img, 46, 32, 6, 22, Color(0.36, 0.22, 0.12))
+	_rect(img, 28, 14, 16, 4, Color(0.7, 0.72, 0.74))
+	_rect(img, 34, 10, 4, 12, Color(0.45, 0.3, 0.16))
+
+func _seat(img: Image) -> void:
+	_rect(img, 10, 24, 44, 10, Color(0.5, 0.32, 0.16))
+	_rect(img, 14, 34, 6, 16, Color(0.32, 0.2, 0.1))
+	_rect(img, 44, 34, 6, 16, Color(0.32, 0.2, 0.1))
+	_rect(img, 10, 14, 8, 16, Color(0.42, 0.26, 0.14))
+
+func _stairs(img: Image) -> void:
+	var c := Color(0.55, 0.46, 0.34)
+	_rect(img, 8, 46, 48, 8, c)
+	_rect(img, 8, 36, 36, 8, c)
+	_rect(img, 8, 26, 24, 8, c)
+	_rect(img, 8, 16, 12, 8, c)
+
+func _roof(img: Image) -> void:
+	var c := Color(0.55, 0.22, 0.16)
+	for i in 20:
+		_rect(img, 8 + i, 40 - i, 48 - i * 2, 3, c)
+
+func _road(img: Image) -> void:
+	var stone := Color(0.55, 0.52, 0.46)
+	var gap := Color(0.32, 0.3, 0.26)
+	_rect(img, 6, 6, 52, 52, gap)
+	for y in 3:
+		for x in 3:
+			_rect(img, 8 + x * 17, 8 + y * 17, 14, 14, stone)
+
+func _desk(img: Image) -> void:
+	_rect(img, 8, 28, 48, 8, Color(0.42, 0.3, 0.5))
+	_rect(img, 12, 36, 6, 16, Color(0.28, 0.2, 0.36))
+	_rect(img, 46, 36, 6, 16, Color(0.28, 0.2, 0.36))
+	_rect(img, 18, 16, 22, 14, Color(0.85, 0.8, 0.7))
+	_rect(img, 22, 20, 14, 2, Color(0.3, 0.22, 0.16))
+
+func _sigil(img: Image, id: String) -> void:
+	var tint := Color(0.45, 0.7, 0.4)
+	if id.find("stone") >= 0:
+		tint = Color(0.6, 0.6, 0.58)
+	elif id.find("herb") >= 0:
+		tint = Color(0.3, 0.65, 0.32)
+	elif id.find("iron") >= 0 or id.find("ember") >= 0:
+		tint = Color(0.75, 0.32, 0.18)
+	elif id.find("gold") >= 0:
+		tint = Color(0.9, 0.72, 0.28)
+	elif id.find("crystal") >= 0 or id.find("moon") >= 0:
+		tint = Color(0.45, 0.7, 0.9)
+	_disc(img, 32, 32, 22, Color(0.35, 0.32, 0.4))
+	_disc(img, 32, 32, 14, tint)
+	_rect(img, 29, 22, 6, 20, Color(0.95, 0.92, 0.84))
+	_rect(img, 24, 29, 16, 6, Color(0.95, 0.92, 0.84))
+
+func _parcel(img: Image, tint: Color) -> void:
+	_rect(img, 12, 16, 40, 36, tint)
+	_rect(img, 12, 16, 40, 8, tint.lightened(0.2))
+	_rect(img, 28, 16, 8, 36, Color(0.85, 0.7, 0.3))
+	_rect(img, 12, 30, 40, 6, Color(0.85, 0.7, 0.3))
