@@ -4,6 +4,7 @@
 .env
 *.key
 export/
+android/build/
 *.apk
 *.aab
 *.exe

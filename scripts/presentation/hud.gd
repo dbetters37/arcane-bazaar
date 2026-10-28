@@ -123,17 +123,31 @@ func _map() -> void:
 
 func _combat() -> void:
 	combat_box = VBoxContainer.new()
-	combat_box.position = Vector2(24, 560)
+	combat_box.position = Vector2(220, 420)
 	combat_box.visible = false
 	add_child(combat_box)
 
 func _touch() -> void:
+	var stick := MoveStick.new()
+	stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	stick.offset_left = 24
+	stick.offset_top = -210
+	stick.offset_right = 184
+	stick.offset_bottom = -50
+	add_child(stick)
 	touch_row = HBoxContainer.new()
-	touch_row.position = Vector2(12, 680)
+	touch_row.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	touch_row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	touch_row.offset_left = -820
+	touch_row.offset_top = -58
+	touch_row.offset_right = -12
+	touch_row.offset_bottom = -8
+	touch_row.alignment = BoxContainer.ALIGNMENT_END
 	touch_row.add_theme_constant_override("separation", 4)
 	add_child(touch_row)
-	for pair in [["Jump", "jump"], ["Use door", "interact"], ["Dodge", "dodge"], ["Attack", "attack"], ["1", "ability_1"], ["2", "ability_2"], ["3", "ability_3"]]:
+	for pair in [["Jump", "jump"], ["Door", "interact"], ["Dodge", "dodge"], ["Attack", "attack"], ["1", "ability_1"], ["2", "ability_2"], ["3", "ability_3"], ["Switch", "switch_spirit"]]:
 		touch_row.add_child(_hold(str(pair[0]), str(pair[1])))
+	touch_row.add_child(_small("Menu", func() -> void: show_pause(true)))
 
 func _hold(text: String, action: String) -> Button:
 	var b := Button.new()
@@ -484,3 +498,49 @@ func _line(text: String) -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	return l
+
+class MoveStick extends Control:
+	var origin := Vector2(80, 80)
+	var knob := Vector2(80, 80)
+	var dragging := false
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(160, 160)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _gui_input(event: InputEvent) -> void:
+		var pressed := false
+		var local := Vector2.ZERO
+		if event is InputEventScreenTouch:
+			pressed = event.pressed
+			local = event.position
+		elif event is InputEventScreenDrag:
+			pressed = true
+			local = event.position
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			pressed = event.pressed
+			local = event.position
+		elif event is InputEventMouseMotion and dragging:
+			pressed = true
+			local = event.position
+		else:
+			return
+		accept_event()
+		if not pressed:
+			dragging = false
+			knob = origin
+			Game.set_stick(Vector2.ZERO)
+			queue_redraw()
+			return
+		dragging = true
+		var delta := local - origin
+		if delta.length() > 64.0:
+			delta = delta.normalized() * 64.0
+		knob = origin + delta
+		Game.set_stick(delta / 64.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_circle(origin, 68.0, Color(0.95, 0.91, 0.84, 0.16))
+		draw_arc(origin, 68.0, 0, TAU, 32, Color(0.93, 0.76, 0.38, 0.7), 2.0)
+		draw_circle(knob, 26.0, Color(0.93, 0.76, 0.38, 0.9))

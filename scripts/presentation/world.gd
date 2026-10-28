@@ -30,6 +30,7 @@ var sun: DirectionalLight3D
 var shown_area := ""
 var velocity_y := 0.0
 var look_delta := Vector2.ZERO
+var screen_look := false
 var exhibit_dog: Node3D
 
 var kind_color := {
@@ -214,16 +215,21 @@ func _combat(delta: float) -> void:
 	_camera()
 
 func _look(_delta: float) -> void:
-	if session.camera_mode == "third" and (Input.is_action_pressed("look") or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+	var dragging := screen_look
+	screen_look = false
+	if session.camera_mode == "third" and (Input.is_action_pressed("look") or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or dragging):
 		yaw -= look_delta.x * Game.mouse_sens * 0.01
 		pitch -= look_delta.y * Game.mouse_sens * 0.01
 		pitch = clampf(pitch, -1.1, 0.4)
-	elif session.camera_mode == "iso" and Input.is_action_pressed("camera_drag"):
+	elif session.camera_mode == "iso" and (Input.is_action_pressed("camera_drag") or dragging):
 		iso_yaw -= look_delta.x * Game.mouse_sens * 0.01
 	look_delta = Vector2.ZERO
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
+	if event is InputEventScreenDrag:
+		look_delta += event.relative
+		screen_look = true
+	elif event is InputEventMouseMotion:
 		look_delta += event.relative
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:

@@ -8,13 +8,30 @@ var mouse_sens := 0.22
 var fullscreen := false
 var save_path := "user://shaman_shop_save.json"
 var touch := {}
+var touch_edge := {}
 
 func _ready() -> void:
+	process_priority = 100
 	session = _session_script().new()
 	_bind_actions()
 
+func _process(_delta: float) -> void:
+	touch_edge.clear()
+
 func set_touch(action: String, down: bool) -> void:
+	var was := bool(touch.get(action, false))
 	touch[action] = down
+	if down and not was:
+		touch_edge[action] = true
+
+func set_stick(dir: Vector2) -> void:
+	var stick := dir
+	if stick.length() > 1.0:
+		stick = stick.normalized()
+	touch["move_forward"] = stick.y < -0.28
+	touch["move_back"] = stick.y > 0.28
+	touch["move_left"] = stick.x < -0.28
+	touch["move_right"] = stick.x > 0.28
 
 func touch_down(action: String) -> bool:
 	return bool(touch.get(action, false))
@@ -45,7 +62,8 @@ func _bind_actions() -> void:
 	_key("routes", KEY_T)
 	_key("perf", KEY_F3)
 	_key("map", KEY_M)
-	_mouse("attack", MOUSE_BUTTON_LEFT)
+	if not OS.has_feature("mobile"):
+		_mouse("attack", MOUSE_BUTTON_LEFT)
 	_mouse("look", MOUSE_BUTTON_RIGHT)
 	_mouse("camera_drag", MOUSE_BUTTON_MIDDLE)
 
@@ -78,4 +96,4 @@ func down(action: String) -> bool:
 	return Input.is_action_pressed(action) or touch_down(action)
 
 func just(action: String) -> bool:
-	return Input.is_action_just_pressed(action)
+	return Input.is_action_just_pressed(action) or bool(touch_edge.get(action, false))

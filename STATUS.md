@@ -1,6 +1,6 @@
 # Status
 
-Updated after the headless suite on this machine: 411 simulation checks, 0 failures, plus the Meshy dry-run tests and a headless world smoke test (`SMOKE_OK`). A desktop window was opened with Godot 4.7.2 (OpenGL compatibility, llvmpipe). Audio fell back to a dummy driver because this machine has no sound card. Windows and Android exports were not built. No Android SDK or export templates were run, so those targets are untested.
+Updated 28 Oct 2026, 8:30 AM Eastern. 412 simulation checks, 0 failures, plus the Meshy dry-run tests and a headless world smoke test (`SMOKE_OK`). A debug Android APK was exported with Godot 4.7.2 and checked with `apksigner`. The public file matches that APK byte for byte: [ShamanShop.apk](https://gofile.io/d/PNxhvxYd) (84,983,341 bytes, SHA-256 `54654efe0776008f0813d9c08caae0769bb581ff87ed9b50865a1fbd579cb4bd`). Package `com.shamanshop.meadow`, version 1.0.0, arm64-v8a, Android 10+, debug-signed. Audio on this machine fell back to a dummy driver because there is no sound card. A Windows export was not built.
 
 ## Working together
 
@@ -16,7 +16,8 @@ Updated after the headless suite on this machine: 411 simulation checks, 0 failu
 
 ## Partial
 
-- Spirit and prop meshes are procedural. Real Shaman Impact GLBs and Meshy props are not in the project. See `docs/ASSET_REPORT.md`.
+- Black Dog and the meadow Ahuizotl use the real Shaman Impact meshes. The other 23 spirits and the village masters are still procedural. Those files sit in Drive archives larger than the 10 MB download cap. See `docs/ASSET_REPORT.md`.
+- Phone play uses a stick, hold-to-repeat action buttons, and a drag-to-look gesture. The APK is landscape and immersive. It was not installed on a physical handset in this session.
 - Regions other than the meadow are enterable after a guardian falls, with their own ground color, fog, and fight. They are not separate hand-built landscapes.
 - The player walks on a flat collision floor. Hills are visual. Stairs link the navigation grid (covered by a unit test) and do not move the player body between floors yet.
 - One area is visible at a time. Distant production is simulated, not rendered. There is no mesh LOD chain beyond that.
@@ -25,7 +26,6 @@ Updated after the headless suite on this machine: 411 simulation checks, 0 failu
 
 ## Not done
 
-- Meshy generation. No key, and no credits were spent.
-- Import of the 45 MB Meshy world zip and the Shaman Impact APKs. They exceed the download limit that was available.
-- Windows and Android export runs.
-- A shipped mobile layout. Touch buttons call the same actions as the keyboard, and the UI stretches, but a phone build was not made.
+- The other 23 spirit GLBs and the village masters. The Meshy account was checked and not charged (634 credits left). It only still has workshop props, not the spirit tasks. The key stays outside the repo.
+- A Windows export.
+- A release-signed Play Store build. This APK is the debug keystore, for sideload.

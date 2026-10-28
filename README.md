@@ -23,7 +23,23 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 5. Tab opens the ledger: stock, spirit jobs, product designs, research, contracts, and prices.
 6. M opens the region map. Winning a guardian fight unlocks the next region. Losing returns you to the sanctuary checkpoint and leaves the shop alone.
 
-Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 spirit moves, F switch spirit, X delete, Ctrl+Z undo, Ctrl+Y redo. On-screen buttons repeat the same actions for a later touch build.
+Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 spirit moves, F switch spirit, X delete, Ctrl+Z undo, Ctrl+Y redo. On a phone the stick sits at the bottom left, the action buttons sit at the bottom right, and dragging the view orbits the camera.
+
+## Android
+
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.0.0 (code 1). It targets Android 10 and newer, landscape, and does not request network permission.
+
+Download: [ShamanShop.apk](https://gofile.io/d/PNxhvxYd)
+
+On the phone, open that page, tap **ShamanShop.apk**, then **Download**. Allow the browser to install unknown apps when Android asks, and open the file. The package is signed with a debug key, so the system will warn that it is not from the Play Store.
+
+The file is 84,983,341 bytes. SHA-256 `54654efe0776008f0813d9c08caae0769bb581ff87ed9b50865a1fbd579cb4bd`. A full download of that page's file matched the exported APK.
+
+`export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
+
+```bash
+godot --headless --path . --export-debug "Android" export/ShamanShop.apk
+```
 
 ## Tests
 
