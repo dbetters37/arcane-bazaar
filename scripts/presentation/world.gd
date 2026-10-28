@@ -171,12 +171,15 @@ func _process(delta: float) -> void:
 		session.redo()
 	if Game.just("map") and not _typing():
 		hud.toggle_map()
+	var changing_area := shown_area != "" and str(session.view_area) != shown_area
 	if bool(session.combat.get("active", false)):
 		_combat(delta)
 	elif str(session.combat.get("result", "")) != "":
 		session.tick(delta)
 		if Game.just("interact"):
 			session.dismiss_combat()
+	elif changing_area:
+		session.tick(delta)
 	else:
 		_play(delta)
 		session.tick(delta)
@@ -441,14 +444,21 @@ func _dress(area: String) -> void:
 
 func _quad(tool: SurfaceTool, area: String, x0: float, z0: float, step: float) -> void:
 	var pts := [Vector3(x0, _height(area, x0, z0), z0), Vector3(x0 + step, _height(area, x0 + step, z0), z0), Vector3(x0, _height(area, x0, z0 + step), z0 + step), Vector3(x0 + step, _height(area, x0 + step, z0 + step), z0 + step)]
-	_tri(tool, pts[0], pts[2], pts[1])
-	_tri(tool, pts[1], pts[2], pts[3])
+	# Clockwise from above so the top is the front face and takes the sunlight.
+	_tri(tool, pts[0], pts[1], pts[2])
+	_tri(tool, pts[1], pts[3], pts[2])
 
 func _tri(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
-	var n := (b - a).cross(c - a).normalized()
+	var n := (b - a).cross(c - a)
+	if n.y < 0.0:
+		n = -n
+	if n.length_squared() < 0.000001:
+		n = Vector3.UP
+	else:
+		n = n.normalized()
 	for p in [a, b, c]:
 		tool.set_normal(n)
-		tool.set_uv(Vector2(p.x, p.z) * 0.12)
+		tool.set_uv(Vector2(p.x, p.z) * 0.55)
 		tool.add_vertex(p)
 
 func _height(area: String, x: float, z: float) -> float:
@@ -551,9 +561,13 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		mat.albedo_color = col
 	if kind == "impossible_door":
 		mat.emission_enabled = true
-		mat.emission = Color(0.2, 0.85, 0.7)
-		mat.emission_energy_multiplier = 0.8
+		mat.emission = Color(0.15, 0.7, 0.62)
+		mat.emission_energy_multiplier = 0.4
 		mesh.set_meta("door", true)
+	if kind == "light":
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.72, 0.32)
+		mat.emission_energy_multiplier = 0.45
 	if kind == "window":
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_color = col
@@ -634,8 +648,12 @@ func _kind_texture(kind: String) -> String:
 		return "volcanic"
 	if kind == "alchemy":
 		return "wet"
-	if kind == "window" or kind == "light" or kind == "impossible_door" or kind.begins_with("sigil"):
+	if kind == "window" or kind.begins_with("sigil"):
 		return ""
+	if kind == "impossible_door":
+		return "paleStone"
+	if kind == "light":
+		return "wood"
 	return "wood"
 
 func _fill_missing_textures(node: Node, tex: Texture2D) -> void:
@@ -650,6 +668,14 @@ func _fill_missing_textures(node: Node, tex: Texture2D) -> void:
 					var copy := (current as StandardMaterial3D).duplicate() as StandardMaterial3D
 					copy.albedo_texture = tex
 					copy.albedo_color = Color.WHITE
+					copy.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+					var arrays: Array = mi.mesh.surface_get_arrays(s)
+					var uv_data: Variant = arrays[Mesh.ARRAY_TEX_UV]
+					var has_uv := uv_data is PackedVector2Array and not (uv_data as PackedVector2Array).is_empty()
+					if not has_uv:
+						copy.uv1_triplanar = true
+						copy.uv1_world_triplanar = true
+						copy.uv1_scale = Vector3(1.6, 1.6, 1.6)
 					mi.set_surface_override_material(s, copy)
 	for child in node.get_children():
 		_fill_missing_textures(child, tex)
@@ -888,7 +914,7 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String) -> boo
 	var inst := packed.instantiate()
 	inst.name = "model"
 	root.add_child(inst)
-	var measured: Dictionary = _aabb_under(inst, Transform3D.IDENTITY)
+	var measured: Dictionary = _fit_box(inst)
 	if bool(measured["found"]):
 		var box: AABB = measured["box"]
 		if box.size.y > 0.01:
@@ -956,6 +982,43 @@ func _find_anim(node: Node) -> AnimationPlayer:
 		if found != null:
 			return found
 	return null
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child in node.get_children():
+		var found: Skeleton3D = _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+func _fit_box(inst: Node3D) -> Dictionary:
+	var measured: Dictionary = _aabb_under(inst, Transform3D.IDENTITY)
+	var skel: Skeleton3D = _find_skeleton(inst)
+	if skel == null or not bool(measured["found"]) or skel.get_bone_count() == 0:
+		return measured
+	var mesh_box: AABB = measured["box"]
+	var rel := Transform3D.IDENTITY
+	var node: Node = skel
+	while node is Node3D and node != inst:
+		rel = (node as Node3D).transform * rel
+		node = node.get_parent()
+	var mn := Vector3(INF, INF, INF)
+	var mx := Vector3(-INF, -INF, -INF)
+	for i in skel.get_bone_count():
+		var local_p: Vector3 = rel * skel.get_bone_global_rest(i).origin
+		mn.x = minf(mn.x, local_p.x)
+		mn.y = minf(mn.y, local_p.y)
+		mn.z = minf(mn.z, local_p.z)
+		mx.x = maxf(mx.x, local_p.x)
+		mx.y = maxf(mx.y, local_p.y)
+		mx.z = maxf(mx.z, local_p.z)
+	var bone_size := mx - mn
+	# A 0.01 armature scale shrinks the bind-pose AABB while the posed body
+	# follows the bones. Fitting that tiny box blows the avatar up ~100x.
+	if bone_size.y > mesh_box.size.y * 3.0 and bone_size.y > 0.2 and bone_size.y < 20.0:
+		return {"found": true, "box": AABB(mn, bone_size)}
+	return measured
 
 func _aabb_under(node: Node, xform: Transform3D) -> Dictionary:
 	var found := false
@@ -1277,9 +1340,7 @@ func _place_shop_switch() -> void:
 	plate_mesh.size = Vector3(0.28, 0.42, 0.06)
 	plate.mesh = plate_mesh
 	plate.position = session.switch_pos + Vector3(0, 1.25, -0.35)
-	var plate_mat := StandardMaterial3D.new()
-	plate_mat.albedo_color = Color(0.22, 0.2, 0.18)
-	plate.material_override = plate_mat
+	plate.material_override = _mat_tex("grayStone", Vector3(1.0, 1.4, 1.0), Color(0.72, 0.7, 0.66))
 	shop.add_child(plate)
 	switch_button = MeshInstance3D.new()
 	switch_button.name = "switch_button"
