@@ -39,5 +39,15 @@ func _go() -> void:
 		print("SMOKE_FAIL black dog mesh missing")
 		quit(1)
 		return
-	print("SMOKE_OK area=", game.session.view_area)
+	var dog_model: Node3D = dog.get_node("model")
+	var az_model: Node3D = ahuizotl.get_node("model")
+	if dog_model.scale.y < 0.15 or dog_model.scale.y > 0.8:
+		print("SMOKE_FAIL black dog scale ", dog_model.scale)
+		quit(1)
+		return
+	if az_model.scale.y < 1.5 or az_model.scale.y > 4.0:
+		print("SMOKE_FAIL ahuizotl scale ", az_model.scale)
+		quit(1)
+		return
+	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)

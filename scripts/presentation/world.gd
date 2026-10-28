@@ -744,7 +744,10 @@ func _aabb_under(node: Node, xform: Transform3D) -> Dictionary:
 			box = xform * mi.mesh.get_aabb()
 			found = true
 	for child in node.get_children():
-		var sub: Dictionary = _aabb_under(child, xform * child.transform)
+		var next := xform
+		if child is Node3D:
+			next = xform * (child as Node3D).transform
+		var sub: Dictionary = _aabb_under(child, next)
 		if not bool(sub["found"]):
 			continue
 		var child_box: AABB = sub["box"]
