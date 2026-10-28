@@ -40,6 +40,41 @@ var screen_look := false
 var tap_pos := Vector2(-9999, -9999)
 var exhibit_dog: Node3D
 
+const VILLAGERS := [
+	"res://assets/impact/characters/barnaby.glb",
+	"res://assets/impact/characters/bram.glb",
+	"res://assets/impact/characters/elnya.glb",
+	"res://assets/impact/characters/ember.glb",
+	"res://assets/impact/characters/finbar.glb",
+	"res://assets/impact/characters/grace.glb",
+	"res://assets/impact/characters/kael.glb",
+	"res://assets/impact/characters/nia.glb",
+	"res://assets/impact/characters/orla.glb",
+	"res://assets/impact/characters/ren.glb",
+	"res://assets/impact/characters/sedri.glb",
+	"res://assets/impact/characters/theron.glb",
+	"res://assets/impact/characters/young_villager.glb",
+	"res://assets/impact/characters/zahur.glb",
+]
+
+const FOES := [
+	"res://assets/spirits/oni.glb",
+	"res://assets/spirits/basilisk.glb",
+	"res://assets/spirits/jorogumo.glb",
+	"res://assets/spirits/tsuchigumo.glb",
+	"res://assets/spirits/umibozu.glb",
+	"res://assets/spirits/gashadokuro.glb",
+]
+
+const TREES := {
+	"meadow": ["res://assets/impact/trees/tree-birch.glb", "res://assets/impact/trees/tree-broadleaf.glb", "res://assets/impact/trees/tree-pine.glb", "res://assets/impact/trees/mossbearded_cedar.glb"],
+	"forest": ["res://assets/impact/trees/ancient_broadleaf.glb", "res://assets/impact/trees/mossbearded_cedar.glb", "res://assets/impact/trees/swamp_willow.glb", "res://assets/impact/trees/fallen_giant_log.glb", "res://assets/impact/trees/vine_curtain.glb", "res://assets/impact/trees/mossy_boulder.glb"],
+	"ember": ["res://assets/impact/trees/tree-pine.glb", "res://assets/impact/trees/mossy_boulder.glb"],
+	"crystal": ["res://assets/impact/trees/mossy_boulder.glb", "res://assets/impact/trees/vine_curtain.glb"],
+	"grove": ["res://assets/impact/trees/swamp_willow.glb", "res://assets/impact/trees/tree-broadleaf.glb", "res://assets/impact/trees/fallen_giant_log.glb"],
+	"expedition": ["res://assets/impact/trees/ancient_broadleaf.glb", "res://assets/impact/trees/mossy_boulder.glb"],
+}
+
 var kind_color := {
 	"floor": Color(0.46, 0.32, 0.22),
 	"wall": Color(0.62, 0.56, 0.46),
@@ -150,6 +185,7 @@ func _process(delta: float) -> void:
 	_sync_deliveries()
 	_sync_actors()
 	_sync_exhibits()
+	_pose_actor(player)
 	_routes()
 	_ghost()
 	if show_perf:
@@ -352,17 +388,8 @@ func _make_player() -> void:
 	shape.shape = cap
 	shape.position = Vector3(0, 0.9, 0)
 	player.add_child(shape)
-	var body := MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.32
-	mesh.height = 1.5
-	body.mesh = mesh
-	body.position = Vector3(0, 0.9, 0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.55, 0.4, 0.28)
-	body.material_override = mat
-	player.add_child(body)
 	add_child(player)
+	_attach_glb(player, "res://assets/impact/characters/shaman.glb", 1.7, "Idle")
 	_teleport_player()
 
 func _teleport_player() -> void:
@@ -418,19 +445,7 @@ func _dress(area: String) -> void:
 	col.position = Vector3(0, -0.5, 0)
 	body.add_child(col)
 	areas[area].add_child(body)
-	if area != "shop":
-		for i in 5:
-			var peak := MeshInstance3D.new()
-			var cone := CylinderMesh.new()
-			cone.top_radius = 0.2
-			cone.bottom_radius = 4.0 + float(i)
-			cone.height = 7.0 + float(i) * 1.5
-			peak.mesh = cone
-			peak.position = Vector3(-size + 6.0 + float(i) * 8.0, cone.height * 0.5 - 1.0, -size + 4.0)
-			var pmat := StandardMaterial3D.new()
-			pmat.albedo_color = tint.darkened(0.25)
-			peak.material_override = pmat
-			areas[area].add_child(peak)
+	_plant_trees(area, size)
 
 func _quad(tool: SurfaceTool, area: String, x0: float, z0: float, step: float) -> void:
 	var pts := [Vector3(x0, _height(area, x0, z0), z0), Vector3(x0 + step, _height(area, x0 + step, z0), z0), Vector3(x0, _height(area, x0, z0 + step), z0 + step), Vector3(x0 + step, _height(area, x0 + step, z0 + step), z0 + step)]
@@ -547,6 +562,9 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		mat.albedo_color = col.lightened(0.35)
 	mesh.material_override = mat
 	root.add_child(mesh)
+	var prop := _prop_for(str(piece["kind"]))
+	if prop != "" and _attach_glb(root, prop, float(piece["h"]), ""):
+		mesh.visible = false
 	if bool(piece.get("blocks", false)):
 		if bool(piece.get("passage", false)):
 			_side_collider(root, float(piece["w"]), float(piece["h"]), float(piece["d"]))
@@ -569,6 +587,13 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	label.pixel_size = 0.004
 	root.add_child(label)
 	return root
+
+func _prop_for(kind: String) -> String:
+	if kind in ["decor", "kiln", "forge", "alchemy"]:
+		return "res://assets/impact/props/barrel.glb"
+	if kind in ["shelf", "counter", "display", "storage", "furniture", "sawmill", "bench", "workshop", "register", "research_desk"]:
+		return "res://assets/impact/props/crate.glb"
+	return ""
 
 func _side_collider(root: Node3D, w: float, h: float, d: float) -> void:
 	for side in [-1.0, 1.0]:
@@ -682,8 +707,9 @@ func _sync_actors() -> void:
 			if area != "shop":
 				continue
 			keep[str(c["id"])] = true
-			var node2 := _actor(str(c["id"]), Color(0.72, 0.62, 0.48), 0.7)
+			var node2 := _actor(str(c["id"]), Color(0.72, 0.62, 0.48), 1.65, "", _pick(VILLAGERS, str(c["id"])))
 			node2.position = c["pos"]
+			_pose_actor(node2)
 			_set_label(node2, str(c["type"]))
 		for sigil in session.sigils:
 			if str(sigil["area"]) != area:
@@ -702,8 +728,9 @@ func _sync_actors() -> void:
 			if not bool(foe.get("alive", false)):
 				continue
 			keep[str(foe["id"])] = true
-			var node3 := _actor(str(foe["id"]), Color(0.7, 0.22, 0.2), 1.1)
+			var node3 := _actor(str(foe["id"]), Color(0.7, 0.22, 0.2), 1.35, "", _pick(FOES, str(foe["id"])))
 			node3.position = foe["pos"]
+			_pose_actor(node3)
 			_set_label(node3, "%s %d" % [foe["name"], int(foe["hp"])])
 		var party: Array = session.combat.get("party", [])
 		var idx := int(session.combat.get("active_index", 0))
@@ -719,16 +746,19 @@ func _sync_actors() -> void:
 			actors[id].queue_free()
 			actors.erase(id)
 
-func _actor(id: String, color: Color, height: float, spirit_id: String = "") -> Node3D:
+func _actor(id: String, color: Color, height: float, spirit_id: String = "", model_override: String = "") -> Node3D:
 	if actors.has(id):
 		var existing: Node3D = actors[id]
-		if str(existing.get_meta("spirit", "")) == spirit_id:
+		if str(existing.get_meta("spirit", "")) == spirit_id and str(existing.get_meta("model", "")) == model_override:
 			return existing
 		existing.queue_free()
 		actors.erase(id)
 	var root := Node3D.new()
 	root.set_meta("spirit", spirit_id)
-	var model_path := "res://assets/spirits/%s.glb" % spirit_id if spirit_id != "" else ""
+	root.set_meta("model", model_override)
+	var model_path := model_override
+	if model_path == "" and spirit_id != "":
+		model_path = "res://assets/spirits/%s.glb" % spirit_id
 	if not _attach_glb(root, model_path, height, "Idle"):
 		var mesh := MeshInstance3D.new()
 		var cap := CapsuleMesh.new()
@@ -801,10 +831,11 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String) -> boo
 			var fitted := height / box.size.y
 			inst.scale = Vector3.ONE * fitted
 			inst.position = Vector3(0, -box.position.y * fitted, 0)
-	if clip != "":
-		var anim := _find_anim(inst)
-		if anim != null and anim.has_animation(clip):
-			anim.play(clip)
+	var anim := _find_anim(inst)
+	if anim != null:
+		var start := clip if clip != "" and anim.has_animation(clip) else _best_clip(anim, false)
+		if start != "":
+			anim.play(start)
 	return true
 
 func _pose_actor(root: Node3D) -> void:
@@ -819,9 +850,38 @@ func _pose_actor(root: Node3D) -> void:
 		var prev: Vector3 = root.get_meta("prev")
 		moving = root.position.distance_to(prev) > 0.03
 	root.set_meta("prev", root.position)
-	var clip := "Walk" if moving else "Idle"
-	if anim.has_animation(clip) and anim.current_animation != clip:
+	var clip := _best_clip(anim, moving)
+	if clip != "" and anim.current_animation != clip:
 		anim.play(clip)
+
+func _best_clip(anim: AnimationPlayer, moving: bool) -> String:
+	var options: Array = ["Walk", "Casual_Walk", "Run", "Gallop", "Fast_Flying", "RunFast"] if moving else ["Idle", "Flying_Idle"]
+	for name in options:
+		if anim.has_animation(str(name)):
+			return str(name)
+	return ""
+
+func _pick(paths: Array, salt: String) -> String:
+	if paths.is_empty():
+		return ""
+	return str(paths[absi(salt.hash()) % paths.size()])
+
+func _plant_trees(area: String, size: float) -> void:
+	if not TREES.has(area):
+		return
+	var paths: Array = TREES[area]
+	var count := 8
+	for i in count:
+		var ang := float(i) / float(count) * TAU + 0.35
+		var radius := size * 0.62
+		var x := cos(ang) * radius
+		var z := sin(ang) * radius
+		var root := Node3D.new()
+		root.name = "impact_tree_%d" % i
+		root.position = Vector3(x, _height(area, x, z), z)
+		root.rotation.y = ang
+		areas[area].add_child(root)
+		_attach_glb(root, str(paths[i % paths.size()]), 7.0, "")
 
 func _find_anim(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
@@ -1265,17 +1325,20 @@ func _paint_stack(stack: Node, box: Dictionary) -> void:
 	stack.set_meta("painted", want)
 	for child in stack.get_children():
 		child.free()
-	var tint := piece_color(str(box["kind"]))
 	for i in want:
-		var mesh := MeshInstance3D.new()
-		var cube := BoxMesh.new()
-		cube.size = Vector3(0.62, 0.38, 0.62)
-		mesh.mesh = cube
-		mesh.position = Vector3(0, 0.22 + float(i) * 0.36, 0)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = tint.lerp(Color(0.62, 0.45, 0.28), 0.45)
-		mesh.material_override = mat
-		stack.add_child(mesh)
+		var step := Node3D.new()
+		step.position = Vector3(0, float(i) * 0.42, 0)
+		stack.add_child(step)
+		if not _attach_glb(step, "res://assets/impact/props/crate.glb", 0.4, ""):
+			var mesh := MeshInstance3D.new()
+			var cube := BoxMesh.new()
+			cube.size = Vector3(0.62, 0.38, 0.62)
+			mesh.mesh = cube
+			mesh.position = Vector3(0, 0.2, 0)
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.45, 0.3, 0.16)
+			mesh.material_override = mat
+			step.add_child(mesh)
 
 func _ghost() -> void:
 	var kind := build_kind

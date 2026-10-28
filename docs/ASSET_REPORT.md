@@ -24,10 +24,9 @@ No new spirits were generated to replace these.
 | --- | --- |
 | `Shaman-Impact-v0.9.9.75-Meshy-World-Source.zip` (45,909,702 bytes, Drive id `1TGG1VMeVoddm7w6CEheJfPkGuhvTxYMp`) | Larger than the Drive download limit available here (10 MB). Release notes describe 13 Meshy masters and 28 low/high variants. Those meshes are not in this repo. |
 | Shaman Impact APKs v0.9.9.75 and v0.9.9.76 (about 70 MB each) | Same download limit. |
-| The other 23 spirit bodies | They live inside the Shaman Impact APK as content-addressed `models/loading09933_*.glb` files. Those APKs are about 70 MB, over the 10 MB Drive download cap, so they were not extracted. |
-| Village and Pond Meshy masters | Same cap on `Shaman-Impact-v0.9.9.75-Meshy-World-Source.zip`. |
+The other 23 spirit bodies were copied out of Shaman Impact 0.9.9.77 (`assets/boot/spirit-low.json`). Each file is the genuine Meshy creature the game boots, named `assets/spirits/<id>.glb`. Black Dog stays the corrected high mesh from 0.9.9.76. The player uses the Shaman Impact shaman. Customers use the village characters. Meadow and region edges use the Shaman Impact trees. Crates and barrels from that build replace the flat delivery cubes and the shop props that had a matching piece.
 
-`GameSession.spirit_model_status()` returns `glb` for `black_dog` and `procedural` for the other twenty-three. A worker or fighter uses `res://assets/spirits/<id>.glb` when that file exists. Everyone else stays a colored capsule. Ahuizotl stands in the meadow beside a resting Black Dog; the resting dog hides while a Black Dog worker is in the meadow.
+`GameSession.spirit_model_status()` returns `glb` for all 24 spirits. A worker or fighter uses `res://assets/spirits/<id>.glb`. Ahuizotl stands in the meadow beside a resting Black Dog; the resting dog hides while a Black Dog worker is in the meadow.
 
 Combat numbers and move text come from the roster. The original Spirit Arena spends energy and takes turns. This game uses those damages, shields, and effect ops on cooldowns so the player can aim, dodge, and switch spirits in real time. A few ops are shortened for that pace: `damage_if_unhurt` checks the first moments of the fight, `pierce_if_idle` still deals its damage, and `copy_fallen` adds a flat hit when an ally is down. Unknown ops are recorded instead of being ignored silently. The automated roster check compares every op in `spirits.json` to the implemented set.
 

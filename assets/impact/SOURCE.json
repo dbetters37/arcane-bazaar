@@ -1,0 +1,9 @@
+{
+  "shaman": "assets/impact/characters/shaman.glb from Shaman Impact 0.9.9.77 assets/boot/meshy-low.json",
+  "villagers": "assets/impact/characters/*.glb from the same pack, excluding shaman and doll",
+  "trees": "assets/impact/trees from forest-low.json and natural-low.json",
+  "crate": "assets/impact/props/crate.glb",
+  "barrel": "assets/impact/props/barrel.glb",
+  "birch": "assets/impact/props/birch.glb",
+  "apk": "Shaman-Impact-v0.9.9.77-Streaming-Continuity.apk"
+}

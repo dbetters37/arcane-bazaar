@@ -5,7 +5,13 @@
     "bytes": 832120,
     "source": "Shaman Impact 0.9.9.76 avatar overlay, art/optimized/black_dog_09976_high.glb",
     "provider": "Existing Meshy Black Dog body, offline centerline repair in that release. No new generation.",
-    "animations": ["Idle", "Walk", "Gallop", "Attack", "Idle_HitReact1"]
+    "animations": [
+      "Idle",
+      "Walk",
+      "Gallop",
+      "Attack",
+      "Idle_HitReact1"
+    ]
   },
   "ahuizotl": {
     "file": "assets/creatures/ahuizotl.glb",
@@ -14,5 +20,166 @@
     "source": "Shaman Impact 0.9.9.76 avatar overlay, art/optimized/ahuizotl_high.glb",
     "provider": "Meshy text-to-3d, task 01a14fd7-8fc1-7690-a1fa-3a274eb2ad32, model meshy-t2.5. The high derivative is the in-game mesh.",
     "note": "Story creature from the Drowned Sanctuary. Not one of the 24 playable spirits."
+  },
+  "akaname": {
+    "file": "assets/spirits/akaname.glb",
+    "sha256": "eb1bb661f05201d9721fec8d1b71fb0b3ba0793f729df034fab1f3538b1fca8f",
+    "bytes": 337992,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_akaname_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "basilisk": {
+    "file": "assets/spirits/basilisk.glb",
+    "sha256": "a0b3acdb21c581a5488ab0362facb1457c489e00890d8539af3f9ebba1bf8048",
+    "bytes": 142808,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_basilisk_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "gashadokuro": {
+    "file": "assets/spirits/gashadokuro.glb",
+    "sha256": "fd5a9ab23073f5fe4653095a3c30b3c044248398cfe0e50a0f34444575e0db37",
+    "bytes": 166364,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_gashadokuro_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "hoo": {
+    "file": "assets/spirits/hoo.glb",
+    "sha256": "968046d125470fd761bc25e07b679b0491382366c62fa5b13bccf3ad7a512d00",
+    "bytes": 178680,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_hoo_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "ittan_momen": {
+    "file": "assets/spirits/ittan_momen.glb",
+    "sha256": "403c41eee72930d3164daf5d1501b7ac24922ee978574a3d90f90859589161d8",
+    "bytes": 118012,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_ittan_momen_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "jorogumo": {
+    "file": "assets/spirits/jorogumo.glb",
+    "sha256": "8f95cb112ff2e0863cfc045de5501530243ca850b3cd8856ab5afbb76c34012f",
+    "bytes": 182840,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_jorogumo_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "kamaitachi": {
+    "file": "assets/spirits/kamaitachi.glb",
+    "sha256": "6dd2758a3aeb8e481cb8f345d6ac155a652cfaf5fa2b84351c35f32195496fc5",
+    "bytes": 164288,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_kamaitachi_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "kappa": {
+    "file": "assets/spirits/kappa.glb",
+    "sha256": "5d0306eb53972c5d2f07d638b4d1d01eac61d1e75669feb0cd7a6315e4a4e8e8",
+    "bytes": 277860,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_kappa_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "karakasa": {
+    "file": "assets/spirits/karakasa.glb",
+    "sha256": "a9c289123ad1ef1f1c33847b31befb79658d90ced8afd97021662adf547f7599",
+    "bytes": 160272,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_karakasa_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "kitsune": {
+    "file": "assets/spirits/kitsune.glb",
+    "sha256": "fad720f91fba1d652c71766800435b4bd3a02e10366e7718a67c99692aaa90f6",
+    "bytes": 762952,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_kitsune_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "nekomata": {
+    "file": "assets/spirits/nekomata.glb",
+    "sha256": "d8fa34714dc6ef45dae4779ebaac8059305ebb70740c184af702c51ccbc64dbb",
+    "bytes": 175324,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_nekomata_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "nurikabe": {
+    "file": "assets/spirits/nurikabe.glb",
+    "sha256": "8bc58079701eeededdea48dbb1840f0910ac8bbc1ca1a815b18e4bca6dd104b7",
+    "bytes": 118324,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_nurikabe_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "oni": {
+    "file": "assets/spirits/oni.glb",
+    "sha256": "d40e1a16c2c039fb7f233d081e5b67e7a210cadc3ed9123c396ae48d397c066a",
+    "bytes": 168124,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_oni_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "owl": {
+    "file": "assets/spirits/owl.glb",
+    "sha256": "a4349ec375d6531842ad9369a3944cd656ed573062f7e0f9bf1b9f38fcc9f99d",
+    "bytes": 179392,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_owl_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "phoenix": {
+    "file": "assets/spirits/phoenix.glb",
+    "sha256": "e514b44b4c103ba07bc44890b8c8efc0919ff9daedbfaf95f248af442cfe470f",
+    "bytes": 176144,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_phoenix_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "rokurokubi": {
+    "file": "assets/spirits/rokurokubi.glb",
+    "sha256": "f290b4f986435ffea5000de1d549d4944408d8905408923d310c1276212f6668",
+    "bytes": 168636,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_rokurokubi_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "selkie": {
+    "file": "assets/spirits/selkie.glb",
+    "sha256": "1878e624849b850ecc7545f19b609cfd2d0d91f6fd2043b8054266f92d732cf0",
+    "bytes": 153428,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_selkie_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "tengu": {
+    "file": "assets/spirits/tengu.glb",
+    "sha256": "828e01a8a58fcec8fa5592b83166e243bdbc8b60a73b71dcbe7e07e9653b8537",
+    "bytes": 153820,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_tengu_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "thunderbird": {
+    "file": "assets/spirits/thunderbird.glb",
+    "sha256": "8cca2e145a16cf8195dd90ca1791a5afb264d0876c2e899432410c17bfcb92ef",
+    "bytes": 173336,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_thunderbird_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "tsuchigumo": {
+    "file": "assets/spirits/tsuchigumo.glb",
+    "sha256": "eba15797f00b8affec16284318f4c64a77ec3b8af0ac2c489b7ae4d43dd579c6",
+    "bytes": 182044,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_tsuchigumo_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "umibozu": {
+    "file": "assets/spirits/umibozu.glb",
+    "sha256": "2dbeb4b035d4184be96cf9e6f337d3109ec3e2a950a652736e1d9b0a4f56fe43",
+    "bytes": 158312,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_umibozu_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "white_stag": {
+    "file": "assets/spirits/white_stag.glb",
+    "sha256": "efda41bfd0d32c1483972aa42e38568516d4080d70de27becf98f7293f052cc0",
+    "bytes": 561840,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_white_stag_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
+  },
+  "yuki_onna": {
+    "file": "assets/spirits/yuki_onna.glb",
+    "sha256": "ca055ce9824bddbc51e29fe962bee7e0f04a9e13530b437435f5aa1955febf93",
+    "bytes": 168792,
+    "source": "Shaman Impact 0.9.9.77 assets/boot/spirit-low.json spirits/spirit_yuki_onna_low.glb",
+    "provider": "Genuine Meshy creature shipped in Shaman Impact. Not generated for this shop."
   }
 }

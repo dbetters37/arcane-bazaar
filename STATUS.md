@@ -16,7 +16,7 @@ Updated 28 Oct 2026, 12:18 PM Eastern. 458 simulation checks, 0 failures, plus t
 
 ## Partial
 
-- Black Dog and the meadow Ahuizotl use the real Shaman Impact meshes. The other 23 spirits and the village masters are still procedural. Those files sit in Drive archives larger than the 10 MB download cap. See `docs/ASSET_REPORT.md`.
+- All 24 spirits, the player shaman, customers, meadow trees, crates, and barrels use the Shaman Impact meshes from 0.9.9.77 (Black Dog stays the corrected 0.9.9.76 high mesh). See `docs/ASSET_REPORT.md`.
 - Phone play uses a stick, hold-to-repeat action buttons, and a drag-to-look gesture. The APK is landscape and immersive. It was not installed on a physical handset in this session.
 - The front-door light switch opens the day at 8:00 AM and closes it at 9:00 PM. Customers stay out while the light is off. The clock sits in the upper right. Order buys fixtures and shelf stock onto a stacked box inside the door. Empty hands can click a box to carry it. A stock box unloads onto a shelf; a fixture box places one copy. The Door button opens the front door, any placed door, and both sides of the meadow door. A headless pass clicks those buttons, stocks a shelf from a box, and sees a customer pay. A scripted play of the production loop, ordering a wood sigil, sawmill, and bench, reached day 10 with 5,275 gold of profit. The current phone build is [ShamanShop.apk](https://gofile.io/d/MKlOeEyq), version 1.1.0.
 - Regions other than the meadow are enterable after a guardian falls, with their own ground color, fog, and fight. They are not separate hand-built landscapes.
@@ -27,6 +27,6 @@ Updated 28 Oct 2026, 12:18 PM Eastern. 458 simulation checks, 0 failures, plus t
 
 ## Not done
 
-- The other 23 spirit GLBs and the village masters. The Meshy account was checked and not charged (634 credits left). It only still has workshop props, not the spirit tasks. The key stays outside the repo.
+- Village and Pond building masters from the 45 MB world archive are not placed as the shop structure. Walls, floors, and doors are still built pieces. The Meshy account was not charged. The key stays outside the repo.
 - A Windows export.
 - A release-signed Play Store build. This APK is the debug keystore, for sideload.
