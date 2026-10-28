@@ -12,6 +12,7 @@ func _go() -> void:
 		return
 	game.session.light_on = true
 	game.session.day_running = true
+	game.session.spawn_test_customer()
 	var world = load("res://scripts/presentation/world.gd").new()
 	root.add_child(world)
 	for i in 12:

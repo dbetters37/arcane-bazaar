@@ -9,7 +9,7 @@ var player: CharacterBody3D
 var cam: Camera3D
 var yaw := 0.4
 var pitch := -0.28
-var distance := 6.2
+var distance := 4.6
 var iso_yaw := 0.8
 var iso_dist := 18.0
 var focus := Vector3.ZERO
@@ -310,6 +310,12 @@ func _move_player(delta: float) -> void:
 	var dir := Basis.from_euler(Vector3(0, facing, 0)) * wish
 	if dir.length() > 1.0:
 		dir = dir.normalized()
+	# The character mesh faces +Z. Match that to the camera when standing still
+	# so the textured front is what the third-person view looks at.
+	if dir.length() > 0.15:
+		player.rotation.y = atan2(dir.x, dir.z)
+	else:
+		player.rotation.y = facing
 	var vel := dir * 5.4
 	if player.is_on_floor():
 		velocity_y = 0.0
@@ -553,6 +559,10 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	if kind.begins_with("sigil"):
 		col = Color(0.42, 0.75, 0.62)
 	var tex_name := _kind_texture(kind)
+	if kind == "road" and str(piece["area"]) in ["forest", "grove"]:
+		tex_name = "roadDirt"
+	elif kind == "road" and str(piece["area"]) == "ember":
+		tex_name = "ash"
 	var mat: StandardMaterial3D
 	if tex_name != "":
 		mat = _mat_tex(tex_name, Vector3(maxf(float(piece["w"]), 0.4), maxf(float(piece["h"]), 0.4), 1.0), Color.WHITE)
@@ -578,7 +588,8 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	var prop := _prop_for(kind)
 	if prop != "" and _attach_glb(root, prop, float(piece["h"]), ""):
 		mesh.visible = false
-		_fill_missing_textures(root, _tex("wood"))
+		var paint_name := tex_name if tex_name != "" else "wood"
+		_fill_missing_textures(root, _tex(paint_name))
 	if bool(piece.get("blocks", false)):
 		if bool(piece.get("passage", false)):
 			_side_collider(root, float(piece["w"]), float(piece["h"]), float(piece["d"]))
@@ -591,15 +602,16 @@ func _piece_node(piece: Dictionary) -> Node3D:
 			shape.position = mesh.position
 			body.add_child(shape)
 			root.add_child(body)
-	var label := Label3D.new()
-	label.text = str(piece["name"])
-	label.font_size = 28
-	label.position = Vector3(0, float(piece["h"]) + 0.35, 0)
-	label.modulate = Color(0.95, 0.91, 0.84)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.pixel_size = 0.004
-	root.add_child(label)
+	if not ["floor", "wall", "road", "stairs", "balcony", "roof"].has(kind):
+		var label := Label3D.new()
+		label.text = str(piece["name"])
+		label.font_size = 28
+		label.position = Vector3(0, float(piece["h"]) + 0.35, 0)
+		label.modulate = Color(0.95, 0.91, 0.84)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
+		label.pixel_size = 0.004
+		root.add_child(label)
 	return root
 
 func _tex(name: String) -> Texture2D:
@@ -642,18 +654,25 @@ func _kind_texture(kind: String) -> String:
 		return "roadStone"
 	if kind == "roof":
 		return "bark"
-	if kind == "sanctuary":
+	if kind == "sanctuary" or kind == "decor":
 		return "moss"
-	if kind == "kiln" or kind == "forge":
+	if kind == "kiln":
 		return "volcanic"
-	if kind == "alchemy":
+	if kind == "forge":
+		return "ash"
+	if kind == "alchemy" or kind == "window":
 		return "wet"
-	if kind == "window" or kind.begins_with("sigil"):
-		return ""
-	if kind == "impossible_door":
+	if kind == "stairs" or kind == "balcony":
+		return "roadPlank"
+	if kind == "sign":
+		return "meadow"
+	if kind == "impossible_door" or kind.begins_with("sigil"):
 		return "paleStone"
 	if kind == "light":
 		return "wood"
+	# soil is the fallback for any piece that does not have a closer match
+	if kind == "research_desk":
+		return "soil"
 	return "wood"
 
 func _fill_missing_textures(node: Node, tex: Texture2D) -> void:
@@ -792,6 +811,7 @@ func _sync_actors() -> void:
 			else:
 				node.position.y = _height(area, node.position.x, node.position.z)
 			_pose_actor(node)
+			_face_model(node, player.global_position)
 			_set_label(node, "%s\n%s" % [w["name"], w["label"]])
 		for c in session.customers:
 			if area != "shop":
@@ -800,6 +820,7 @@ func _sync_actors() -> void:
 			var node2 := _actor(str(c["id"]), Color(0.72, 0.62, 0.48), 1.65, "", _pick(VILLAGERS, str(c["id"])))
 			node2.position = c["pos"]
 			_pose_actor(node2)
+			_face_model(node2, player.global_position)
 			_set_label(node2, str(c["type"]))
 		for sigil in session.sigils:
 			if str(sigil["area"]) != area:
@@ -927,6 +948,13 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String) -> boo
 		if start != "":
 			anim.play(start)
 	return true
+
+func _face_model(node: Node3D, target: Vector3) -> void:
+	var flat := target - node.global_position
+	flat.y = 0.0
+	if flat.length() < 0.2:
+		return
+	node.rotation.y = atan2(flat.x, flat.z)
 
 func _pose_actor(root: Node3D) -> void:
 	var model := root.get_node_or_null("model")
@@ -1349,8 +1377,7 @@ func _place_shop_switch() -> void:
 	knob.height = 0.14
 	switch_button.mesh = knob
 	switch_button.position = plate.position + Vector3(0, 0.02, 0.06)
-	switch_glow = StandardMaterial3D.new()
-	switch_glow.albedo_color = Color(0.45, 0.32, 0.18)
+	switch_glow = _mat_tex("grayStone", Vector3(1.0, 1.0, 1.0), Color(0.85, 0.8, 0.7))
 	switch_glow.emission_enabled = true
 	switch_glow.emission = Color(0.15, 0.12, 0.08)
 	switch_button.material_override = switch_glow
@@ -1362,8 +1389,7 @@ func _place_shop_switch() -> void:
 	bulb_mesh.height = 0.32
 	bulb.mesh = bulb_mesh
 	bulb.position = Vector3(0, 2.55, -5.2)
-	var bulb_mat := StandardMaterial3D.new()
-	bulb_mat.albedo_color = Color(0.95, 0.9, 0.7)
+	var bulb_mat := _mat_tex("paleStone", Vector3(1.0, 1.0, 1.0), Color(1, 0.96, 0.88))
 	bulb_mat.emission_enabled = true
 	bulb_mat.emission = Color(1, 0.86, 0.45)
 	bulb.material_override = bulb_mat
