@@ -28,5 +28,16 @@ func _go() -> void:
 		print("SMOKE_FAIL missing player or camera")
 		quit(1)
 		return
+	var meadow: Node = world.areas["meadow"]
+	var ahuizotl: Node = meadow.get_node_or_null("Ahuizotl")
+	var dog: Node = meadow.get_node_or_null("BlackDog")
+	if ahuizotl == null or ahuizotl.get_node_or_null("model") == null:
+		print("SMOKE_FAIL ahuizotl mesh missing")
+		quit(1)
+		return
+	if dog == null or dog.get_node_or_null("model") == null:
+		print("SMOKE_FAIL black dog mesh missing")
+		quit(1)
+		return
 	print("SMOKE_OK area=", game.session.view_area)
 	quit(0)

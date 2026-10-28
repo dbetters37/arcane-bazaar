@@ -30,6 +30,7 @@ var sun: DirectionalLight3D
 var shown_area := ""
 var velocity_y := 0.0
 var look_delta := Vector2.ZERO
+var exhibit_dog: Node3D
 
 var kind_color := {
 	"floor": Color(0.46, 0.32, 0.22),
@@ -79,6 +80,7 @@ func _ready() -> void:
 		add_child(node)
 		areas[area] = node
 		_dress(area)
+	_place_impact_creatures()
 	ghost = MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(1, 1, 1)
@@ -136,6 +138,7 @@ func _process(delta: float) -> void:
 	_sync_area()
 	_sync_pieces()
 	_sync_actors()
+	_sync_exhibits()
 	_routes()
 	_ghost()
 	if show_perf:
@@ -570,9 +573,13 @@ func _sync_actors() -> void:
 			if str(w["area"]) != area or bool(w["suspended"]):
 				continue
 			keep[str(w["id"])] = true
-			var node := _actor(str(w["id"]), _spirit_color(str(w["spirit_id"])), 0.85)
+			var node := _actor(str(w["id"]), _spirit_color(str(w["spirit_id"])), 1.15, str(w["spirit_id"]))
 			node.position = w["pos"]
-			node.position.y = 0.0
+			if area == "shop" or area == "expedition":
+				node.position.y = 0.0
+			else:
+				node.position.y = _height(area, node.position.x, node.position.z)
+			_pose_actor(node)
 			_set_label(node, "%s\n%s" % [w["name"], w["label"]])
 		for c in session.customers:
 			if area != "shop":
@@ -606,28 +613,36 @@ func _sync_actors() -> void:
 		if idx >= 0 and idx < party.size():
 			var sid := str(party[idx]["spirit_id"])
 			keep["fighter"] = true
-			var fighter := _actor("fighter", _spirit_color(sid), 0.9)
+			var fighter := _actor("fighter", _spirit_color(sid), 1.15, sid)
 			fighter.position = session.player_pos + Vector3(0.6, 0, 0.4)
+			_pose_actor(fighter)
 			_set_label(fighter, str(session.spirits[sid]["name"]))
 	for id in actors.keys():
 		if not keep.has(id):
 			actors[id].queue_free()
 			actors.erase(id)
 
-func _actor(id: String, color: Color, height: float) -> Node3D:
+func _actor(id: String, color: Color, height: float, spirit_id: String = "") -> Node3D:
 	if actors.has(id):
-		return actors[id]
+		var existing: Node3D = actors[id]
+		if str(existing.get_meta("spirit", "")) == spirit_id:
+			return existing
+		existing.queue_free()
+		actors.erase(id)
 	var root := Node3D.new()
-	var mesh := MeshInstance3D.new()
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.28
-	cap.height = maxf(height, 0.7)
-	mesh.mesh = cap
-	mesh.position = Vector3(0, height * 0.5 + 0.28, 0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mesh.material_override = mat
-	root.add_child(mesh)
+	root.set_meta("spirit", spirit_id)
+	var model_path := "res://assets/spirits/%s.glb" % spirit_id if spirit_id != "" else ""
+	if not _attach_glb(root, model_path, height, "Idle"):
+		var mesh := MeshInstance3D.new()
+		var cap := CapsuleMesh.new()
+		cap.radius = 0.28
+		cap.height = maxf(height, 0.7)
+		mesh.mesh = cap
+		mesh.position = Vector3(0, height * 0.5 + 0.28, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mesh.material_override = mat
+		root.add_child(mesh)
 	var label := Label3D.new()
 	label.name = "tag"
 	label.font_size = 32
@@ -640,6 +655,105 @@ func _actor(id: String, color: Color, height: float) -> Node3D:
 	add_child(root)
 	actors[id] = root
 	return root
+
+func _place_impact_creatures() -> void:
+	var meadow: Node3D = areas["meadow"]
+	_stand_creature(meadow, "res://assets/creatures/ahuizotl.glb", "Ahuizotl", Vector3(6.5, 0, 5.5), 1.5, "")
+	exhibit_dog = _stand_creature(meadow, "res://assets/spirits/black_dog.glb", "Black Dog", Vector3(-5.5, 0, 6.5), 1.15, "Idle")
+
+func _stand_creature(parent: Node3D, path: String, label_text: String, pos: Vector3, height: float, clip: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = label_text.replace(" ", "")
+	pos.y = _height("meadow", pos.x, pos.z)
+	root.position = pos
+	parent.add_child(root)
+	_attach_glb(root, path, height, clip)
+	var tag := Label3D.new()
+	tag.text = label_text
+	tag.font_size = 32
+	tag.position = Vector3(0, height + 0.45, 0)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.pixel_size = 0.004
+	tag.modulate = Color(0.95, 0.91, 0.84)
+	root.add_child(tag)
+	return root
+
+func _sync_exhibits() -> void:
+	if exhibit_dog == null:
+		return
+	var hired := false
+	for w in session.workers:
+		if str(w["spirit_id"]) == "black_dog" and str(w["area"]) == "meadow" and not bool(w["suspended"]):
+			hired = true
+	exhibit_dog.visible = not hired
+
+func _attach_glb(root: Node3D, path: String, height: float, clip: String) -> bool:
+	if path == "" or not FileAccess.file_exists(path):
+		return false
+	var packed: PackedScene = load(path) as PackedScene
+	if packed == null:
+		return false
+	var inst := packed.instantiate()
+	inst.name = "model"
+	root.add_child(inst)
+	var measured: Dictionary = _aabb_under(inst, Transform3D.IDENTITY)
+	if bool(measured["found"]):
+		var box: AABB = measured["box"]
+		if box.size.y > 0.01:
+			var fitted := height / box.size.y
+			inst.scale = Vector3.ONE * fitted
+			inst.position = Vector3(0, -box.position.y * fitted, 0)
+	if clip != "":
+		var anim := _find_anim(inst)
+		if anim != null and anim.has_animation(clip):
+			anim.play(clip)
+	return true
+
+func _pose_actor(root: Node3D) -> void:
+	var model := root.get_node_or_null("model")
+	if model == null:
+		return
+	var anim := _find_anim(model)
+	if anim == null:
+		return
+	var moving := false
+	if root.has_meta("prev"):
+		var prev: Vector3 = root.get_meta("prev")
+		moving = root.position.distance_to(prev) > 0.03
+	root.set_meta("prev", root.position)
+	var clip := "Walk" if moving else "Idle"
+	if anim.has_animation(clip) and anim.current_animation != clip:
+		anim.play(clip)
+
+func _find_anim(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var found: AnimationPlayer = _find_anim(child)
+		if found != null:
+			return found
+	return null
+
+func _aabb_under(node: Node, xform: Transform3D) -> Dictionary:
+	var found := false
+	var box := AABB()
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			box = xform * mi.mesh.get_aabb()
+			found = true
+	for child in node.get_children():
+		var sub: Dictionary = _aabb_under(child, xform * child.transform)
+		if not bool(sub["found"]):
+			continue
+		var child_box: AABB = sub["box"]
+		if not found:
+			box = child_box
+			found = true
+		else:
+			box = box.merge(child_box)
+	return {"found": found, "box": box}
 
 func _set_label(root: Node3D, text: String) -> void:
 	var label := root.get_node_or_null("tag")

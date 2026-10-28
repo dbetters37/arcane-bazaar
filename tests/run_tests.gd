@@ -54,7 +54,8 @@ func _roster(session_script) -> void:
 	for id in models.keys():
 		if str(models[id]) == "procedural":
 			procedural += 1
-	expect(procedural == 24, "spirits use procedural stand-ins until real glbs are present (%d)" % procedural)
+	expect(str(models["black_dog"]) == "glb", "black dog uses the shaman impact mesh")
+	expect(procedural == 23, "the other spirits stay procedural until their meshes arrive (%d)" % procedural)
 
 func _cameras(camera_script) -> void:
 	var origin := Vector3(0, 1.5, 0)

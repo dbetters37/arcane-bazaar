@@ -1,0 +1,18 @@
+{
+  "black_dog": {
+    "file": "assets/spirits/black_dog.glb",
+    "sha256": "0df7157ffbe83e220edc0060daca642e5aedde9c7dd334cd5183f4e85e5401b7",
+    "bytes": 832120,
+    "source": "Shaman Impact 0.9.9.76 avatar overlay, art/optimized/black_dog_09976_high.glb",
+    "provider": "Existing Meshy Black Dog body, offline centerline repair in that release. No new generation.",
+    "animations": ["Idle", "Walk", "Gallop", "Attack", "Idle_HitReact1"]
+  },
+  "ahuizotl": {
+    "file": "assets/creatures/ahuizotl.glb",
+    "sha256": "d024bfb9024dc55ddb29d82822c241cd66119f30d4b20f1714bf553a7ed39bde",
+    "bytes": 231852,
+    "source": "Shaman Impact 0.9.9.76 avatar overlay, art/optimized/ahuizotl_high.glb",
+    "provider": "Meshy text-to-3d, task 01a14fd7-8fc1-7690-a1fa-3a274eb2ad32, model meshy-t2.5. The high derivative is the in-game mesh.",
+    "note": "Story creature from the Drowned Sanctuary. Not one of the 24 playable spirits."
+  }
+}

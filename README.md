@@ -35,7 +35,7 @@ That runs the Meshy dry-run checks, the simulation suite, and a headless world s
 
 ## Meshy
 
-`tools/meshy_pipeline.py` is a development-time downloader for props (trees, stations, the door, and so on). It does not run when the game starts. With no flags it only prints the pending list. A real run needs `MESHY_API_KEY` or `~/.config/shaman-shop/meshy.key` (never a key inside this repo), plus `--execute --max-credits N`. Cached GLBs are reused. Until those files exist, the game draws procedural stand-ins.
+Black Dog and Ahuizotl in the meadow are the real Shaman Impact meshes from the 0.9.9.76 overlay. The other spirits stay colored stand-ins until their models can be copied out of the full game archive. `tools/meshy_pipeline.py` is a development-time downloader for props. It does not run when the game starts. With no flags it only prints the pending list. A real run needs `MESHY_API_KEY` or `~/.config/shaman-shop/meshy.key` (never a key inside this repo), plus `--execute --max-credits N`. The current Meshy account does not still hold the Shaman Impact spirit tasks.
 
 See `docs/ASSET_REPORT.md` for what was and was not imported from Shaman Impact.
 
