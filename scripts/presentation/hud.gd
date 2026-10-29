@@ -52,6 +52,12 @@ var gather_pick := {}
 var gather_keep := {}
 var gather_status := {}
 var gather_needs := {}
+var stove_panel: Panel
+var stove_box: VBoxContainer
+var stove_id := ""
+var stove_sig := ""
+var stove_status: Label
+var stove_rows := {}
 
 const PERK_WORDS := {
 	"shop_charm": "Charms customers",
@@ -89,6 +95,7 @@ func setup(owner) -> void:
 	_spirit_picker()
 	_storage_panel()
 	_gather_panel()
+	_stove_panel()
 	toast_label = Label.new()
 	toast_label.position = Vector2(24, 640)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -114,6 +121,7 @@ func _bar() -> void:
 	add_child(row)
 	row.add_child(_small("Order", func() -> void: _toggle_catalog()))
 	row.add_child(_small("Gather", func() -> void: toggle_gather()))
+	row.add_child(_small("Kitchen", func() -> void: toggle_kitchen()))
 	row.add_child(_small("Build", func() -> void: world.build_mode = not world.build_mode))
 	row.add_child(_small("Ledger", func() -> void: _toggle_book()))
 	row.add_child(_small("Map", func() -> void: map_panel.visible = not map_panel.visible))
@@ -328,9 +336,11 @@ func toggle_gather() -> void:
 		catalog.visible = false
 		notebook.visible = false
 		close_storage()
+		close_stove()
 		close_shelf_numbers()
 		gather_sig = ""
 		refresh_gather()
+	refresh_stove()
 
 func refresh_gather() -> void:
 	if gather_panel == null or not gather_panel.visible:
@@ -513,6 +523,209 @@ func _recall_gatherer(wid: String) -> void:
 		toast(str(res.get("error", "")))
 	gather_sig = ""
 	refresh_gather()
+
+func _stove_panel() -> void:
+	stove_panel = Panel.new()
+	stove_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stove_panel.offset_left = 24 + MoveStick.PAD + 16
+	stove_panel.offset_top = 92
+	stove_panel.offset_right = -16
+	stove_panel.offset_bottom = -116
+	stove_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 1)
+	style.set_corner_radius_all(8)
+	stove_panel.add_theme_stylebox_override("panel", style)
+	add_child(stove_panel)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 16
+	scroll.offset_top = 10
+	scroll.offset_right = -16
+	scroll.offset_bottom = -10
+	stove_panel.add_child(scroll)
+	stove_box = VBoxContainer.new()
+	stove_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stove_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(stove_box)
+
+func toggle_kitchen() -> void:
+	if stove_panel.visible:
+		close_stove()
+		return
+	var all: Array = session.stoves()
+	if all.is_empty():
+		toast("There is no stove yet. Order one from Furniture.")
+		return
+	open_stove(str(all[0]["id"]))
+
+func open_stove(id: String) -> void:
+	catalog.visible = false
+	notebook.visible = false
+	gather_panel.visible = false
+	close_storage()
+	close_shelf_numbers()
+	stove_id = id
+	stove_sig = ""
+	stove_panel.visible = true
+	refresh_stove()
+
+func close_stove() -> void:
+	stove_id = ""
+	stove_panel.visible = false
+
+func refresh_stove() -> void:
+	if stove_panel == null or not stove_panel.visible:
+		return
+	var stove: Dictionary = session.get_piece(stove_id)
+	if stove.is_empty() or not stove.has("stove"):
+		close_stove()
+		return
+	var cook: Dictionary = session.stove_cook(stove_id)
+	var bits: Array = [stove_id, stove["stove"]["recipe"], cook.get("id", "")]
+	for w in session.workers:
+		bits.append("%s:%s:%s" % [w["id"], w.get("role", ""), w["suspended"]])
+	var sig := "|".join(bits)
+	if sig != stove_sig:
+		stove_sig = sig
+		_build_stove_panel(stove, cook)
+	stove_status.text = _stove_status_text(stove, cook)
+	for wid in stove_rows.keys():
+		var w: Dictionary = session.get_worker(str(wid))
+		if not w.is_empty():
+			(stove_rows[wid] as Label).text = session.forage_status(w)
+
+func _stove_status_text(stove: Dictionary, cook: Dictionary) -> String:
+	var product := str(stove["stove"]["recipe"])
+	var name := str(session.content["items"].get(product, {}).get("name", product))
+	var lines: Array = []
+	if cook.is_empty():
+		lines.append("No cook yet. Assign a spirit below.")
+	else:
+		lines.append("%s  ·  %s" % [cook["name"], session.forage_status(cook)])
+	lines.append("%s in the chest: %d of %d   ·   ingredients there for %d more   ·   made here: %d" % [name, session.chest_count(product), int(stove["stove"].get("keep", session.COOK_KEEP)), session._chest_batches(product), int(stove["stove"].get("made", 0))])
+	return "\n".join(lines)
+
+func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:
+	for child in stove_box.get_children():
+		stove_box.remove_child(child)
+		child.queue_free()
+	stove_rows.clear()
+	var head := HBoxContainer.new()
+	var title := Label.new()
+	title.text = "%s  ·  Kitchen" % str(stove.get("name", "Stove"))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	head.add_child(title)
+	var close := _small("Close", close_stove)
+	close.custom_minimum_size = Vector2(92, 44)
+	head.add_child(close)
+	stove_box.add_child(head)
+	var blurb := _caption("A cook takes ingredients from the shop chest, cooks them here, and puts what it makes back in the chest for the restocker.")
+	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	blurb.custom_minimum_size = Vector2(600, 0)
+	stove_box.add_child(blurb)
+	stove_status = Label.new()
+	stove_status.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
+	stove_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stove_status.custom_minimum_size = Vector2(600, 0)
+	stove_box.add_child(stove_status)
+	stove_box.add_child(_caption("Recipe"))
+	var grid := GridContainer.new()
+	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	stove_box.add_child(grid)
+	var current := str(stove["stove"]["recipe"])
+	for product in session.cook_recipes():
+		var pid := str(product)
+		var spec: Dictionary = session.content["items"][pid]
+		var need: Dictionary = session.product_ingredients(pid)
+		var parts: Array = []
+		for item in need.keys():
+			parts.append("%s ×%d" % [str(session.content["items"].get(str(item), {}).get("name", item)), int(need[item])])
+		var ready: bool = session.cook_ready(pid)
+		var text := "%s\n%s" % [str(spec["name"]), " + ".join(parts) if ready else "Coming later"]
+		var b := _small(text, _pick_stove_recipe.bind(pid))
+		b.custom_minimum_size = Vector2(250, 64)
+		b.toggle_mode = true
+		b.set_pressed_no_signal(pid == current)
+		b.disabled = not ready
+		b.modulate = Color(1.0, 0.94, 0.7) if pid == current else (Color(0.8, 0.76, 0.7) if ready else Color(0.55, 0.52, 0.5))
+		grid.add_child(b)
+	var keep_row := HBoxContainer.new()
+	keep_row.add_theme_constant_override("separation", 8)
+	var keep_label := Label.new()
+	keep_label.text = "Cook until the chest holds"
+	keep_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
+	keep_row.add_child(keep_label)
+	var keep := SpinBox.new()
+	keep.min_value = 1
+	keep.max_value = 96
+	keep.value = int(stove["stove"].get("keep", session.COOK_KEEP))
+	keep.custom_minimum_size = Vector2(100, 36)
+	keep.value_changed.connect(func(v: float) -> void:
+		var st: Dictionary = session.get_piece(stove_id)
+		if not st.is_empty():
+			st["stove"]["keep"] = int(v)
+	)
+	keep_row.add_child(keep)
+	stove_box.add_child(keep_row)
+	stove_box.add_child(_caption("Cook"))
+	if session.workers.is_empty():
+		stove_box.add_child(_line("No spirits yet."))
+	for w in session.workers:
+		var wid := str(w["id"])
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		var name_label := Label.new()
+		name_label.text = str(w["name"])
+		name_label.custom_minimum_size = Vector2(120, 0)
+		name_label.add_theme_font_size_override("font_size", 18)
+		name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+		line.add_child(name_label)
+		var status := Label.new()
+		status.text = session.forage_status(w)
+		status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		status.clip_text = true
+		status.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
+		line.add_child(status)
+		stove_rows[wid] = status
+		var act: Button
+		if str(cook.get("id", "")) == wid:
+			act = _small("Dismiss", _dismiss_stove_cook.bind(wid))
+		else:
+			act = _small("Cook here", _assign_stove_cook.bind(wid))
+			act.modulate = Color(0.75, 1.0, 0.7)
+			act.disabled = bool(w["suspended"])
+		act.custom_minimum_size = Vector2(124, 44)
+		line.add_child(act)
+		stove_box.add_child(line)
+
+func _pick_stove_recipe(product: String) -> void:
+	var res: Dictionary = session.set_stove_recipe(stove_id, product)
+	if not bool(res.get("ok", false)):
+		toast(str(res.get("error", "")))
+	stove_sig = ""
+	refresh_stove()
+
+func _assign_stove_cook(wid: String) -> void:
+	var res: Dictionary = session.assign_cook(wid, stove_id)
+	var w: Dictionary = session.get_worker(wid)
+	if bool(res.get("ok", false)):
+		toast("%s heads to the stove." % w.get("name", "The spirit"))
+	else:
+		toast(str(res.get("error", "")))
+	stove_sig = ""
+	gather_sig = ""
+	refresh_stove()
+
+func _dismiss_stove_cook(wid: String) -> void:
+	session.dismiss_cook(wid)
+	stove_sig = ""
+	gather_sig = ""
+	refresh_stove()
 
 func _spirit_picker() -> void:
 	spirit_picker = Panel.new()

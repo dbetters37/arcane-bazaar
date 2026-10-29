@@ -1589,6 +1589,18 @@
         "ember"
       ],
       "unlock": "sigil:ember"
+    },
+    "stove": {
+      "name": "Stove",
+      "cost": 60,
+      "blocks": true,
+      "stove": true,
+      "w": 1.6,
+      "d": 1.0,
+      "h": 1.05,
+      "areas": [
+        "shop"
+      ]
     }
   },
   "components": {
@@ -2029,6 +2041,33 @@
       "max": 4,
       "regen": 18.0,
       "count": 4
+    }
+  },
+  "cooking": {
+    "healing_potion": {
+      "time": 5.0,
+      "ready": true,
+      "blurb": "Simmer a Meadow Herb with a Wildflower."
+    },
+    "wooden_charm": {
+      "time": 5.0,
+      "ready": false,
+      "blurb": "Coming later."
+    },
+    "lantern": {
+      "time": 6.0,
+      "ready": false,
+      "blurb": "Coming later."
+    },
+    "iron_blade": {
+      "time": 7.0,
+      "ready": false,
+      "blurb": "Coming later."
+    },
+    "spirit_staff": {
+      "time": 8.0,
+      "ready": false,
+      "blurb": "Coming later."
     }
   }
 }

@@ -54,6 +54,7 @@ var actors := {}
 var plant_nodes := {}
 var plant_sig := ""
 var greenery_done := false
+var stove_glow := {}
 var walk_rates := {}
 
 const SHAMAN_SPEED := 5.4
@@ -228,6 +229,7 @@ func _process(delta: float) -> void:
 	_sync_actors(delta)
 	_sync_exhibits()
 	_sync_vegetation()
+	_pulse_stoves()
 	_pose_actor(player, delta, false, true)
 	_routes()
 	_ghost()
@@ -575,6 +577,7 @@ func _sync_pieces() -> void:
 		_pulse_door()
 		return
 	piece_sig = sig
+	stove_glow.clear()
 	for key in areas.keys():
 		var root: Node3D = areas[key]
 		for child in root.get_children():
@@ -605,6 +608,8 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	if kind.begins_with("sigil"):
 		col = Color(0.42, 0.75, 0.62)
 	var tex_name := _kind_texture(kind)
+	if piece.has("skin"):
+		tex_name = str(piece["skin"])
 	if kind == "road" and str(piece["area"]) in ["forest", "grove"]:
 		tex_name = "roadDirt"
 	elif kind == "road" and str(piece["area"]) == "ember":
@@ -643,6 +648,10 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	elif kind == "display":
 		mesh.visible = false
 		_build_plinth(root, piece)
+		showed_holder = true
+	elif kind == "stove":
+		mesh.visible = false
+		_build_stove(root, piece)
 		showed_holder = true
 	var prop := "" if showed_holder else _prop_for(kind)
 	if prop != "" and _attach_glb(root, prop, float(piece["h"]), ""):
@@ -1339,6 +1348,99 @@ func _make_plant(meadow: Node3D, plant: Dictionary) -> Node3D:
 	root.add_child(tag)
 	return root
 
+func _build_stove(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var d := float(piece["d"])
+	var h := float(piece["h"])
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.2, 0.19, 0.19)
+	iron.metallic = 0.55
+	iron.roughness = 0.45
+	var plate := StandardMaterial3D.new()
+	plate.albedo_color = Color(0.1, 0.1, 0.11)
+	plate.metallic = 0.4
+	plate.roughness = 0.6
+	var copper := StandardMaterial3D.new()
+	copper.albedo_color = Color(0.72, 0.42, 0.24)
+	copper.metallic = 0.7
+	copper.roughness = 0.35
+	var glows: Array = []
+	_stove_box(root, Vector3(w, h - 0.06, d), Vector3(0, (h - 0.06) * 0.5, 0), iron)
+	_stove_box(root, Vector3(w + 0.04, 0.06, d + 0.04), Vector3(0, h - 0.03, 0), plate)
+	_stove_box(root, Vector3(w * 0.56, h * 0.44, 0.03), Vector3(0, h * 0.4, -d * 0.5 - 0.01), plate)
+	var window := _glow_mat(Color(1.0, 0.45, 0.12))
+	glows.append(window)
+	_stove_box(root, Vector3(w * 0.34, h * 0.16, 0.02), Vector3(0, h * 0.44, -d * 0.5 - 0.03), window)
+	_stove_box(root, Vector3(w * 0.4, 0.04, 0.05), Vector3(0, h * 0.66, -d * 0.5 - 0.04), copper)
+	for x in [-w * 0.25, w * 0.25]:
+		var ring := MeshInstance3D.new()
+		var rm := CylinderMesh.new()
+		rm.top_radius = 0.2
+		rm.bottom_radius = 0.2
+		rm.height = 0.02
+		ring.mesh = rm
+		ring.position = Vector3(x, h + 0.01, 0)
+		var flame := _glow_mat(Color(1.0, 0.35, 0.08))
+		glows.append(flame)
+		ring.material_override = flame
+		root.add_child(ring)
+	var pot := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.24
+	pm.bottom_radius = 0.18
+	pm.height = 0.3
+	pot.mesh = pm
+	pot.position = Vector3(-w * 0.25, h + 0.17, 0)
+	pot.material_override = copper
+	root.add_child(pot)
+	var brew := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.21
+	bm.bottom_radius = 0.21
+	bm.height = 0.02
+	brew.mesh = bm
+	brew.position = Vector3(-w * 0.25, h + 0.3, 0)
+	var brew_mat := _glow_mat(Color(0.55, 0.95, 0.5))
+	glows.append(brew_mat)
+	brew.material_override = brew_mat
+	root.add_child(brew)
+	var pipe := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.08
+	cm.bottom_radius = 0.08
+	cm.height = 1.5
+	pipe.mesh = cm
+	pipe.position = Vector3(w * 0.36, h + 0.75, d * 0.3)
+	pipe.material_override = iron
+	root.add_child(pipe)
+	stove_glow[str(piece["id"])] = glows
+
+func _stove_box(root: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.position = at
+	mi.material_override = mat
+	root.add_child(mi)
+
+func _glow_mat(col: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col.darkened(0.55)
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 0.05
+	return mat
+
+func _pulse_stoves() -> void:
+	for id in stove_glow.keys():
+		var busy: bool = session.stove_busy(str(id))
+		var energy := 0.04
+		if busy:
+			energy = 1.1 + 0.45 * sin(Time.get_ticks_msec() / 160.0 + float(absi(str(id).hash()) % 7))
+		for mat in stove_glow[id]:
+			(mat as StandardMaterial3D).emission_energy_multiplier = energy
+
 func _planter_frame(root: Node3D) -> void:
 	var mat := _mat_tex("wood", Vector3.ONE, Color(0.62, 0.46, 0.3))
 	for x in [-0.75, 0.75]:
@@ -1827,6 +1929,10 @@ func _report_door(result: String) -> void:
 
 func _use_interact() -> void:
 	var here: Vector3 = player.global_position
+	for stove in session.stoves():
+		if str(stove["area"]) == session.view_area and here.distance_to(stove["pos"]) < 1.9 and session.carried_box == "":
+			hud.open_stove(str(stove["id"]))
+			return
 	var chest: Dictionary = session.nearest_storage(here, session.view_area, 2.2)
 	if not chest.is_empty():
 		var rack: Dictionary = session.nearest_display(here, session.view_area, 2.4)
@@ -2024,6 +2130,9 @@ func _resolve_pick(pick: Dictionary, ground: Vector3) -> void:
 	if kind == "storage":
 		use_storage(pick["piece"])
 		return
+	if kind == "stove":
+		hud.open_stove(str(pick["piece"]["id"]))
+		return
 	if session.carried_box == "":
 		if kind == "box":
 			var box: Dictionary = pick["box"]
@@ -2093,6 +2202,8 @@ func _pick_along(origin: Vector3, dir: Vector3) -> Dictionary:
 			tag = "shelf"
 		elif piece.has("storage"):
 			tag = "storage"
+		elif piece.has("stove"):
+			tag = "stove"
 		else:
 			continue
 		var t2 := _ray_piece(origin, dir, piece)

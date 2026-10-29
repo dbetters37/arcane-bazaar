@@ -36,6 +36,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_storage_chest(session_script)
 	_chest_restocker(session_script)
 	_foraging(session_script)
+	_kitchen_cooking(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1342,6 +1343,92 @@ func _foraging(session_script) -> void:
 		back.tick(0.2)
 	expect(int(plant["amount"]) >= 1, "picked vegetation grows back")
 	expect(bool(back.audit()["ok"]), "the ledger audits clean after foraging")
+
+func _kitchen_cooking(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var chest := _shop_chest(shop)
+	var loc := "loc:" + chest
+	var stoves: Array = shop.stoves()
+	expect(stoves.size() == 1 and str(stoves[0]["area"]) == "shop" and shop.in_kitchen(stoves[0]["pos"]), "a new shop has a kitchen with a stove")
+	var kitchen_floor := 0
+	var doorway_wall := false
+	for piece in shop.pieces:
+		var at: Vector3 = piece["pos"]
+		if str(piece["kind"]) == "floor" and shop.in_kitchen(at):
+			kitchen_floor += 1
+		if str(piece["kind"]) == "wall" and absf(at.x - 8.0) < 0.2 and at.z > 1.0 and at.z < 3.4:
+			doorway_wall = true
+	expect(kitchen_floor == 16 and not doorway_wall, "the kitchen has its own floor and an open doorway from the shop")
+	var stove: Dictionary = stoves[0]
+	var sid := str(stove["id"])
+	var route: Dictionary = shop.nav_for("shop").find_path(Vector3(4, 0, 1), shop._stove_spot(stove), 0, 0)
+	expect(bool(route["ok"]) and route["path"].size() < 16, "the kitchen is a short walk through the doorway (%d steps)" % route["path"].size())
+	var outside: Dictionary = shop.nav_for("shop").find_path(Vector3(4, 0, 1), Vector3(12, 0, -2), 0, 0)
+	expect(not bool(outside["ok"]) or outside["path"].size() > 16, "the kitchen walls keep the room closed off from the street")
+	expect(shop.cook_recipes().size() == 5 and shop.cook_ready("healing_potion") and not shop.cook_ready("lantern"), "healing potion is the only preset recipe ready")
+	expect(not bool(shop.set_stove_recipe(sid, "lantern").get("ok", true)), "a recipe that is not ready cannot be set")
+	shop.ledger.add(loc, "herb", 6)
+	shop.ledger.add(loc, "wildflower", 6)
+	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
+	var wid := str(w["id"])
+	expect(bool(shop.assign_cook(wid, sid).get("ok", false)) and str(w["role"]) == "cook" and str(shop.stove_cook(sid).get("id", "")) == wid, "a spirit can be assigned to the stove")
+	var saw_cooking := false
+	var cooked_in_kitchen := true
+	for _i in 2500:
+		shop.tick(0.2)
+		if str(w["phase"]) == "cook":
+			saw_cooking = true
+			if not shop.in_kitchen(w["pos"]) or not shop.stove_busy(sid):
+				cooked_in_kitchen = false
+		if shop.chest_count("healing_potion") >= 6 and shop.ledger.total("carry:" + wid) == 0:
+			break
+	expect(saw_cooking and cooked_in_kitchen, "the cook works the stove in the kitchen")
+	expect(shop.chest_count("healing_potion") == 6 and shop.chest_count("herb") == 0 and shop.chest_count("wildflower") == 0, "six herbs and six wildflowers become six healing potions in the chest (%d potions, %d herbs, %d wildflowers)" % [shop.chest_count("healing_potion"), shop.chest_count("herb"), shop.chest_count("wildflower")])
+	expect(int(stove["stove"]["made"]) == 6 and int(w["cook"]["made"]) == 6, "the stove and the cook count what they made")
+	for _i in 40:
+		shop.tick(0.2)
+	expect(str(w["label"]) == "waiting for ingredients", "the cook waits when the chest runs out (%s)" % w["label"])
+	expect(bool(shop.set_stove_recipe(sid, "healing_potion", 6).get("ok", false)), "the stove keeps a stock target")
+	shop.ledger.add(loc, "herb", 4)
+	shop.ledger.add(loc, "wildflower", 4)
+	for _i in 100:
+		shop.tick(0.2)
+	expect(shop.chest_count("herb") == 4 and str(w["label"]) == "the chest is stocked", "the cook stops once the chest holds the target (%s)" % w["label"])
+	shop.set_stove_recipe(sid, "healing_potion", 8)
+	for _i in 600:
+		shop.tick(0.2)
+		if shop.chest_count("healing_potion") >= 8 and shop.ledger.total("carry:" + wid) == 0:
+			break
+	expect(shop.chest_count("healing_potion") == 8 and shop.chest_count("herb") == 2, "raising the target cooks only up to it (%d potions, %d herbs)" % [shop.chest_count("healing_potion"), shop.chest_count("herb")])
+	var path := "user://kitchen_test.json"
+	expect(shop.save_to(path), "a game with a cook saves")
+	var back = session_script.new()
+	back.load_from(path)
+	var w2: Dictionary = back.get_worker(wid)
+	expect(back.stoves().size() == 1 and str(w2.get("role", "")) == "cook" and int(back.stoves()[0]["stove"]["keep"]) == 8, "the kitchen and its cook survive a save without a second kitchen")
+	expect(bool(back.dismiss_cook(wid).get("ok", false)) and str(w2["role"]) == "shopkeep" and back.stove_cook(sid).is_empty(), "a dismissed cook goes back to the counter")
+	var old: Dictionary = shop.to_dict()
+	old.erase("kitchen_built")
+	var kept: Array = []
+	for row in old["pieces"]:
+		if str(row["kind"]) != "stove":
+			kept.append(row)
+	old["pieces"] = kept
+	var f := FileAccess.open("user://kitchen_old.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var older = session_script.new()
+	older.load_from("user://kitchen_old.json")
+	expect(older.stoves().size() == 1, "a save from before the kitchen gets one when it loads")
+	expect(bool(back.audit()["ok"]), "the ledger audits clean after cooking")
+	var foraged = session_script.new()
+	foraged.new_game("kitsune")
+	var fw: Dictionary = foraged.get_worker_by_spirit("kitsune")
+	foraged.send_forager(str(fw["id"]), "healing_potion", 2)
+	foraged.assign_cook(str(fw["id"]), str(foraged.stoves()[0]["id"]))
+	foraged.dismiss_cook(str(fw["id"]))
+	expect(str(fw["role"]) == "shopkeep" and not fw.has("forage"), "a gatherer moved to the stove and dismissed returns to its first job")
 
 func _chest_restocker(session_script) -> void:
 	var shop = session_script.new()

@@ -397,6 +397,32 @@ func _go() -> void:
 		quit(1)
 		return
 	world.hud.toggle_gather()
+	if not await _press(world, "Kitchen") or not world.hud.stove_panel.visible:
+		print("SMOKE_FAIL Kitchen button")
+		quit(1)
+		return
+	world.hud.refresh()
+	var stove: Dictionary = game.session.stoves()[0]
+	if not str(_label_texts(world.hud.stove_panel)).contains("Meadow Herb ×1 + Wildflower ×1") and not str(_button_texts(world.hud.stove_panel)).contains("Meadow Herb ×1 + Wildflower ×1"):
+		print("SMOKE_FAIL stove panel recipe ", _button_texts(world.hud.stove_panel))
+		quit(1)
+		return
+	if not await _press_in(world.hud.stove_panel, "Cook here"):
+		print("SMOKE_FAIL Cook here button")
+		quit(1)
+		return
+	world.hud.refresh()
+	var chef: Dictionary = game.session.stove_cook(str(stove["id"]))
+	if chef.is_empty() or _button_named(world.hud.stove_panel, "Dismiss") == null:
+		print("SMOKE_FAIL assigning a cook from the stove panel")
+		quit(1)
+		return
+	var shop_root: Node = world.areas["shop"]
+	if shop_root.get_node_or_null("piece_" + str(stove["id"])) == null or not world.stove_glow.has(str(stove["id"])):
+		print("SMOKE_FAIL the stove has no model in the kitchen")
+		quit(1)
+		return
+	world.hud.close_stove()
 	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)
 
@@ -434,6 +460,14 @@ func _label_texts(node: Node) -> Array:
 				out.append(text)
 	for child in node.get_children():
 		out.append_array(_label_texts(child))
+	return out
+
+func _button_texts(node: Node) -> Array:
+	var out: Array = []
+	if node is Button:
+		out.append(str(node.text))
+	for child in node.get_children():
+		out.append_array(_button_texts(child))
 	return out
 
 func _button_named(node: Node, text: String) -> Button:

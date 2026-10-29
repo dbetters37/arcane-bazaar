@@ -19,6 +19,7 @@ var rng := RandomNumberGenerator.new()
 var pieces: Array = []
 var sigils: Array = []
 var plants: Array = []
+var kitchen_built := false
 var workers: Array = []
 var customers: Array = []
 var goals: Array = []
@@ -59,6 +60,7 @@ var edit_snapshot: Array = []
 const BOARD_LIMIT := 12
 const BOX_LIMIT := 12
 const FORAGE_KEEP := 12
+const COOK_KEEP := 24
 # One carton is 0.40 tall and rests on the shop floor (the floor tile tops out at 0.20).
 # A column holds six, which fills the wall height, then the next column starts beside it.
 const CARTON_H := 0.40
@@ -202,6 +204,7 @@ func _reset() -> void:
 	pieces.clear()
 	sigils.clear()
 	plants.clear()
+	kitchen_built = false
 	workers.clear()
 	customers.clear()
 	goals.clear()
@@ -307,6 +310,7 @@ func _build_starter() -> void:
 	player_pos = Vector3(0, 0, 0)
 	view_area = "shop"
 	_seed_plants()
+	_build_kitchen()
 
 func tick(dt: float) -> void:
 	if not started or edit_active:
@@ -383,6 +387,8 @@ func _spawn(kind: String, area: String, pos: Vector3, rot: int, floor: int, free
 		ledger.set_capacity("out:" + piece["id"], 24)
 	if spec.has("sigil"):
 		_attach_sigil(piece, str(spec["sigil"]))
+	if spec.has("stove"):
+		piece["stove"] = {"recipe": "healing_potion", "keep": COOK_KEEP, "made": 0}
 	pieces.append(piece)
 	if not free:
 		var cost := int(spec.get("cost", 0))
@@ -1296,6 +1302,11 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		elif kind == "forage":
 			w["phase"] = "gather"
 			w["work_t"] = 0.0
+		elif kind == "cook_at":
+			w["phase"] = "cook"
+			w["work_t"] = 0.0
+		elif kind == "fetch_ingredients":
+			_arrive_fetch_ingredients(w)
 		elif kind == "fetch_box":
 			_arrive_fetch_box(w)
 		elif kind == "stock_box":
@@ -1327,6 +1338,8 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		_do_harvest(w, dt)
 	elif phase == "gather":
 		_do_forage(w, dt)
+	elif phase == "cook":
+		_do_cook(w, dt)
 	elif phase == "operate":
 		if _operate_finished(w):
 			w["phase"] = "idle"
@@ -1341,6 +1354,11 @@ func _assign_task(w: Dictionary) -> void:
 		if str(w.get("box_id", "")) != "":
 			_release_box(w)
 		_forage_step(w)
+		return
+	if str(w.get("role", "")) == "cook":
+		if str(w.get("box_id", "")) != "":
+			_release_box(w)
+		_cook_step(w)
 		return
 	if str(w.get("box_id", "")) != "":
 		if _try_box_restock(w):
@@ -2268,6 +2286,263 @@ func _maintain_met(item: String) -> bool:
 func _travel_dist(w: Dictionary, pos: Vector3) -> float:
 	return 0.0
 
+# --- kitchen and cooking ---------------------------------------------------
+
+const KITCHEN_MIN := Vector2(8.0, 0.0)
+const KITCHEN_MAX := Vector2(16.0, 8.0)
+
+func _build_kitchen() -> void:
+	kitchen_built = true
+	for piece in pieces.duplicate():
+		if str(piece["area"]) != "shop" or str(piece["kind"]) != "wall":
+			continue
+		var at: Vector3 = piece["pos"]
+		if absf(at.x - 8.0) < 0.2 and at.z > 1.5 and at.z < 6.5:
+			_remove_piece(piece)
+	for x in [9, 11, 13, 15]:
+		for z in [1, 3, 5, 7]:
+			var tile := _spawn("floor", "shop", Vector3(x, 0, z), 0, 0, true)
+			tile["skin"] = "roadStone"
+	for x in [9, 11, 13, 15]:
+		_spawn("wall", "shop", Vector3(x, 0, 8), 0, 0, true)
+		_spawn("wall", "shop", Vector3(x, 0, 0), 0, 0, true)
+	for z in [1, 3, 5, 7]:
+		_spawn("wall", "shop", Vector3(16, 0, z), 1, 0, true)
+	_spawn("wall", "shop", Vector3(8, 0, 4.5), 1, 0, true)
+	_spawn("wall", "shop", Vector3(8, 0, 6.5), 1, 0, true)
+	var stove := _spawn("stove", "shop", Vector3(12, 0, 7.2), 0, 0, true)
+	stove["name"] = "Stove"
+	var prep := _spawn("counter", "shop", Vector3(15.2, 0, 4.5), 1, 0, true)
+	prep["name"] = "Prep counter"
+	_spawn("light", "shop", Vector3(10.5, 0, 6.8), 0, 0, true)
+
+func in_kitchen(pos: Vector3) -> bool:
+	return pos.x > KITCHEN_MIN.x + 0.2 and pos.x < KITCHEN_MAX.x and pos.z > KITCHEN_MIN.y and pos.z < KITCHEN_MAX.y
+
+func stoves() -> Array:
+	var out: Array = []
+	for piece in pieces:
+		if piece.has("stove"):
+			out.append(piece)
+	return out
+
+func cook_recipes() -> Array:
+	var out: Array = []
+	for key in content.get("cooking", {}).keys():
+		if not product_ingredients(str(key)).is_empty():
+			out.append(str(key))
+	return out
+
+func cook_ready(product: String) -> bool:
+	return bool(content.get("cooking", {}).get(product, {}).get("ready", false)) and not product_ingredients(product).is_empty()
+
+func stove_cook(stove_id: String) -> Dictionary:
+	for w in workers:
+		if str(w.get("role", "")) == "cook" and str(w.get("cook", {}).get("stove_id", "")) == stove_id:
+			return w
+	return {}
+
+func stove_busy(stove_id: String) -> bool:
+	var w := stove_cook(stove_id)
+	return not w.is_empty() and str(w["phase"]) == "cook"
+
+func set_stove_recipe(stove_id: String, product: String, keep: int = -1) -> Dictionary:
+	var stove := get_piece(stove_id)
+	if stove.is_empty() or not stove.has("stove"):
+		return {"ok": false, "error": "That is not a stove."}
+	if not cook_ready(product):
+		return {"ok": false, "error": "That recipe is not ready yet."}
+	stove["stove"]["recipe"] = product
+	if keep > 0:
+		stove["stove"]["keep"] = clampi(keep, 1, 96)
+	return {"ok": true, "error": ""}
+
+func assign_cook(worker_id: String, stove_id: String) -> Dictionary:
+	var w := get_worker(worker_id)
+	var stove := get_piece(stove_id)
+	if w.is_empty():
+		return {"ok": false, "error": "That spirit is not here."}
+	if stove.is_empty() or not stove.has("stove"):
+		return {"ok": false, "error": "That is not a stove."}
+	if bool(w["suspended"]):
+		return {"ok": false, "error": "%s is away on an expedition." % w["name"]}
+	var current := stove_cook(stove_id)
+	if not current.is_empty() and str(current["id"]) == worker_id:
+		return {"ok": true, "error": ""}
+	if not current.is_empty():
+		dismiss_cook(str(current["id"]))
+	if str(w.get("role", "")) == "cook":
+		dismiss_cook(worker_id)
+	var prev: Dictionary = w.get("forage_prev", {}) if str(w.get("role", "")) == "forage" else {"role": str(w.get("role", "")), "job": str(w["job"]), "priorities": (w["priorities"] as Array).duplicate()}
+	_release_worker(w)
+	w.erase("forage")
+	w.erase("forage_prev")
+	w["cook_prev"] = prev
+	w["cook"] = {"stove_id": stove_id, "made": 0}
+	w["role"] = "cook"
+	w["job"] = "cook"
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+	w["error"] = ""
+	_post("%s takes the stove in the kitchen." % w["name"])
+	return {"ok": true, "error": ""}
+
+func dismiss_cook(worker_id: String) -> Dictionary:
+	var w := get_worker(worker_id)
+	if w.is_empty() or str(w.get("role", "")) != "cook":
+		return {"ok": false, "error": "That spirit is not cooking."}
+	_release_worker(w)
+	var prev: Dictionary = w.get("cook_prev", {})
+	w["role"] = str(prev.get("role", ""))
+	w["job"] = str(prev.get("job", "roam"))
+	if prev.has("priorities"):
+		w["priorities"] = (prev["priorities"] as Array).duplicate()
+	w.erase("cook")
+	w.erase("cook_prev")
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+	return {"ok": true, "error": ""}
+
+func _cook_batches(loc: String, product: String) -> int:
+	var need := product_ingredients(product)
+	if need.is_empty():
+		return 0
+	var n := 100000
+	for item in need.keys():
+		n = mini(n, ledger.count(loc, str(item)) / maxi(1, int(need[item])))
+	return n
+
+func _chest_batches(product: String) -> int:
+	var n := 0
+	for piece in pieces:
+		if str(piece.get("area", "")) == "shop" and piece.has("storage"):
+			n += _cook_batches("loc:" + str(piece["id"]), product)
+	return n
+
+func _cook_seconds(w: Dictionary, product: String) -> float:
+	var t := float(content.get("cooking", {}).get(product, {}).get("time", 5.0))
+	var bonus: Dictionary = spirits[str(w["spirit_id"])]["bonuses"]
+	t /= 1.0 + float(bonus.get("alchemy_speed", 0.0)) + minf(0.3, float(w["work_xp"]) * 0.002)
+	return maxf(1.5, t)
+
+func _cook_step(w: Dictionary) -> void:
+	var cfg: Dictionary = w["cook"]
+	var stove := get_piece(str(cfg.get("stove_id", "")))
+	if stove.is_empty():
+		dismiss_cook(str(w["id"]))
+		return
+	var product := str(stove["stove"].get("recipe", "healing_potion"))
+	var carry := "carry:" + str(w["id"])
+	w["job"] = "cook"
+	if _cook_batches(carry, product) >= 1:
+		w["phase"] = "goto"
+		w["task"] = {"kind": "cook_at", "stove_id": str(stove["id"]), "item": product}
+		w["dest"] = _stove_spot(stove)
+		w["dest_area"] = str(stove["area"])
+		w["dest_floor"] = int(stove["floor"])
+		w["path"] = []
+		w["label"] = "to the stove"
+		return
+	if ledger.total(carry) > 0:
+		if _forage_deposit(w):
+			w["job"] = "cook"
+			w["label"] = "taking potions to the chest" if ledger.count(carry, product) > 0 else "putting things away"
+			return
+		_cook_wait(w, stove, "the chest is full")
+		return
+	if chest_count(product) >= int(stove["stove"].get("keep", COOK_KEEP)):
+		_cook_wait(w, stove, "the chest is stocked")
+		return
+	var src: Dictionary = {}
+	for piece in pieces:
+		if str(piece.get("area", "")) == "shop" and piece.has("storage") and _cook_batches("loc:" + str(piece["id"]), product) >= 1:
+			src = piece
+			break
+	if src.is_empty():
+		_cook_wait(w, stove, "waiting for ingredients")
+		return
+	w["phase"] = "goto"
+	w["task"] = {"kind": "fetch_ingredients", "storage_id": str(src["id"]), "item": product}
+	w["dest"] = src["pos"]
+	w["dest_area"] = str(src["area"])
+	w["dest_floor"] = int(src["floor"])
+	w["path"] = []
+	w["label"] = "fetching ingredients"
+
+func _stove_spot(stove: Dictionary) -> Vector3:
+	var yaw := float(stove.get("rot", 0)) * PI * 0.5
+	return (stove["pos"] as Vector3) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -(float(stove["d"]) * 0.5 + 0.55))
+
+func _cook_wait(w: Dictionary, stove: Dictionary, why: String) -> void:
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["label"] = why
+	var spot := _stove_spot(stove)
+	if str(w["area"]) == str(stove["area"]) and w["pos"].distance_to(spot) > 1.2:
+		w["phase"] = "goto"
+		w["task"] = {"kind": "cook_idle"}
+		w["dest"] = spot
+		w["dest_area"] = str(stove["area"])
+		w["dest_floor"] = int(stove["floor"])
+		w["path"] = []
+	elif str(w["area"]) != str(stove["area"]):
+		w["phase"] = "goto"
+		w["task"] = {"kind": "cook_idle"}
+		w["dest"] = spot
+		w["dest_area"] = str(stove["area"])
+		w["dest_floor"] = int(stove["floor"])
+		w["path"] = []
+
+func _arrive_fetch_ingredients(w: Dictionary) -> void:
+	var task: Dictionary = w["task"]
+	var product := str(task.get("item", ""))
+	var loc := "loc:" + str(task.get("storage_id", ""))
+	var carry := "carry:" + str(w["id"])
+	var need := product_ingredients(product)
+	var per := 0
+	for item in need.keys():
+		per += int(need[item])
+	var batches := mini(_cook_batches(loc, product), _carry_cap(w) / maxi(1, per))
+	var stove := get_piece(str(w["cook"].get("stove_id", "")))
+	if not stove.is_empty():
+		batches = mini(batches, maxi(1, int(stove["stove"].get("keep", COOK_KEEP)) - chest_count(product)))
+	for _b in batches:
+		for item in need.keys():
+			ledger.transfer(loc, carry, str(item), int(need[item]))
+	w["phase"] = "idle"
+	w["task"] = {}
+
+func _do_cook(w: Dictionary, dt: float) -> void:
+	var task: Dictionary = w["task"]
+	var product := str(task.get("item", ""))
+	var carry := "carry:" + str(w["id"])
+	if _cook_batches(carry, product) < 1:
+		w["phase"] = "idle"
+		w["task"] = {}
+		return
+	var name := str(content["items"].get(product, {}).get("name", product))
+	w["label"] = "cooking %s" % name.to_lower()
+	w["work_t"] = float(w["work_t"]) + dt
+	w["progress_t"] = 0.0
+	if float(w["work_t"]) < _cook_seconds(w, product):
+		return
+	w["work_t"] = 0.0
+	var need := product_ingredients(product)
+	for item in need.keys():
+		ledger.remove(carry, str(item), int(need[item]))
+	ledger.add(carry, product, 1)
+	stats["crafted"][product] = int(stats["crafted"].get(product, 0)) + 1
+	w["cook"]["made"] = int(w["cook"].get("made", 0)) + 1
+	w["work_xp"] = int(w["work_xp"]) + 1
+	var stove := get_piece(str(task.get("stove_id", "")))
+	if not stove.is_empty():
+		stove["stove"]["made"] = int(stove["stove"].get("made", 0)) + 1
+	if _cook_batches(carry, product) < 1:
+		w["phase"] = "idle"
+		w["task"] = {}
+
 # --- foraging in the otherworld --------------------------------------------
 
 func _seed_plants() -> void:
@@ -2568,11 +2843,15 @@ func forage_status(w: Dictionary) -> String:
 		return "Away on an expedition"
 	var held := ledger.total("carry:" + str(w["id"]))
 	var where := "In the otherworld" if str(w["area"]) == "meadow" else ("In the shop" if str(w["area"]) == "shop" else str(w["area"]).capitalize())
+	if str(w["area"]) == "shop" and in_kitchen(w["pos"]):
+		where = "In the kitchen"
 	if str(w["phase"]) == "portal" or str(w["phase"]) == "to_gate":
 		where = "At the door"
 	var text := "%s · %s" % [where, str(w["label"])]
 	if str(w.get("role", "")) == "forage" and held > 0:
 		text += " · carrying %d/%d" % [held, _carry_cap(w)]
+	elif str(w.get("role", "")) == "cook" and held > 0:
+		text += " · %d in hand" % held
 	return text
 
 func _find_node(node_id: String) -> Dictionary:
@@ -3181,7 +3460,7 @@ func shelves_kinds() -> Array:
 func furniture_kinds() -> Array:
 	# Shop fittings that do not display goods. Holders live on the Display tab.
 	# Walls, doors, and work stations stay on the build list.
-	var want: Array = ["counter", "register", "storage", "light", "furniture", "decor", "sign"]
+	var want: Array = ["counter", "register", "storage", "stove", "light", "furniture", "decor", "sign"]
 	var allowed := {}
 	for kind in catalog_kinds():
 		allowed[str(kind)] = true
@@ -5662,6 +5941,7 @@ func to_dict() -> Dictionary:
 		"pieces": _pack_pieces(),
 		"sigils": _pack_sigils(),
 		"plants": _pack_plants(),
+		"kitchen_built": kitchen_built,
 		"workers": _pack_workers(),
 		"goals": goals.duplicate(true),
 		"rules": rules.duplicate(true),
@@ -5933,6 +6213,10 @@ func _apply_save(data: Dictionary) -> void:
 	started = true
 	_ensure_doors()
 	_ensure_approach()
+	kitchen_built = bool(data.get("kitchen_built", false))
+	if not kitchen_built and stoves().is_empty():
+		_build_kitchen()
+	kitchen_built = true
 	_rebuild_nav()
 
 func effect_ops() -> PackedStringArray:

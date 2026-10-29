@@ -41,18 +41,18 @@ Gather, in the top row, opens a card for each spirit. Pick the product it gather
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.42 (code 45). It targets Android 10 and newer, landscape, and does not request network permission. Code 45 installs over the 1.2.41 build. The 1.2.36 and 1.2.37 builds could not load the game screen because the HUD script failed to compile; 1.2.38 and later fix that.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.43 (code 46). It targets Android 10 and newer, landscape, and does not request network permission. Code 46 installs over the 1.2.42 build. The 1.2.36 and 1.2.37 builds could not load the game screen because the HUD script failed to compile; 1.2.38 and later fix that.
 
-Download: [ShamanShop-1.2.42.apk](https://gofile.io/d/5IsxOBoQ)
+Download: [ShamanShop-1.2.43.apk](https://gofile.io/d/Kln8vbhA)
 
-On the phone, open that page, tap **ShamanShop-1.2.42.apk**, then **Download**. The file name has to be the one with 1.2.42 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.42`. If it still says an older version, the old install is the one running. A new game starts with 1000 gold. Tap a display and a number pops up on each shelf. With a box in hand, that number stocks the shelf. With empty hands, Return beside a numbered shelf boxes those items into your hands.
+On the phone, open that page, tap **ShamanShop-1.2.43.apk**, then **Download**. The file name has to be the one with 1.2.43 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.43`. If it still says an older version, the old install is the one running. A new game starts with 1000 gold. Tap a display and a number pops up on each shelf. With a box in hand, that number stocks the shelf. With empty hands, Return beside a numbered shelf boxes those items into your hands. The shop is L-shaped: a kitchen opens off the right of the back room, beside the chest. Tap its stove, or Kitchen in the top row, to pick a recipe and assign a cook. The cook takes a Meadow Herb and a Wildflower per potion from the chest, cooks a Healing Potion at the stove, and puts it back in the chest for the restocker.
 
 The file is 336,673,892 bytes. SHA-256 `f1ee5242aa505c28a6387fa7c26bb63bf62de8a7c760a48561429f7461fa68b5`. Gofile's MD5 of the stored file is `f582994f9548b3df0a3721092bfe59a0`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.42.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.43.apk
 ```
 
 ## Tests
