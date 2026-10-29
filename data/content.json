@@ -2110,6 +2110,16 @@
       "name": "Cooking",
       "blurb": "Working the kitchen stove.",
       "base": 1.0
+    },
+    "farming": {
+      "name": "Farming",
+      "blurb": "Tending crops in planted beds. Farming work is coming.",
+      "base": 1.2
+    },
+    "dancing": {
+      "name": "Dancing",
+      "blurb": "Dancing to charm a crowd. Dance work is coming.",
+      "base": 1.0
     }
   },
   "skill_bias": {
@@ -2117,23 +2127,27 @@
       "climbing": 9
     },
     "tsuchigumo": {
-      "climbing": 7
+      "climbing": 7,
+      "farming": 3
     },
     "nekomata": {
-      "climbing": 6
+      "climbing": 6,
+      "dancing": 4
     },
     "kamaitachi": {
       "chopping": 3
     },
     "white_stag": {
-      "gathering": 5
+      "gathering": 5,
+      "farming": 3
     },
     "black_dog": {
       "digging": 6
     },
     "kitsune": {
       "gathering": 3,
-      "cooking": 2
+      "cooking": 2,
+      "dancing": 4
     },
     "owl": {
       "climbing": 3
@@ -2148,10 +2162,20 @@
       "climbing": 5
     },
     "karakasa": {
-      "gathering": 2
+      "gathering": 2,
+      "dancing": 6
     },
     "gashadokuro": {
       "digging": 4
+    },
+    "ittan_momen": {
+      "dancing": 5
+    },
+    "tengu": {
+      "dancing": 3
+    },
+    "kappa": {
+      "farming": 4
     }
   }
 }

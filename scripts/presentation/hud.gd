@@ -1096,7 +1096,7 @@ func _build_profiles() -> void:
 		speed.custom_minimum_size = Vector2(110, 0)
 		grid.add_child(speed)
 		profile_live[str(row["id"])] = {"level": level, "bar": bar, "xp": xp, "speed": speed}
-	var note := _caption("Every spirit has the same five skills, from 1 to 99. Working a skill earns experience, and each level makes that work faster. Press and hold any spirit in the world to open its profile.")
+	var note := _caption("Every spirit has the same skills, each from 1 to 99. Working a skill earns experience, and each level makes that work faster. Press and hold any spirit in the world to open its profile.")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size = Vector2(600, 0)
 	profile_box.add_child(note)

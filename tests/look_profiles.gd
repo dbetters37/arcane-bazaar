@@ -22,6 +22,10 @@ func _go() -> void:
 	world.hud.open_profile(str(kappa["id"]))
 	world.hud.refresh()
 	await _shot("/tmp/profile_kappa.png")
+	var scroller: ScrollContainer = world.hud.profile_panel.get_child(0)
+	scroller.scroll_vertical = 10000
+	await _shot("/tmp/profile_kappa_low.png")
+	scroller.scroll_vertical = 0
 	world.hud._toggle_job_menu()
 	world.hud.refresh()
 	await _shot("/tmp/profile_jobs.png")

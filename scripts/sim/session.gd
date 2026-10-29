@@ -1681,6 +1681,10 @@ func start_levels(spirit_id: String) -> Dictionary:
 				lv += roundi(float(bonus.get("mine_speed", 0.0)) * 26.0 + float(bonus.get("carry_bonus", 0)) * 0.8)
 			"cooking":
 				lv += roundi(float(bonus.get("alchemy_speed", 0.0)) * 26.0 + float(bonus.get("forge_speed", 0.0)) * 8.0)
+			"farming":
+				lv += roundi(float(bonus.get("herb_speed", 0.0)) * 18.0 + float(bonus.get("harvest_speed", 0.0)) * 25.0 + float(bonus.get("carry_bonus", 0)) * 0.6)
+			"dancing":
+				lv += roundi(float(bonus.get("shop_charm", 0.0)) * 30.0 + float(bonus.get("shop_speed", 0.0)) * 10.0)
 		out[str(skill)] = clampi(lv, 1, 20)
 	return out
 
