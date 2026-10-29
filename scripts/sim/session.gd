@@ -2494,6 +2494,9 @@ func stock_kinds() -> Array:
 func wholesale_price(item: String) -> int:
 	return maxi(1, int(floor(float(fair_price(item)) * 0.5)))
 
+func box_price(item: String) -> int:
+	return wholesale_price(item) * BOX_LIMIT
+
 func order_stock(item: String, qty: int = 1) -> Dictionary:
 	if qty < 1:
 		return {"ok": false, "error": "nothing to order"}
@@ -2513,6 +2516,44 @@ func order_stock(item: String, qty: int = 1) -> Dictionary:
 	var received := _receive_cartons("stock", str(spec["name"]), qty, item)
 	_post_cartons(str(spec["name"]), qty, received)
 	return {"ok": true, "id": str(received["id"]), "stacked": bool(received["stacked"]), "qty": int(received["qty"]), "error": ""}
+
+func order_stock_boxes(item: String, boxes: int = 1) -> Dictionary:
+	# A purchase is whole cartons. One buy is one full box, shown as 12/12.
+	if boxes < 1:
+		return {"ok": false, "error": "nothing to order"}
+	if not content["items"].has(item):
+		return {"ok": false, "error": "unknown item"}
+	if str(content["items"][item].get("cat", "")) != "product":
+		return {"ok": false, "error": "not sold in boxes"}
+	var spec: Dictionary = content["items"][item]
+	var cost := box_price(item) * boxes
+	if ledger.gold < cost:
+		return {"ok": false, "error": "not enough gold"}
+	if cost > 0:
+		ledger.spend(cost)
+	gold_spent += cost
+	if day_running:
+		day_spent += cost
+	var first_id := ""
+	for _i in boxes:
+		var made := {
+			"id": _nid("box"),
+			"kind": "stock",
+			"item": item,
+			"name": str(spec["name"]),
+			"qty": BOX_LIMIT,
+			"max": BOX_LIMIT,
+			"pos": _dock_pos(),
+			"carried": false,
+		}
+		deliveries.append(made)
+		if first_id == "":
+			first_id = str(made["id"])
+	if boxes == 1:
+		_post("%s arrived full, %d/%d, by the front door." % [spec["name"], BOX_LIMIT, BOX_LIMIT])
+	else:
+		_post("%d full boxes of %s arrived by the front door." % [boxes, spec["name"]])
+	return {"ok": true, "id": first_id, "stacked": false, "qty": BOX_LIMIT, "boxes": boxes, "error": ""}
 
 func restock_shelf(box_id: String, shelf_id: String) -> Dictionary:
 	var box := get_delivery(box_id)

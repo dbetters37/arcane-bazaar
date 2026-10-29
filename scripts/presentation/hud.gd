@@ -805,7 +805,7 @@ func _stock_card(item: String) -> Panel:
 	title_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	box.add_child(title_label)
 	var price := Label.new()
-	price.text = "%d gold each" % session.wholesale_price(item)
+	price.text = "%d gold a box" % session.box_price(item)
 	price.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
@@ -829,11 +829,12 @@ func _buy_fixture(kind: String, qty: SpinBox) -> void:
 		toast(str(res.get("error", "cannot buy")))
 
 func _buy_stock(item: String, qty: SpinBox) -> void:
-	var res: Dictionary = session.order_stock(item, int(qty.value))
+	var boxes := int(qty.value)
+	var res: Dictionary = session.order_stock_boxes(item, boxes)
 	var spec: Dictionary = session.content["items"][item]
 	if bool(res.get("ok", false)):
-		var where := "stacked on the box by the door" if bool(res.get("stacked", false)) else "in a box by the front door"
-		toast("Bought %s. It is %s. Carry it to a shelf and click the shelf." % [spec["name"], where])
+		var noun := "box" if boxes == 1 else "boxes"
+		toast("Bought %d %s of %s. Each box is full, %d/%d." % [boxes, noun, spec["name"], session.BOX_LIMIT, session.BOX_LIMIT])
 		catalog_sig = ""
 	else:
 		toast(str(res.get("error", "cannot buy")))

@@ -22,6 +22,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_shoppers(session_script)
 	_stick()
 	_edit_shelves(session_script)
+	_full_boxes(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -846,3 +847,21 @@ func _edit_shelves(session_script) -> void:
 	shop.keep_shop_edit()
 	expect(shop.get_piece(shop.shelf_id)["pos"].distance_to(Vector3(0, 0, 4)) < 0.01, "saying yes keeps the new shelf spot")
 	expect(not shop.edit_active and not shop.shop_edit_dirty(), "yes closes edit mode")
+
+func _full_boxes(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.gold = 800
+	var purse: int = int(shop.ledger.gold)
+	var bought: Dictionary = shop.order_stock_boxes("healing_potion", 1)
+	expect(bool(bought.get("ok", false)), "a potion box can be bought (%s)" % str(bought.get("error", "")))
+	expect(shop.box_mark(shop.get_delivery(str(bought["id"]))) == "12/12", "buying one box of potions arrives full, 12/12")
+	expect(shop.deliveries.size() == 1, "one purchase is one carton")
+	expect(shop.ledger.gold == purse - shop.box_price("healing_potion"), "a box is charged at wholesale for all twelve")
+	var again: Dictionary = shop.order_stock_boxes("healing_potion", 1)
+	expect(str(again.get("id", "")) != str(bought.get("id", "")) and shop.deliveries.size() == 2, "another purchase is its own full box")
+	expect(shop.box_mark(shop.get_delivery(str(again["id"]))) == "12/12", "the second box also arrives 12/12")
+	shop.get_delivery(str(bought["id"]))["qty"] = 1
+	var fresh: Dictionary = shop.order_stock_boxes("healing_potion", 1)
+	expect(shop.box_mark(shop.get_delivery(str(bought["id"]))) == "1/12", "a short box is not topped up by a new purchase")
+	expect(shop.box_mark(shop.get_delivery(str(fresh["id"]))) == "12/12", "the new purchase is still a full box")
