@@ -184,7 +184,7 @@ func _touch() -> void:
 	stick.offset_left = 24
 	stick.offset_bottom = -50
 	stick.offset_right = 24 + MoveStick.PAD
-	stick.offset_top = -50 - MoveStick.PAD
+	stick.offset_top = -50 - MoveStick.REACH
 	add_child(stick)
 	var pad := VBoxContainer.new()
 	pad.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -935,22 +935,34 @@ class FixtureSwatch extends Control:
 
 class MoveStick extends Control:
 	const PAD := 193.6 # 176 grown by 10 percent
+	# The finger can start the stick this much higher than the pad is wide.
+	const REACH := 232.32 # PAD grown by 20 percent in height
 	const TRAVEL := 67.76
 	const RING := 82.28
 	const KNOB := 31.46
-	var home := Vector2(96.8, 96.8)
-	var base := Vector2(96.8, 96.8)
-	var knob := Vector2(96.8, 96.8)
+	var home := Vector2(96.8, 135.52)
+	var base := Vector2(96.8, 135.52)
+	var knob := Vector2(96.8, 135.52)
 	var touch_index := -1
 	var mouse_held := false
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(PAD, PAD)
+		custom_minimum_size = Vector2(PAD, REACH)
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		resized.connect(_park)
 
+	func _rest_home() -> Vector2:
+		var w := PAD
+		var h := REACH
+		if size.x > 1.0:
+			w = size.x
+		if size.y > 1.0:
+			h = size.y
+		# Keep the idle knob on the original pad, and let presses start above it.
+		return Vector2(w * 0.5, h - PAD * 0.5)
+
 	func _park() -> void:
-		home = size * 0.5
+		home = _rest_home()
 		if touch_index < 0 and not mouse_held:
 			base = home
 			knob = home
@@ -995,7 +1007,7 @@ class MoveStick extends Control:
 		return get_global_transform_with_canvas().affine_inverse() * global_pos
 
 	func _begin(local: Vector2) -> void:
-		home = size * 0.5 if size.x > 1.0 else Vector2(PAD * 0.5, PAD * 0.5)
+		home = _rest_home()
 		base = _limit_base(local)
 		knob = base
 		Game.set_stick(Vector2.ZERO)
@@ -1023,7 +1035,7 @@ class MoveStick extends Control:
 	func _release() -> void:
 		touch_index = -1
 		mouse_held = false
-		home = size * 0.5 if size.x > 1.0 else home
+		home = _rest_home()
 		base = home
 		knob = home
 		Game.set_stick(Vector2.ZERO)
