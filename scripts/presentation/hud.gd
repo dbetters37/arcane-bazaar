@@ -739,7 +739,7 @@ func _stock_card(item: String) -> Panel:
 	title_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	box.add_child(title_label)
 	var price := Label.new()
-	price.text = "%d gold each\nUnloads onto a shelf" % session.wholesale_price(item)
+	price.text = "%d gold each" % session.wholesale_price(item)
 	price.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
