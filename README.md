@@ -23,7 +23,7 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 5. Tab opens the ledger: stock, spirit jobs, product designs, research, contracts, and prices.
 6. M opens the region map. Winning a guardian fight unlocks the next region. Losing returns you to the sanctuary checkpoint and leaves the shop alone.
 
-The shop starts dark. Walk to the light switch beside the front door and press E (or click the switch). That opens the day at 8:00 AM. The clock in the upper right runs until 9:00 PM, then the light goes out and customers leave. Press the switch again to close early, or the next morning to start another day. Customers do not come in while the light is off. While the shop is open, customers appear on the south rim of the white shop floor and walk up to the front door, even when the shelves are still empty. They come in through the front door, several at a time. Each one walks to a stocked shelf, picks up one or more of that item, and may walk to another shelf for a different item. They then wait at the register until you or a spirit is there. Checking out takes a few seconds. When they pay, a gold coin spins above their head, and then they walk back out the front door. The meadow keeps working either way.
+The shop starts dark. Walk to the light switch beside the front door and press E (or click the switch). That opens the day at 8:00 AM. The clock in the upper right runs until 9:00 PM, then the light goes out and customers leave. Press the switch again to close early, or the next morning to start another day. Customers do not come in while the light is off. While the shop is open, customers appear on the south rim of the white shop floor and walk up to the front door, even when the shelves are still empty. They come in through the front door, several at a time. Each one walks to a stocked shelf, picks up one or more of that item, and may walk to another shelf for a different item. The walk cycle speeds up so the stride matches how fast they move, and they stand idle when they stop. They then wait at the register until you or a spirit is there. Checking out takes a few seconds. When they pay, a gold coin spins above their head, and then they walk back out the front door. The meadow keeps working either way.
 
 Order opens the supplier with three tabs. Restock buys a full box of twelve, at half of fair price for every item in the box. The carton arrives reading 12/12. Shelves buys every piece that can hold those goods: the tall shelf, the short shelf, and the display plinth. Furniture buys counters, storage, lights, and the other shop fittings. Every one of those goods and fittings is a textured Meshy model. Either purchase arrives in a cardboard box inside the front door, with a picture of the contents lying on the lid. The side of the carton reads how many items are in it over the twelve it holds, and that count drops while goods leave the box. Buying another box puts a new full carton by the door. With empty hands, tap one box to pick it up. You can carry only that one box. Edit, next to Camera, pauses the shop. Hold a shelf, a short shelf, or a display and drag it to another spot inside the store. A square outline shows around it only while you are dragging, and it will not land on another shelf, a wall, or a door. Anything that shelf is carrying moves with it. Tap a shelf and Rotate turns it 90 degrees to the right. Edit again asks whether to keep those changes. A restock box stocks a shelf when you tap the shelf: the tall shelf has three boards, and each board holds one kind of item, twelve of them. The goods arc out of the box and land on the board, ten percent slower than before. A furniture box places one copy where you tap the floor. Walls and stations are placed from Build. The Door button still opens doors while you are carrying a box.
 
@@ -33,18 +33,18 @@ Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 sp
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.26 (code 29). It targets Android 10 and newer, landscape, and does not request network permission. Code 29 installs over the 1.2.25 build.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.27 (code 30). It targets Android 10 and newer, landscape, and does not request network permission. Code 30 installs over the 1.2.26 build.
 
-Download: [ShamanShop-1.2.26.apk](https://gofile.io/d/xBhcJ7ZE)
+Download: [ShamanShop-1.2.27.apk](https://gofile.io/d/BTQ2Sc4T)
 
-On the phone, open that page, tap **ShamanShop-1.2.26.apk**, then **Download**. The file name has to be the one with 1.2.26 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.26`. If it still says an older version, the old install is the one running.
+On the phone, open that page, tap **ShamanShop-1.2.27.apk**, then **Download**. The file name has to be the one with 1.2.27 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.27`. If it still says an older version, the old install is the one running.
 
-The file is 332,841,846 bytes. SHA-256 `21ae4b8023c12e04da7ffa2240a70f1a2f4c647053d2c93ec9ecf43084a2cc81`. Gofile's MD5 of the stored file is `48becd33fe77ea41033a16b451050ef6`, which matches this export.
+The file is 332,840,134 bytes. SHA-256 `4e1ae6994de47eb39527869b0e67f2e9b8edf85b5523d4302a64d753fd28d666`. Gofile's MD5 of the stored file is `e82aec6f5bb1b7a39d777a3f90d42cce`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.26.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.27.apk
 ```
 
 ## Tests

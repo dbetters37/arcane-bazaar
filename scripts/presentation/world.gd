@@ -49,6 +49,7 @@ var hud
 var piece_sig := ""
 var ghost: MeshInstance3D
 var actors := {}
+var walk_rates := {}
 var route: MeshInstance3D
 var show_perf := false
 var perf: Label
@@ -217,9 +218,9 @@ func _process(delta: float) -> void:
 	_sync_pieces()
 	_sync_switch()
 	_sync_deliveries()
-	_sync_actors()
+	_sync_actors(delta)
 	_sync_exhibits()
-	_pose_actor(player)
+	_pose_actor(player, delta)
 	_routes()
 	_ghost()
 	if show_perf:
@@ -1069,7 +1070,7 @@ func _pulse_door_root(parent: Node) -> void:
 				if mat != null:
 					mat.emission_energy_multiplier = 0.45 + 0.4 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 280.0))
 
-func _sync_actors() -> void:
+func _sync_actors(delta: float) -> void:
 	var keep := {}
 	var area := shown_area
 	if area != "expedition":
@@ -1083,7 +1084,7 @@ func _sync_actors() -> void:
 				node.position.y = 0.0
 			else:
 				node.position.y = _height(area, node.position.x, node.position.z)
-			_pose_actor(node)
+			_pose_actor(node, delta)
 			_face_model(node, _worker_look(w))
 			_set_label(node, "%s\n%s" % [w["name"], w["label"]])
 		for c in session.customers:
@@ -1092,7 +1093,7 @@ func _sync_actors() -> void:
 			keep[str(c["id"])] = true
 			var node2 := _actor(str(c["id"]), Color(0.72, 0.62, 0.48), 1.65, "", _pick(VILLAGERS, str(c["id"])))
 			node2.position = c["pos"] + Vector3(0, 0.06, 0)
-			_pose_actor(node2)
+			_pose_actor(node2, delta, true)
 			var face_at: Vector3 = c["dest"]
 			if str(c["phase"]) == "checkout" or float(c.get("coin", 0.0)) > 0.0:
 				var reg: Dictionary = session._first_kind("register")
@@ -1122,7 +1123,7 @@ func _sync_actors() -> void:
 			keep[str(foe["id"])] = true
 			var node3 := _actor(str(foe["id"]), Color(0.7, 0.22, 0.2), 1.35, "", _pick(FOES, str(foe["id"])))
 			node3.position = foe["pos"]
-			_pose_actor(node3)
+			_pose_actor(node3, delta)
 			_set_label(node3, "%s %d" % [foe["name"], int(foe["hp"])])
 		var party: Array = session.combat.get("party", [])
 		var idx := int(session.combat.get("active_index", 0))
@@ -1131,7 +1132,7 @@ func _sync_actors() -> void:
 			keep["fighter"] = true
 			var fighter := _actor("fighter", _spirit_color(sid), 1.15, sid)
 			fighter.position = session.player_pos + Vector3(0.6, 0, 0.4)
-			_pose_actor(fighter)
+			_pose_actor(fighter, delta)
 			_set_label(fighter, str(session.spirits[sid]["name"]))
 	for id in actors.keys():
 		if not keep.has(id):
@@ -1151,6 +1152,9 @@ func _actor(id: String, color: Color, height: float, spirit_id: String = "", mod
 	var model_path := model_override
 	if model_path == "" and spirit_id != "":
 		model_path = "res://assets/spirits/%s.glb" % spirit_id
+	# In the tree before the mesh, so the walk cycle can be measured in meters.
+	add_child(root)
+	actors[id] = root
 	if not _attach_glb(root, model_path, height, "Idle"):
 		var mesh := MeshInstance3D.new()
 		var cap := CapsuleMesh.new()
@@ -1171,8 +1175,6 @@ func _actor(id: String, color: Color, height: float, spirit_id: String = "", mod
 	label.pixel_size = 0.004
 	label.modulate = Color(0.95, 0.91, 0.84)
 	root.add_child(label)
-	add_child(root)
-	actors[id] = root
 	return root
 
 func _place_impact_creatures() -> void:
@@ -1247,10 +1249,12 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String, center
 			var fitted_size := Vector3(box.size.x * scale_v.x, box.size.y * scale_v.y, box.size.z * scale_v.z)
 			root.set_meta("fitted_height", fitted_size.y)
 			root.set_meta("fitted_size", fitted_size)
+	_cache_walk_rate(root, path)
 	var anim := _find_anim(inst)
 	if anim != null:
 		var start := clip if clip != "" and anim.has_animation(clip) else _best_clip(anim, false)
 		if start != "":
+			anim.speed_scale = 1.0
 			anim.play(start)
 	return true
 
@@ -1330,21 +1334,121 @@ func _warm_coin(node: Node) -> void:
 	for child in node.get_children():
 		_warm_coin(child)
 
-func _pose_actor(root: Node3D) -> void:
+func _pose_actor(root: Node3D, delta: float, match_speed: bool = false) -> void:
 	var model := root.get_node_or_null("model")
 	if model == null:
 		return
 	var anim := _find_anim(model)
 	if anim == null:
 		return
-	var moving := false
+	var moved := 0.0
 	if root.has_meta("prev"):
 		var prev: Vector3 = root.get_meta("prev")
-		moving = root.position.distance_to(prev) > 0.03
+		moved = root.position.distance_to(prev)
 	root.set_meta("prev", root.position)
+	var speed := moved / delta if delta > 0.0 else 0.0
+	# A per-frame distance check misses a customer at 60fps, because one step
+	# of their walk is shorter than 3cm. Match the clip to meters per second.
+	var moving := speed > 0.12 if match_speed else moved > 0.03
 	var clip := _best_clip(anim, moving)
-	if clip != "" and anim.current_animation != clip:
+	if clip == "":
+		return
+	if match_speed:
+		var playback := 1.0
+		if moving:
+			var authored := float(root.get_meta("walk_mps", 0.0))
+			if authored > 0.05:
+				playback = clampf(speed / authored, 0.35, 4.0)
+		anim.speed_scale = playback
+	if anim.current_animation != clip:
 		anim.play(clip)
+
+func _cache_walk_rate(root: Node3D, path: String) -> void:
+	var model := root.get_node_or_null("model") as Node3D
+	if model == null or not root.is_inside_tree():
+		return
+	var anim := _find_anim(model)
+	var skel := _find_skeleton(model)
+	if anim == null or skel == null:
+		return
+	var clip := ""
+	if anim.has_animation("Casual_Walk"):
+		clip = "Casual_Walk"
+	elif anim.has_animation("Walk"):
+		clip = "Walk"
+	if clip == "" or skel.find_bone("LeftFoot") < 0 or skel.find_bone("RightFoot") < 0:
+		return
+	var key := "%s|%.4f" % [path, model.scale.y]
+	var rate := 0.0
+	if walk_rates.has(key):
+		rate = float(walk_rates[key])
+	else:
+		rate = _measure_walk(root, anim, skel, clip)
+		walk_rates[key] = rate
+	if rate > 0.05:
+		root.set_meta("walk_mps", rate)
+
+func _measure_walk(root: Node3D, anim: AnimationPlayer, skel: Skeleton3D, clip: String) -> float:
+	var length := anim.get_animation(clip).length
+	if length <= 0.05:
+		return 0.0
+	var left := skel.find_bone("LeftFoot")
+	var right := skel.find_bone("RightFoot")
+	var left_toe := skel.find_bone("LeftToeBase")
+	var right_toe := skel.find_bone("RightToeBase")
+	anim.play(clip)
+	var samples := 48
+	var soles: Array = []
+	var low_l := 999.0
+	var low_r := 999.0
+	for i in samples:
+		anim.seek(length * float(i) / float(samples), true)
+		skel.force_update_all_bone_transforms()
+		var lsole := _foot_local(root, skel, left, left_toe)
+		var rsole := _foot_local(root, skel, right, right_toe)
+		soles.append([lsole, rsole])
+		low_l = minf(low_l, lsole.y)
+		low_r = minf(low_r, rsole.y)
+	var back := 0.0
+	var fore := 0.0
+	var prev_l := Vector3.ZERO
+	var prev_r := Vector3.ZERO
+	var planted_l := false
+	var planted_r := false
+	for i in samples:
+		var pair: Array = soles[i]
+		var lsole: Vector3 = pair[0]
+		var rsole: Vector3 = pair[1]
+		var now_l := lsole.y <= low_l + 0.04
+		var now_r := rsole.y <= low_r + 0.04
+		if i > 0 and planted_l and now_l:
+			var dz := lsole.z - prev_l.z
+			if dz < 0.0:
+				back -= dz
+			else:
+				fore += dz
+		if i > 0 and planted_r and now_r:
+			var dz2 := rsole.z - prev_r.z
+			if dz2 < 0.0:
+				back -= dz2
+			else:
+				fore += dz2
+		prev_l = lsole
+		prev_r = rsole
+		planted_l = now_l
+		planted_r = now_r
+	# Whichever way the clip faces, the planted feet slide opposite the travel.
+	var travel := maxf(back, fore)
+	if travel < 0.2:
+		return 0.0
+	return travel / length
+
+func _foot_local(root: Node3D, skel: Skeleton3D, foot: int, toe: int) -> Vector3:
+	var pos: Vector3 = skel.to_global(skel.get_bone_global_pose(foot).origin)
+	if toe >= 0:
+		var tip: Vector3 = skel.to_global(skel.get_bone_global_pose(toe).origin)
+		pos = (pos + tip) * 0.5
+	return root.to_local(pos)
 
 func _best_clip(anim: AnimationPlayer, moving: bool) -> String:
 	var options: Array = ["Walk", "Casual_Walk", "Run", "Gallop", "Fast_Flying", "RunFast"] if moving else ["Idle", "Flying_Idle"]
@@ -2109,7 +2213,7 @@ func _edit_frame(_delta: float) -> void:
 	_sync_pieces()
 	_sync_switch()
 	_sync_deliveries()
-	_sync_actors()
+	_sync_actors(_delta)
 	if edit_dragging:
 		_apply_drag_visual()
 	_pose_drag_ring()
