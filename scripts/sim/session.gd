@@ -52,6 +52,8 @@ var gold_earned := 0
 var gold_spent := 0
 var deliveries: Array = []
 var carried_box := ""
+var air_stock: Array = []
+const BOARD_LIMIT := 12
 var day_reports: Array = []
 var switch_pos := Vector3(1.55, 0, -5.45)
 var price_overrides: Dictionary = {}
@@ -235,6 +237,7 @@ func _reset() -> void:
 	gold_spent = 0
 	deliveries.clear()
 	carried_box = ""
+	air_stock.clear()
 	day_reports.clear()
 
 func _build_starter() -> void:
@@ -350,8 +353,8 @@ func _spawn(kind: String, area: String, pos: Vector3, rot: int, floor: int, free
 		piece["storage"] = {"accept": ["*"], "capacity": int(spec["capacity"])}
 		ledger.set_capacity("loc:" + piece["id"], int(spec["capacity"]))
 	if spec.has("display"):
-		piece["display"] = {"item": "", "target": 0, "capacity": int(spec["capacity"])}
-		ledger.set_capacity("loc:" + piece["id"], int(spec["capacity"]))
+		piece["display"] = {"item": "", "target": 0, "capacity": int(spec["capacity"]), "boards": []}
+		_ensure_boards(piece)
 	if spec.has("station"):
 		piece["station_kind"] = str(spec["station"])
 		piece["station"] = {"repeat": _default_recipe(str(spec["station"])), "cap": _default_cap(str(spec["station"])), "progress": 0.0, "active_recipe": "", "paused": ""}
@@ -662,12 +665,7 @@ func _restore_piece(snap: Dictionary) -> void:
 	if piece.has("storage"):
 		ledger.set_capacity("loc:" + str(piece["id"]), int(piece["storage"]["capacity"]))
 	if piece.has("display"):
-		var cap := 8
-		if piece["display"] is Dictionary and (piece["display"] as Dictionary).has("capacity"):
-			cap = int(piece["display"]["capacity"])
-		elif content["pieces"].has(str(piece.get("kind", ""))):
-			cap = int(content["pieces"][str(piece["kind"])].get("capacity", 8))
-		ledger.set_capacity("loc:" + str(piece["id"]), cap)
+		_ensure_boards(piece)
 	if piece.has("station"):
 		ledger.set_capacity("in:" + str(piece["id"]), 24)
 		ledger.set_capacity("out:" + str(piece["id"]), 24)
@@ -1875,8 +1873,9 @@ func set_display(piece_id: String, item: String, target: int) -> String:
 	var piece := get_piece(piece_id)
 	if piece.is_empty() or not piece.has("display"):
 		return "not a display"
-	var cap := int(piece["display"].get("capacity", 8))
-	piece["display"] = {"item": item, "target": maxi(0, target), "capacity": cap}
+	_ensure_boards(piece)
+	piece["display"]["item"] = item
+	piece["display"]["target"] = maxi(0, target)
 	return "ok"
 
 func set_station_job(piece_id: String, recipe_id: String, cap: int) -> String:
@@ -2279,19 +2278,211 @@ func restock_shelf(box_id: String, shelf_id: String) -> Dictionary:
 	if shelf.is_empty() or not shelf.has("display"):
 		return {"ok": false, "error": "that is not a shelf", "moved": 0}
 	var item := str(box.get("item", ""))
-	var loc := "loc:" + str(shelf["id"])
-	var moved := ledger.add(loc, item, int(box["qty"]))
+	var moved := 0
+	while int(box["qty"]) > 0 and _commit_shelf_item(shelf, item):
+		box["qty"] = int(box["qty"]) - 1
+		moved += 1
 	if moved <= 0:
-		return {"ok": false, "error": "that shelf is full", "moved": 0}
+		return {"ok": false, "error": _shelf_full_reason(shelf, item), "moved": 0}
 	if str(shelf["display"].get("item", "")) == "":
 		shelf["display"]["item"] = item
-		shelf["display"]["target"] = mini(int(shelf["display"].get("capacity", 8)), moved)
-	box["qty"] = int(box["qty"]) - moved
+		shelf["display"]["target"] = mini(BOARD_LIMIT, moved)
 	var left := int(box["qty"])
 	if left <= 0:
 		_remove_delivery(box_id)
 	_post("Unloaded %d %s onto the shelf." % [moved, box["name"]])
 	return {"ok": true, "moved": moved, "left": left, "error": ""}
+
+func stock_one(box_id: String, shelf_id: String) -> Dictionary:
+	var box := get_delivery(box_id)
+	var shelf := get_piece(shelf_id)
+	if box.is_empty() or str(box.get("kind")) != "stock":
+		return {"ok": false, "error": "that box is not shelf stock"}
+	if carried_box != box_id:
+		return {"ok": false, "error": "pick the box up first"}
+	if shelf.is_empty() or not shelf.has("display"):
+		return {"ok": false, "error": "that is not a shelf"}
+	if int(box.get("qty", 0)) <= 0:
+		return {"ok": false, "error": "empty"}
+	var item := str(box.get("item", ""))
+	_ensure_boards(shelf)
+	var spot := _open_slot(shelf, item)
+	if spot.is_empty():
+		return {"ok": false, "error": _shelf_full_reason(shelf, item)}
+	box["qty"] = int(box["qty"]) - 1
+	var boards: Array = shelf["display"]["boards"]
+	var board: Dictionary = boards[int(spot["board"])]
+	if str(board.get("item", "")) == "":
+		board["item"] = item
+	board["pending"] = int(board.get("pending", 0)) + 1
+	var token := _nid("air")
+	air_stock.append({
+		"id": token,
+		"box_id": box_id,
+		"shelf_id": shelf_id,
+		"item": item,
+		"board": int(spot["board"]),
+		"slot": int(spot["slot"]),
+	})
+	return {"ok": true, "token": token, "item": item, "board": int(spot["board"]), "slot": int(spot["slot"]), "shelf_id": shelf_id, "error": ""}
+
+func land_stock(token: String) -> void:
+	var row: Dictionary = {}
+	for entry in air_stock:
+		if str(entry.get("id", "")) == token:
+			row = entry
+			break
+	if row.is_empty():
+		return
+	air_stock.erase(row)
+	var piece := get_piece(str(row.get("shelf_id", "")))
+	if piece.is_empty() or not piece.has("display"):
+		_finish_box_if_done(str(row.get("box_id", "")))
+		return
+	_ensure_boards(piece)
+	var boards: Array = piece["display"]["boards"]
+	var board_i := int(row.get("board", 0))
+	if board_i < 0 or board_i >= boards.size():
+		_finish_box_if_done(str(row.get("box_id", "")))
+		return
+	var board: Dictionary = boards[board_i]
+	board["pending"] = maxi(0, int(board.get("pending", 0)) - 1)
+	var item := str(row.get("item", ""))
+	var added := ledger.add("loc:" + str(piece["id"]), item, 1)
+	if added > 0:
+		if str(board.get("item", "")) == "":
+			board["item"] = item
+		board["qty"] = int(board.get("qty", 0)) + added
+		if str(piece["display"].get("item", "")) == "":
+			piece["display"]["item"] = item
+			piece["display"]["target"] = mini(BOARD_LIMIT, int(board["qty"]))
+	elif int(board.get("qty", 0)) <= 0 and int(board.get("pending", 0)) <= 0:
+		board["item"] = ""
+	_finish_box_if_done(str(row.get("box_id", "")))
+
+func _land_all_air() -> void:
+	var ids: Array = []
+	for entry in air_stock:
+		ids.append(str(entry.get("id", "")))
+	for token in ids:
+		land_stock(str(token))
+
+func _finish_box_if_done(box_id: String) -> void:
+	var box := get_delivery(box_id)
+	if box.is_empty() or int(box.get("qty", 0)) > 0:
+		return
+	for entry in air_stock:
+		if str(entry.get("box_id", "")) == box_id:
+			return
+	_remove_delivery(box_id)
+
+func board_count(piece: Dictionary) -> int:
+	match str(piece.get("kind", "")):
+		"shelf":
+			return 3
+		"short_shelf":
+			return 2
+		"display":
+			return 1
+		_:
+			return 1
+
+func _ensure_boards(piece: Dictionary) -> void:
+	if not piece.has("display") or not (piece["display"] is Dictionary):
+		return
+	var display: Dictionary = piece["display"]
+	var n := board_count(piece)
+	var boards: Array = display.get("boards", [])
+	var fresh: Array = []
+	for i in n:
+		if i < boards.size() and boards[i] is Dictionary:
+			var kept: Dictionary = boards[i]
+			fresh.append({
+				"item": str(kept.get("item", "")),
+				"qty": int(kept.get("qty", 0)),
+				"pending": int(kept.get("pending", 0)),
+			})
+		else:
+			fresh.append({"item": "", "qty": 0, "pending": 0})
+	display["boards"] = fresh
+	display["capacity"] = n * BOARD_LIMIT
+	var loc := "loc:" + str(piece["id"])
+	ledger.set_capacity(loc, n * BOARD_LIMIT)
+	var bag: Dictionary = ledger.locations.get(loc, {})
+	for item_key in bag.keys():
+		var item := str(item_key)
+		var on_boards := 0
+		for board in fresh:
+			if str(board.get("item", "")) == item:
+				on_boards += int(board.get("qty", 0)) + int(board.get("pending", 0))
+		var extra := int(bag[item_key]) - on_boards
+		while extra > 0:
+			var spot := _open_slot(piece, item)
+			if spot.is_empty():
+				break
+			var board: Dictionary = fresh[int(spot["board"])]
+			var room := BOARD_LIMIT - int(board.get("qty", 0)) - int(board.get("pending", 0))
+			var take := mini(extra, room)
+			if take <= 0:
+				break
+			if str(board.get("item", "")) == "":
+				board["item"] = item
+			board["qty"] = int(board.get("qty", 0)) + take
+			extra -= take
+
+func _open_slot(piece: Dictionary, item: String) -> Dictionary:
+	if not piece.has("display"):
+		return {}
+	var boards: Array = piece["display"].get("boards", [])
+	var empty_i := -1
+	for i in boards.size():
+		var board: Dictionary = boards[i]
+		var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
+		if str(board.get("item", "")) == item and used < BOARD_LIMIT:
+			return {"board": i, "slot": used}
+		if str(board.get("item", "")) == "" and used == 0 and empty_i < 0:
+			empty_i = i
+	if empty_i >= 0:
+		return {"board": empty_i, "slot": 0}
+	return {}
+
+func _commit_shelf_item(piece: Dictionary, item: String) -> bool:
+	_ensure_boards(piece)
+	var spot := _open_slot(piece, item)
+	if spot.is_empty():
+		return false
+	var added := ledger.add("loc:" + str(piece["id"]), item, 1)
+	if added <= 0:
+		return false
+	var board: Dictionary = piece["display"]["boards"][int(spot["board"])]
+	if str(board.get("item", "")) == "":
+		board["item"] = item
+	board["qty"] = int(board.get("qty", 0)) + added
+	return true
+
+func _shelf_full_reason(piece: Dictionary, item: String) -> String:
+	_ensure_boards(piece)
+	for board in piece["display"]["boards"]:
+		if str(board.get("item", "")) == item:
+			return "That shelf of %s is full." % str(content["items"].get(item, {}).get("name", item))
+	return "Each shelf already holds something else."
+
+func _unboard(piece: Dictionary, item: String, qty: int) -> void:
+	if not piece.has("display") or qty <= 0:
+		return
+	_ensure_boards(piece)
+	var left := qty
+	for board in piece["display"]["boards"]:
+		if str(board.get("item", "")) != item:
+			continue
+		var take := mini(left, int(board.get("qty", 0)))
+		board["qty"] = int(board.get("qty", 0)) - take
+		left -= take
+		if int(board.get("qty", 0)) <= 0 and int(board.get("pending", 0)) <= 0:
+			board["item"] = ""
+			board["qty"] = 0
+		if left <= 0:
+			return
 
 func _dock_pos() -> Vector3:
 	var n := 0
@@ -2319,11 +2510,27 @@ func nearest_delivery(at: Vector3, radius: float) -> Dictionary:
 	return best
 
 func grab_box(id: String) -> String:
+	if carried_box != "":
+		return "You can only carry one box."
 	var box := get_delivery(id)
-	if box.is_empty():
+	if box.is_empty() or bool(box.get("carried", false)):
 		return "no box"
-	if carried_box != "" and carried_box != id:
-		return "already carrying a box"
+	# A fixture stack is several cartons. Lift one. A stock box is one carton of goods.
+	if str(box.get("kind")) != "stock" and int(box.get("qty", 1)) > 1:
+		box["qty"] = int(box["qty"]) - 1
+		var one := {
+			"id": _nid("box"),
+			"kind": str(box["kind"]),
+			"name": str(box["name"]),
+			"qty": 1,
+			"pos": box["pos"],
+			"carried": true,
+		}
+		if box.has("item"):
+			one["item"] = box["item"]
+		deliveries.append(one)
+		carried_box = str(one["id"])
+		return "ok"
 	box["carried"] = true
 	carried_box = id
 	return "ok"
@@ -2341,7 +2548,7 @@ func follow_carried(at: Vector3) -> void:
 	if box.is_empty():
 		carried_box = ""
 		return
-	box["pos"] = Vector3(at.x + 0.45, 0, at.z + 0.15)
+	box["pos"] = Vector3(at.x + 0.55, 0.9, at.z + 0.15)
 
 func place_from_box(id: String, area: String, pos: Vector3, rot: int = 0, floor: int = 0) -> Dictionary:
 	var box := get_delivery(id)
@@ -2828,6 +3035,7 @@ func _complete_sale(c: Dictionary) -> void:
 			removed += 1
 		if removed <= 0:
 			continue
+		_unboard(piece, item, removed)
 		var price := int(line["price"])
 		total += price * removed
 		var spec: Dictionary = content["items"].get(_base(item), {})
@@ -3900,6 +4108,7 @@ func _v3(d) -> Vector3:
 # --- save / load -----------------------------------------------------------
 
 func to_dict() -> Dictionary:
+	_land_all_air()
 	return {
 		"version": SAVE_VERSION,
 		"ledger": ledger.to_dict(),

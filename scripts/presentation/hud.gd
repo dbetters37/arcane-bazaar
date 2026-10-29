@@ -273,11 +273,11 @@ func refresh() -> void:
 	if session.carried_box != "":
 		var carried: Dictionary = session.get_delivery(session.carried_box)
 		if str(carried.get("kind")) == "stock":
-			lines.append("Click a shelf to unload this box. E sets it down.")
+			lines.append("Tap a shelf to stock it. One box at a time. E sets it down.")
 		else:
-			lines.append("Click places one from the box. E sets it down.")
+			lines.append("Tap the floor to place this box. One box at a time. E sets it down.")
 	elif world.near_box:
-		lines.append("Click a box to pick it up.")
+		lines.append("Tap a box to pick it up. You can carry one.")
 	elif world.near_switch:
 		lines.append("Click the light switch, or press E.")
 	elif world.near_door:

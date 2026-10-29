@@ -21,6 +21,9 @@ var paused := false
 var near_door := false
 var near_switch := false
 var near_box := false
+var stock_shelf := ""
+var stock_gap := 0.0
+var stock_flights: Array = []
 var shop_bulb: OmniLight3D
 var switch_button: MeshInstance3D
 var switch_glow: StandardMaterial3D
@@ -187,6 +190,7 @@ func _process(delta: float) -> void:
 	else:
 		_play(delta)
 		session.tick(delta)
+	_tick_stocking(delta)
 	_sync_area()
 	_sync_pieces()
 	_sync_switch()
@@ -745,8 +749,8 @@ func _board_tops(kind: String, h: float) -> Array:
 	if kind == "short_shelf":
 		fractions = [0.30, 0.62]
 	elif kind == "shelf":
-		# The bookcase has a bottom, one middle board, and a solid top.
-		fractions = [0.15, 0.40, 1.0]
+		# Surfaces of the three boards inside the bookcase, not the roof or the floor.
+		fractions = [0.26, 0.46, 0.66]
 	elif kind == "display":
 		fractions = [0.94]
 	var tops: Array = []
@@ -833,27 +837,45 @@ func _build_plinth(root: Node3D, piece: Dictionary) -> void:
 	root.add_child(top)
 
 func _add_stock(root: Node3D, piece: Dictionary) -> void:
-	var loc := "loc:" + str(piece["id"])
-	var bag: Dictionary = session.ledger.locations.get(loc, {})
-	var slots: Array = _stock_slots(piece, root)
-	var items: Array = bag.keys()
-	items.sort()
+	session._ensure_boards(piece)
+	var boards: Array = piece["display"].get("boards", [])
 	var n := 0
-	for item in items:
-		var qty := int(bag[item])
-		for _i in qty:
-			if n >= slots.size():
-				return
-			_add_good(root, piece, str(item), slots[n], n)
+	for i in boards.size():
+		var board: Dictionary = boards[i]
+		var item := str(board.get("item", ""))
+		var qty := int(board.get("qty", 0))
+		if item == "" or qty <= 0:
+			continue
+		for s in qty:
+			_add_good(root, piece, item, _board_slot_local(piece, i, s), n)
 			n += 1
+
+func _board_slot_local(piece: Dictionary, board_i: int, slot_i: int) -> Vector3:
+	var w := float(piece["w"])
+	var h := float(piece["h"])
+	var d := float(piece["d"])
+	var tops: Array = _board_tops(str(piece["kind"]), h)
+	var y := float(tops[mini(board_i, tops.size() - 1)])
+	var cols := 6
+	var span := w * 0.36
+	var col := slot_i % cols
+	var row := int(slot_i / cols)
+	var x := lerpf(-span * 0.5, span * 0.5, float(col) / float(cols - 1))
+	var z := lerpf(d * 0.02, d * 0.1, float(row))
+	return Vector3(x, y, z)
+
+func _slot_world(piece: Dictionary, local: Vector3) -> Vector3:
+	var yaw := float(piece["rot"]) * PI * 0.5
+	var turned := Basis(Vector3.UP, yaw) * local
+	return (piece["pos"] as Vector3) + turned
 
 func _good_height(piece: Dictionary) -> float:
 	var kind := str(piece["kind"])
 	if kind == "short_shelf":
-		return 0.18
+		return 0.16
 	if kind == "display":
-		return 0.34
-	return 0.28
+		return 0.28
+	return 0.16
 
 func _add_good(root: Node3D, piece: Dictionary, item: String, at: Vector3, index: int) -> void:
 	var holder := Node3D.new()
@@ -922,6 +944,8 @@ func _show_albedo(node: Node) -> void:
 				if source == null:
 					continue
 				var copy := source.duplicate() as StandardMaterial3D
+				if copy == null:
+					continue
 				if copy.albedo_texture != null:
 					copy.albedo_color = Color.WHITE
 				copy.metallic = 0.0
@@ -1476,8 +1500,9 @@ func _use_interact() -> void:
 		if str(carried.get("kind")) == "stock":
 			var shelf: Dictionary = session.nearest_display(here, session.view_area, 2.4)
 			if not shelf.is_empty():
-				_unload_on(str(shelf["id"]))
+				_begin_stocking(str(shelf["id"]))
 				return
+		stock_shelf = ""
 		session.drop_carried(here)
 		hud.toast("Box set down.")
 		return
@@ -1508,17 +1533,81 @@ func _take_box(box: Dictionary) -> void:
 		return
 	build_mode = false
 	if str(box.get("kind")) == "stock":
-		hud.toast("Carrying %s ×%d. Click a shelf to unload it." % [box["name"], int(box["qty"])])
+		hud.toast("Carrying one box of %s ×%d. Tap a shelf to stock it." % [box["name"], int(box["qty"])])
 	else:
-		hud.toast("Carrying %s ×%d. Click places one. E sets the box down." % [box["name"], int(box["qty"])])
+		hud.toast("Carrying one box. Tap the floor to place it. E sets it down.")
 
-func _unload_on(shelf_id: String) -> void:
-	var stocked: Dictionary = session.restock_shelf(session.carried_box, shelf_id)
-	if not bool(stocked.get("ok", false)):
-		hud.toast(str(stocked.get("error", "cannot unload")))
+func _begin_stocking(shelf_id: String) -> void:
+	if session.carried_box == "":
 		return
-	var left := int(stocked.get("left", 0))
-	hud.toast("Unloaded %d onto the shelf. %d left in the box." % [int(stocked.get("moved", 0)), left] if left > 0 else "Unloaded %d onto the shelf. The box is empty." % int(stocked.get("moved", 0)))
+	var carried: Dictionary = session.get_delivery(session.carried_box)
+	if str(carried.get("kind")) != "stock":
+		return
+	if stock_shelf != shelf_id:
+		hud.toast("Stocking the shelf.")
+	stock_shelf = shelf_id
+	stock_gap = 0.0
+
+func _tick_stocking(delta: float) -> void:
+	if stock_shelf != "" and session.carried_box != "":
+		stock_gap -= delta
+		if stock_gap <= 0.0:
+			var launched: Dictionary = session.stock_one(session.carried_box, stock_shelf)
+			if bool(launched.get("ok", false)):
+				_launch_stock(launched)
+				stock_gap = 0.16
+			else:
+				var err := str(launched.get("error", ""))
+				if err != "" and err != "empty":
+					hud.toast(err)
+				stock_shelf = ""
+	else:
+		stock_shelf = ""
+	for i in range(stock_flights.size() - 1, -1, -1):
+		var flight: Dictionary = stock_flights[i]
+		flight["t"] = float(flight["t"]) + delta
+		var u := clampf(float(flight["t"]) / 0.45, 0.0, 1.0)
+		var hop := sin(u * PI) * 0.85
+		var node := flight["node"] as Node3D
+		var origin: Vector3 = flight["from"]
+		var dest: Vector3 = flight["to"]
+		node.position = origin.lerp(dest, u) + Vector3(0, hop, 0)
+		node.rotation.y += delta * 5.0
+		if u >= 1.0:
+			session.land_stock(str(flight["token"]))
+			node.queue_free()
+			stock_flights.remove_at(i)
+
+func _launch_stock(launched: Dictionary) -> void:
+	var shelf: Dictionary = session.get_piece(str(launched.get("shelf_id", "")))
+	if shelf.is_empty():
+		session.land_stock(str(launched.get("token", "")))
+		return
+	var from := player.global_position + Vector3(0.45, 1.15, 0.1)
+	var box: Dictionary = session.get_delivery(session.carried_box)
+	if not box.is_empty():
+		from = (box["pos"] as Vector3) + Vector3(0, 0.45, 0)
+	var local := _board_slot_local(shelf, int(launched.get("board", 0)), int(launched.get("slot", 0)))
+	var dest := _slot_world(shelf, local)
+	var node := Node3D.new()
+	node.name = "stock_fly"
+	var shop: Node3D = areas["shop"]
+	shop.add_child(node)
+	var item := str(launched.get("item", ""))
+	if _attach_glb(node, _meshy_path(item), _good_height(shelf), "", true):
+		_show_albedo(node)
+	else:
+		var mesh := MeshInstance3D.new()
+		var cube := BoxMesh.new()
+		cube.size = Vector3(0.16, 0.16, 0.16)
+		mesh.mesh = cube
+		mesh.position = Vector3(0, 0.08, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.85, 0.62, 0.28)
+		mesh.material_override = mat
+		node.add_child(mesh)
+	node.position = from
+	stock_flights.append({"node": node, "from": from, "to": dest, "t": 0.0, "token": str(launched.get("token", ""))})
 
 func _attack_button() -> void:
 	var here: Vector3 = player.global_position
@@ -1529,7 +1618,7 @@ func _attack_button() -> void:
 			if shelf.is_empty():
 				hud.toast("Carry the box up to a shelf.")
 			else:
-				_unload_on(str(shelf["id"]))
+				_begin_stocking(str(shelf["id"]))
 			return
 		_place_carried(_ahead_point())
 		return
@@ -1569,12 +1658,15 @@ func _resolve_pick(pick: Dictionary, ground: Vector3) -> void:
 				_toggle_light()
 		return
 	var carried: Dictionary = session.get_delivery(session.carried_box)
+	if kind == "box":
+		hud.toast("You can only carry one box.")
+		return
 	if str(carried.get("kind")) == "stock":
 		if kind == "shelf":
-			if here.distance_to(pick["piece"]["pos"]) > 3.5:
+			if here.distance_to(pick["piece"]["pos"]) > 4.5:
 				hud.toast("Carry the box up to the shelf.")
 			else:
-				_unload_on(str(pick["piece"]["id"]))
+				_begin_stocking(str(pick["piece"]["id"]))
 			return
 		if kind == "door":
 			_report_door(session.use_door_id(str(pick["piece"]["id"])))
@@ -1797,7 +1889,7 @@ func _delivery_node(box: Dictionary) -> Node3D:
 	return root
 
 func _paint_stack(stack: Node, box: Dictionary) -> void:
-	var want := mini(int(box["qty"]), 5)
+	var want := 1 if str(box.get("kind")) == "stock" else mini(maxi(int(box["qty"]), 1), 5)
 	if stack.get_meta("painted", -1) == want:
 		return
 	stack.set_meta("painted", want)
