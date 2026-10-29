@@ -38,6 +38,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_foraging(session_script)
 	_kitchen_cooking(session_script)
 	_spirit_skills(session_script)
+	_storefront_outside(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1350,6 +1351,54 @@ func _foraging(session_script) -> void:
 		back.tick(0.2)
 	expect(int(plant["amount"]) >= 1, "picked vegetation grows back")
 	expect(bool(back.audit()["ok"]), "the ledger audits clean after foraging")
+
+func _storefront_outside(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var reg: Dictionary = shop._first_kind("register")
+	var counter: Dictionary = shop._first_kind("counter")
+	expect(float(reg.get("perch", 0.0)) == float(counter["h"]) and (reg["pos"] as Vector3).distance_to(counter["pos"]) < 0.05, "the register sits on the counter")
+	var outside := true
+	var lights := 0
+	for piece in shop.pieces:
+		if str(piece["area"]) == "shop" and str(piece["kind"]) in ["light", "sign"]:
+			if str(piece["kind"]) == "light":
+				lights += 1
+			if (piece["pos"] as Vector3).z > -6.3:
+				outside = false
+	expect(outside and lights == 2, "the sign and both lantern posts stand outside the front wall")
+	var old: Dictionary = shop.to_dict()
+	for row in old["pieces"]:
+		var at_x := float(row["pos"]["x"])
+		if str(row["kind"]) == "register":
+			row["pos"] = {"x": 2, "y": 0, "z": -1}
+			row.erase("perch")
+		elif str(row["kind"]) == "sign":
+			row["pos"] = {"x": 0, "y": 0, "z": -4.2}
+		elif str(row["kind"]) == "light" and str(row["area"]) == "shop":
+			row["pos"] = {"x": -2, "y": 0, "z": -1} if at_x < 0 else {"x": 3, "y": 0, "z": 3}
+	var f := FileAccess.open("user://storefront_old.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var back = session_script.new()
+	back.load_from("user://storefront_old.json")
+	var reg2: Dictionary = back._first_kind("register")
+	var moved := true
+	for piece in back.pieces:
+		if str(piece["area"]) == "shop" and str(piece["kind"]) in ["light", "sign"] and (piece["pos"] as Vector3).z > -6.3:
+			moved = false
+	expect(moved and float(reg2.get("perch", 0.0)) > 0.5, "an older shop moves its sign and lanterns outside and its register onto the counter")
+	back.ledger.add("loc:" + back.shelf_id, "wooden_charm", 6)
+	var board0: Dictionary = back.get_piece(back.shelf_id)["display"]["boards"][0]
+	board0["qty"] = 6
+	board0["item"] = "wooden_charm"
+	back.player_pos = (reg2["pos"] as Vector3) + Vector3(0, 0, -1.4)
+	back.start_day()
+	for _i in 600:
+		back.tick(0.5)
+		if int(back.stats["sold"].get("wooden_charm", 0)) > 0:
+			break
+	expect(int(back.stats["sold"].get("wooden_charm", 0)) > 0, "customers still check out at the register on the counter")
 
 func _spirit_skills(session_script) -> void:
 	var shop = session_script.new()

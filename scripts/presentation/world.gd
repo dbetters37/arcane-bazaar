@@ -621,7 +621,7 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "piece_%s" % piece["id"]
 	var pos: Vector3 = piece["pos"]
-	root.position = pos
+	root.position = pos + Vector3(0, float(piece.get("perch", 0.0)), 0)
 	root.rotation.y = float(piece["rot"]) * PI * 0.5
 	var mesh := MeshInstance3D.new()
 	var box := BoxMesh.new()

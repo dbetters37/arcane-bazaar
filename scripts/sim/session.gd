@@ -295,11 +295,12 @@ func _build_starter() -> void:
 	shelf["display"]["item"] = "wooden_charm"
 	shelf["display"]["target"] = BOARD_LIMIT
 	_spawn("counter", "shop", Vector3(2, 0, -2), 0, 0, true)
-	_spawn("register", "shop", Vector3(2, 0, -1), 0, 0, true)
+	_spawn("register", "shop", Vector3(2, 0, -2), 0, 0, true)
 	_spawn("storage", "shop", Vector3(5, 0, 4), 0, 0, true)
-	_spawn("light", "shop", Vector3(-2, 0, -1), 0, 0, true)
-	_spawn("light", "shop", Vector3(3, 0, 3), 0, 0, true)
-	_spawn("sign", "shop", Vector3(0, 0, -4.2), 0, 0, true)
+	for spot in STREET_LANTERNS:
+		_spawn("light", "shop", spot, 0, 0, true)
+	_spawn("sign", "shop", STREET_SIGN, 0, 0, true)
+	_perch_registers()
 	var store := _spawn("storage", "meadow", Vector3(2, 0, 4), 0, 0, true)
 	store["label"] = "Meadow stores"
 	var sanc := _spawn("sanctuary", "meadow", Vector3(-10, 0, -8), 0, 0, true)
@@ -877,6 +878,7 @@ func _restore_piece(snap: Dictionary) -> void:
 		pass
 
 func _rebuild_nav() -> void:
+	_perch_registers()
 	navs.clear()
 	var areas: Dictionary = {}
 	for piece in pieces:
@@ -2406,6 +2408,51 @@ func _travel_dist(w: Dictionary, pos: Vector3) -> float:
 
 # --- kitchen and cooking ---------------------------------------------------
 
+const STREET_LANTERNS := [Vector3(-3.8, 0, -7.4), Vector3(3.8, 0, -7.4)]
+const STREET_SIGN := Vector3(2.4, 0, -6.45)
+const REGISTER_ON_COUNTER_H := 0.45
+
+func _perch_registers() -> void:
+	# A register whose footprint sits over a counter is drawn on the counter top.
+	for reg in pieces:
+		if str(reg["kind"]) != "register" or str(reg["area"]) != "shop":
+			continue
+		var at: Vector3 = reg["pos"]
+		reg.erase("perch")
+		reg["h"] = float(content["pieces"]["register"]["h"])
+		for counter in pieces:
+			if str(counter["kind"]) != "counter" or str(counter["area"]) != str(reg["area"]):
+				continue
+			var c: Vector3 = counter["pos"]
+			var half := Vector2(float(counter["w"]), float(counter["d"])) * 0.5
+			if int(counter["rot"]) % 2 == 1:
+				half = Vector2(half.y, half.x)
+			if absf(at.x - c.x) <= half.x and absf(at.z - c.z) <= half.y:
+				reg["perch"] = float(counter["h"])
+				reg["h"] = REGISTER_ON_COUNTER_H
+				break
+
+func _tidy_storefront() -> void:
+	# Shops from older builds kept the sign and lantern posts indoors and the register on the floor.
+	var lanterns: Array = STREET_LANTERNS.duplicate()
+	for piece in pieces.duplicate():
+		if str(piece["area"]) != "shop":
+			continue
+		var at: Vector3 = piece["pos"]
+		match str(piece["kind"]):
+			"register":
+				if at.distance_to(Vector3(2, 0, -1)) < 0.05:
+					piece["pos"] = Vector3(2, 0, -2)
+			"sign":
+				if at.distance_to(Vector3(0, 0, -4.2)) < 0.05:
+					piece["pos"] = STREET_SIGN
+			"light":
+				if at.distance_to(Vector3(10.5, 0, 6.8)) < 0.05:
+					_remove_piece(piece)
+				elif (at.distance_to(Vector3(-2, 0, -1)) < 0.05 or at.distance_to(Vector3(3, 0, 3)) < 0.05) and not lanterns.is_empty():
+					piece["pos"] = lanterns.pop_front()
+	_perch_registers()
+
 const KITCHEN_MIN := Vector2(8.0, 0.0)
 const KITCHEN_MAX := Vector2(16.0, 8.0)
 
@@ -2432,7 +2479,6 @@ func _build_kitchen() -> void:
 	stove["name"] = "Stove"
 	var prep := _spawn("counter", "shop", Vector3(15.2, 0, 4.5), 1, 0, true)
 	prep["name"] = "Prep counter"
-	_spawn("light", "shop", Vector3(10.5, 0, 6.8), 0, 0, true)
 
 func shelf_takes(item: String) -> bool:
 	for piece in pieces:
@@ -6352,6 +6398,7 @@ func _apply_save(data: Dictionary) -> void:
 	if not kitchen_built and stoves().is_empty():
 		_build_kitchen()
 	kitchen_built = true
+	_tidy_storefront()
 	_rebuild_nav()
 
 func effect_ops() -> PackedStringArray:
