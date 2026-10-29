@@ -156,7 +156,14 @@ func new_game(spirit_id: String) -> String:
 	day_number = 0
 	owned = [spirit_id]
 	_build_starter()
-	_add_worker(spirit_id, "meadow", Vector3(1, 0, 2))
+	var post := _shop_post()
+	var helper := _add_worker(spirit_id, "shop", post)
+	helper["job"] = "shopkeep"
+	helper["phase"] = "mind"
+	helper["label"] = "helping"
+	helper["dest"] = post
+	helper["dest_area"] = "shop"
+	helper["dest_floor"] = 0
 	goals = [
 		{"item": "plank", "qty": 12},
 		{"item": "wooden_charm", "qty": 4},
@@ -951,6 +958,13 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 	if phase != "portal" and str(w["area"]) != str(w["dest_area"]):
 		_begin_portal(w)
 		return
+	if phase == "mind":
+		w["label"] = "helping"
+		w["work_t"] = float(w["work_t"]) + dt
+		if float(w["work_t"]) >= 0.75:
+			w["work_t"] = 0.0
+			_assign_task(w)
+		return
 	if phase == "idle" or phase == "roam" or phase == "follow":
 		if phase == "follow":
 			var aim: Vector3 = player_pos
@@ -995,6 +1009,10 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		elif kind == "shop":
 			w["phase"] = "operate"
 			w["label"] = "shopkeeping"
+		elif kind == "mind":
+			w["phase"] = "mind"
+			w["task"] = {}
+			w["label"] = "helping"
 		else:
 			w["phase"] = "idle"
 	elif phase == "work":
@@ -1040,6 +1058,8 @@ func _assign_task(w: Dictionary) -> void:
 			w["phase"] = "roam"
 			w["label"] = "roaming"
 			return
+	if str(w["area"]) == "shop" and _mind_counter(w):
+		return
 	w["phase"] = "roam"
 	w["job"] = "roam"
 
@@ -1325,6 +1345,31 @@ func _try_research_task(w: Dictionary) -> bool:
 		w["dest_area"] = str(desk["area"])
 	w["dest_floor"] = 0
 	w["path"] = []
+	return true
+
+func _shop_post() -> Vector3:
+	var reg := _first_kind("register")
+	if reg.is_empty():
+		return Vector3(0.95, 0, -0.85)
+	return (reg["pos"] as Vector3) + Vector3(-1.05, 0, 0.15)
+
+func _mind_counter(w: Dictionary) -> bool:
+	var jobs: Array = spirits[str(w["spirit_id"])]["jobs"]
+	if not jobs.has("shopkeep") and not jobs.has("assist"):
+		return false
+	var spot := _shop_post()
+	if str(w["phase"]) == "mind" and (w["pos"] as Vector3).distance_to(spot) < 1.2:
+		w["label"] = "helping"
+		w["job"] = "shopkeep"
+		return true
+	w["job"] = "shopkeep"
+	w["phase"] = "goto"
+	w["task"] = {"kind": "mind"}
+	w["dest"] = spot
+	w["dest_area"] = "shop"
+	w["dest_floor"] = 0
+	w["path"] = []
+	w["label"] = "helping"
 	return true
 
 func _try_shop_task(w: Dictionary) -> bool:

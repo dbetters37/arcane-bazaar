@@ -98,6 +98,7 @@ func _ledger_roundtrip(session_script) -> void:
 	var s = session_script.new()
 	expect(s.new_game("kitsune") == "ok", "new game")
 	expect(s.workers.size() == 1, "one starting spirit")
+	expect(str(s.workers[0]["area"]) == "shop" and str(s.workers[0]["label"]) == "helping", "the starting spirit waits in the shop to help")
 	expect(s.ledger.gold == 220, "starting gold")
 	expect(s.get_piece(s.portal_id)["kind"] == "impossible_door", "meadow door exists")
 	expect(str(s.get_piece(s.shelf_id)["display"]["item"]) == "wooden_charm", "starter shelf sells charms")
@@ -231,7 +232,7 @@ func _edges(session_script) -> void:
 		for z in range(-2, 3):
 			if absi(x) == 2 or absi(z) == 2:
 				cells.append(origin + Vector3(x, 0, z))
-	blocked.seal_cells("meadow", cells)
+	blocked.seal_cells(str(blocked.workers[0]["area"]), cells)
 	var became := false
 	var retries_max := 0
 	for i in range(20):
