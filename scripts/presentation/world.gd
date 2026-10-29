@@ -559,7 +559,7 @@ func _sync_area() -> void:
 func _sync_pieces() -> void:
 	var sig: String = str(session.view_area)
 	for piece in session.pieces:
-		sig += "|" + str(piece["id"]) + ":" + str(piece["pos"]) + ":" + str(piece["rot"]) + ":" + str(piece.get("open", false)) + ":" + str(piece.get("district", ""))
+		sig += "|" + str(piece["id"]) + ":" + str(piece["pos"]) + ":" + str(piece["rot"]) + ":" + str(piece.get("open", false)) + ":" + str(piece.get("blocks", false)) + ":" + str(piece.get("district", ""))
 		if piece.has("display"):
 			sig += ":" + _stock_bits("loc:" + str(piece["id"]))
 			sig += ":" + session.shelf_face(piece)
@@ -772,19 +772,7 @@ func _stock_bits(loc: String) -> String:
 	return ",".join(bits)
 
 func _board_tops(kind: String, h: float) -> Array:
-	# Height of each surface goods sit on, measured from the floor.
-	var fractions: Array = [0.96]
-	if kind == "short_shelf":
-		fractions = [0.30, 0.62]
-	elif kind == "shelf":
-		# Surfaces of the three boards inside the bookcase, not the roof or the floor.
-		fractions = [0.26, 0.46, 0.66]
-	elif kind == "display":
-		fractions = [0.94]
-	var tops: Array = []
-	for fraction in fractions:
-		tops.append(h * float(fraction))
-	return tops
+	return session.board_tops(kind, h)
 
 func _stock_slots(piece: Dictionary, root: Node3D) -> Array:
 	var kind := str(piece["kind"])
@@ -879,18 +867,7 @@ func _add_stock(root: Node3D, piece: Dictionary) -> void:
 			n += 1
 
 func _board_slot_local(piece: Dictionary, board_i: int, slot_i: int) -> Vector3:
-	var w := float(piece["w"])
-	var h := float(piece["h"])
-	var d := float(piece["d"])
-	var tops: Array = _board_tops(str(piece["kind"]), h)
-	var y := float(tops[mini(board_i, tops.size() - 1)])
-	var cols := 6
-	var span := w * 0.36
-	var col := slot_i % cols
-	var row := int(slot_i / cols)
-	var x := lerpf(-span * 0.5, span * 0.5, float(col) / float(cols - 1))
-	var z := lerpf(d * 0.02, d * 0.1, float(row))
-	return Vector3(x, y, z)
+	return session.good_local(piece, board_i, slot_i)
 
 func _slot_world(piece: Dictionary, local: Vector3) -> Vector3:
 	var yaw := float(piece["rot"]) * PI * 0.5

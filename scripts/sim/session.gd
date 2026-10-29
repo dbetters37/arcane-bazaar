@@ -64,6 +64,8 @@ const CARTON_DROP := 2.4
 const DOCK_FLOOR := 0.20
 const STACK_MAX := 6
 const FALL_GAP := 0.08
+# A good on a shelf occupies this much floor space, so a customer has to step around it.
+const ITEM_RADIUS := 0.28
 var day_reports: Array = []
 var switch_pos := Vector3(1.55, 0, -5.45)
 var price_overrides: Dictionary = {}
@@ -317,6 +319,7 @@ func tick(dt: float) -> void:
 
 func _substep(dt: float) -> void:
 	sim_time += dt
+	_rebuild_nav()
 	_advance_clock(dt)
 	_regen(dt)
 	_tick_workers(dt)
@@ -870,6 +873,12 @@ func _rebuild_nav() -> void:
 			if str(piece["area"]) == str(area):
 				subset.append(_nav_stamp(piece))
 		nav.rebuild(subset)
+		for piece in pieces:
+			if str(piece.get("area", "")) != str(area) or not piece.has("display"):
+				continue
+			piece["blocks"] = true
+			for spot in item_spots(piece):
+				nav.block_disc(spot, ITEM_RADIUS, int(piece.get("floor", 0)))
 		if extra_blocked.has(area):
 			for key in extra_blocked[area]:
 				nav.blocked[str(key)] = true
@@ -889,12 +898,79 @@ func nav_for(area: String) -> NavGrid:
 	return navs.get(area, NavGrid.new())
 
 func _nav_stamp(piece: Dictionary) -> Dictionary:
+	if piece.has("display"):
+		var solid := piece.duplicate()
+		solid["blocks"] = true
+		return solid
 	if str(piece.get("kind", "")) == "door" and not bool(piece.get("open", false)):
 		var copy := piece.duplicate()
 		copy["passage"] = false
 		copy["blocks"] = true
 		return copy
 	return piece
+
+func board_tops(kind: String, h: float) -> Array:
+	var fractions: Array = [0.96]
+	if kind == "short_shelf":
+		fractions = [0.30, 0.62]
+	elif kind == "shelf":
+		fractions = [0.26, 0.46, 0.66]
+	elif kind == "display":
+		fractions = [0.94]
+	var tops: Array = []
+	for fraction in fractions:
+		tops.append(h * float(fraction))
+	return tops
+
+func good_local(piece: Dictionary, board_i: int, slot_i: int) -> Vector3:
+	var w := float(piece["w"])
+	var h := float(piece["h"])
+	var d := float(piece["d"])
+	var tops: Array = board_tops(str(piece["kind"]), h)
+	var y := float(tops[mini(board_i, tops.size() - 1)])
+	var cols := 6
+	var span := w * 0.36
+	var col := slot_i % cols
+	var row := int(float(slot_i) / float(cols))
+	var x := lerpf(-span * 0.5, span * 0.5, float(col) / float(cols - 1))
+	var z := lerpf(d * 0.02, d * 0.1, float(row))
+	return Vector3(x, y, z)
+
+func item_spots(piece: Dictionary) -> Array:
+	var out: Array = []
+	if not piece.has("display"):
+		return out
+	_ensure_boards(piece)
+	var boards: Array = piece["display"].get("boards", [])
+	for i in boards.size():
+		var board: Dictionary = boards[i]
+		var qty := int(board.get("qty", 0))
+		if str(board.get("item", "")) == "" or qty <= 0:
+			continue
+		for s in qty:
+			out.append(_good_world(piece, good_local(piece, i, s)))
+	return out
+
+func _good_world(piece: Dictionary, local: Vector3) -> Vector3:
+	var yaw := float(piece.get("rot", 0)) * PI * 0.5
+	return (piece["pos"] as Vector3) + Basis(Vector3.UP, yaw) * local
+
+func _customer_hit(pos: Vector3) -> bool:
+	for piece in pieces:
+		if str(piece.get("area", "")) != "shop" or not piece.has("display"):
+			continue
+		if _in_footprint(piece, pos):
+			return true
+		for spot in item_spots(piece):
+			var at: Vector3 = spot
+			if Vector2(pos.x, pos.z).distance_to(Vector2(at.x, at.z)) < ITEM_RADIUS:
+				return true
+	return false
+
+func _in_footprint(piece: Dictionary, pos: Vector3) -> bool:
+	var yaw := float(piece.get("rot", 0)) * PI * 0.5
+	var local: Vector3 = Basis(Vector3.UP, -yaw) * (pos - (piece["pos"] as Vector3))
+	return absf(local.x) < float(piece["w"]) * 0.5 - 0.02 and absf(local.z) < float(piece["d"]) * 0.5 - 0.02
 
 # --- sigils ----------------------------------------------------------------
 
@@ -3468,7 +3544,8 @@ func _walk_customer(c: Dictionary, dt: float) -> bool:
 	var dest: Vector3 = c["dest"]
 	var pos: Vector3 = c["pos"]
 	if pos.distance_to(dest) <= 0.45:
-		c["pos"] = dest
+		if not _customer_hit(dest):
+			c["pos"] = dest
 		return false
 	var nav := nav_for("shop")
 	if c["path"] == null or (c["path"] is Array and (c["path"] as Array).is_empty()):
@@ -3492,10 +3569,26 @@ func _walk_customer(c: Dictionary, dt: float) -> bool:
 func _step_customer(c: Dictionary, delta: Vector3, dt: float) -> bool:
 	delta.y = 0
 	var step := _customer_speed() * dt
-	if delta.length() <= step or delta.length() <= 0.04:
-		c["pos"] = (c["pos"] as Vector3) + Vector3(delta.x, 0, delta.z)
+	var travel := delta
+	if travel.length() > step and travel.length() > 0.04:
+		travel = travel.normalized() * step
+	elif travel.length() <= 0.04:
+		var landed: Vector3 = (c["pos"] as Vector3) + Vector3(delta.x, 0, delta.z)
+		if not _customer_hit(landed):
+			c["pos"] = landed
 		return false
-	c["pos"] += delta.normalized() * step
+	var pos: Vector3 = c["pos"]
+	var nxt := pos + Vector3(travel.x, 0, travel.z)
+	if _customer_hit(nxt):
+		var along_x := Vector3(pos.x + travel.x, pos.y, pos.z)
+		var along_z := Vector3(pos.x, pos.y, pos.z + travel.z)
+		if not _customer_hit(along_x):
+			nxt = along_x
+		elif not _customer_hit(along_z):
+			nxt = along_z
+		else:
+			return true
+	c["pos"] = nxt
 	return true
 
 func _pocket_line(c: Dictionary) -> void:

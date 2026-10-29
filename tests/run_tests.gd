@@ -27,6 +27,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_customer_gait(session_script)
 	_shaman_gait()
 	_shelf_inventory(session_script)
+	_shelf_solidity(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1009,6 +1010,41 @@ func _board_qty(shop, item: String) -> int:
 		if str(board.get("item", "")) == item:
 			n += int(board.get("qty", 0))
 	return n
+
+func _shelf_solidity(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var shelf: Dictionary = shop.get_piece(shop.shelf_id)
+	expect(bool(shelf.get("blocks", false)), "a shelf takes up floor space")
+	shop.grant("loc:" + shop.shelf_id, "wooden_charm", 6)
+	var spots: Array = shop.item_spots(shelf)
+	expect(spots.size() == 6, "six charms on the shelf each have a place")
+	var nav = shop.nav_for("shop")
+	var covered := true
+	for spot in spots:
+		var at: Vector3 = spot
+		if not nav.is_blocked(int(round(at.x)), int(round(at.z)), 0):
+			covered = false
+	expect(covered, "each charm blocks the ground under it")
+	var at: Vector3 = shelf["pos"]
+	var around: Dictionary = nav.find_path(at + Vector3(-3, 0, 0), at + Vector3(3, 0, 0), 0, 0)
+	expect(bool(around.get("ok", false)), "a customer can path around a stocked shelf")
+	var through := false
+	for point in around.get("path", []):
+		var pt: Vector3 = point
+		if nav.is_blocked(int(round(pt.x)), int(round(pt.z)), 0):
+			through = true
+	expect(not through, "the path does not step on the charms")
+	var walker := {
+		"pos": at + Vector3(0, 0, 2.4),
+		"dest": at,
+		"path": [],
+		"path_i": 0,
+	}
+	for _i in 50:
+		shop._walk_customer(walker, 0.1)
+	var end: Vector3 = walker["pos"]
+	expect(end.distance_to(at) > float(shelf["d"]) * 0.5, "a customer cannot walk through the shelf (stopped %.2f away)" % end.distance_to(at))
 
 func _shelf_inventory(session_script) -> void:
 	var shop = session_script.new()

@@ -59,6 +59,15 @@ func _stamp(p: Dictionary) -> void:
 			for x in range(x0, x1 + 1):
 				blocked.erase(_key(x, cz, floor))
 
+func block_disc(pos: Vector3, radius: float, floor: int) -> void:
+	var x0 := int(floor(pos.x - radius))
+	var x1 := int(floor(pos.x + radius))
+	var z0 := int(floor(pos.z - radius))
+	var z1 := int(floor(pos.z + radius))
+	for x in range(x0, x1 + 1):
+		for z in range(z0, z1 + 1):
+			blocked[_key(x, z, floor)] = true
+
 func is_blocked(x: int, z: int, floor: int) -> bool:
 	return blocked.has(_key(x, z, floor))
 

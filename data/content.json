@@ -965,7 +965,7 @@
     "shelf": {
       "name": "Shelf",
       "cost": 10,
-      "blocks": false,
+      "blocks": true,
       "display": true,
       "capacity": 36,
       "w": 2,
@@ -978,7 +978,7 @@
     "short_shelf": {
       "name": "Short shelf",
       "cost": 8,
-      "blocks": false,
+      "blocks": true,
       "display": true,
       "capacity": 24,
       "w": 1.2,
@@ -1032,7 +1032,7 @@
     "display": {
       "name": "Display plinth",
       "cost": 12,
-      "blocks": false,
+      "blocks": true,
       "display": true,
       "capacity": 12,
       "w": 1.0,
