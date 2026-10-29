@@ -1913,7 +1913,8 @@
       "height": 1.6,
       "max": 3,
       "regen": 20.0,
-      "count": 3
+      "count": 3,
+      "skill": "gathering"
     },
     "flowerbed": {
       "name": "Wildflower bed",
@@ -1922,7 +1923,8 @@
       "height": 1.5,
       "max": 3,
       "regen": 20.0,
-      "count": 3
+      "count": 3,
+      "skill": "gathering"
     },
     "grass": {
       "name": "Sweetgrass tuft",
@@ -1931,7 +1933,8 @@
       "height": 1.4,
       "max": 3,
       "regen": 18.0,
-      "count": 2
+      "count": 2,
+      "skill": "gathering"
     },
     "ivy": {
       "name": "Ivy tangle",
@@ -1940,7 +1943,8 @@
       "height": 2.0,
       "max": 3,
       "regen": 22.0,
-      "count": 2
+      "count": 2,
+      "skill": "climbing"
     },
     "fern": {
       "name": "Fern",
@@ -1949,7 +1953,8 @@
       "height": 1.7,
       "max": 3,
       "regen": 20.0,
-      "count": 2
+      "count": 2,
+      "skill": "gathering"
     },
     "bramble": {
       "name": "Bramble",
@@ -1958,7 +1963,8 @@
       "height": 1.9,
       "max": 3,
       "regen": 24.0,
-      "count": 2
+      "count": 2,
+      "skill": "gathering"
     },
     "roots": {
       "name": "Gnarled roots",
@@ -1967,7 +1973,8 @@
       "height": 1.3,
       "max": 2,
       "regen": 26.0,
-      "count": 2
+      "count": 2,
+      "skill": "digging"
     },
     "willow": {
       "name": "Weeping willow",
@@ -1976,7 +1983,8 @@
       "height": 3.6,
       "max": 3,
       "regen": 26.0,
-      "count": 2
+      "count": 2,
+      "skill": "chopping"
     },
     "moss_log": {
       "name": "Mossy log",
@@ -1985,7 +1993,8 @@
       "height": 1.3,
       "max": 3,
       "regen": 24.0,
-      "count": 2
+      "count": 2,
+      "skill": "chopping"
     },
     "marsh": {
       "name": "Cattails",
@@ -1994,7 +2003,8 @@
       "height": 2.1,
       "max": 3,
       "regen": 20.0,
-      "count": 2
+      "count": 2,
+      "skill": "digging"
     },
     "mushroom": {
       "name": "Mushroom stump",
@@ -2003,7 +2013,8 @@
       "height": 1.9,
       "max": 3,
       "regen": 22.0,
-      "count": 2
+      "count": 2,
+      "skill": "gathering"
     },
     "orchard": {
       "name": "Orchard tree",
@@ -2012,7 +2023,8 @@
       "height": 3.4,
       "max": 3,
       "regen": 26.0,
-      "count": 2
+      "count": 2,
+      "skill": "climbing"
     },
     "hedge": {
       "name": "Blossom hedge",
@@ -2021,7 +2033,8 @@
       "height": 1.8,
       "max": 3,
       "regen": 24.0,
-      "count": 2
+      "count": 2,
+      "skill": "gathering"
     },
     "hanging_planter": {
       "name": "Hanging planter",
@@ -2031,7 +2044,8 @@
       "max": 2,
       "regen": 26.0,
       "count": 2,
-      "hang": true
+      "hang": true,
+      "skill": "climbing"
     },
     "timber": {
       "name": "Timber tree",
@@ -2040,7 +2054,8 @@
       "height": 5.0,
       "max": 4,
       "regen": 18.0,
-      "count": 4
+      "count": 4,
+      "skill": "chopping"
     }
   },
   "cooking": {
@@ -2068,6 +2083,75 @@
       "time": 8.0,
       "ready": false,
       "blurb": "Coming later."
+    }
+  },
+  "skills": {
+    "gathering": {
+      "name": "Gathering",
+      "blurb": "Picking herbs, flowers, grasses, ferns, berries, blossoms and mushrooms.",
+      "base": 1.1
+    },
+    "climbing": {
+      "name": "Climbing",
+      "blurb": "Reaching ivy, orchard apples and hanging planters.",
+      "base": 1.4
+    },
+    "chopping": {
+      "name": "Chopping",
+      "blurb": "Felling timber, stripping willow bark and scraping log moss.",
+      "base": 1.3
+    },
+    "digging": {
+      "name": "Digging",
+      "blurb": "Pulling gnarled roots and cattails, and mining stone and ore.",
+      "base": 1.35
+    },
+    "cooking": {
+      "name": "Cooking",
+      "blurb": "Working the kitchen stove.",
+      "base": 1.0
+    }
+  },
+  "skill_bias": {
+    "jorogumo": {
+      "climbing": 9
+    },
+    "tsuchigumo": {
+      "climbing": 7
+    },
+    "nekomata": {
+      "climbing": 6
+    },
+    "kamaitachi": {
+      "chopping": 3
+    },
+    "white_stag": {
+      "gathering": 5
+    },
+    "black_dog": {
+      "digging": 6
+    },
+    "kitsune": {
+      "gathering": 3,
+      "cooking": 2
+    },
+    "owl": {
+      "climbing": 3
+    },
+    "phoenix": {
+      "cooking": 4
+    },
+    "hoo": {
+      "cooking": 3
+    },
+    "rokurokubi": {
+      "climbing": 5
+    },
+    "karakasa": {
+      "gathering": 2
+    },
+    "gashadokuro": {
+      "digging": 4
     }
   }
 }

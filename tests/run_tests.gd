@@ -37,6 +37,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_chest_restocker(session_script)
 	_foraging(session_script)
 	_kitchen_cooking(session_script)
+	_spirit_skills(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1343,6 +1344,89 @@ func _foraging(session_script) -> void:
 		back.tick(0.2)
 	expect(int(plant["amount"]) >= 1, "picked vegetation grows back")
 	expect(bool(back.audit()["ok"]), "the ledger audits clean after foraging")
+
+func _spirit_skills(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.raise_level()
+	shop.choose_spirit("kappa")
+	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
+	var kappa: Dictionary = shop.get_worker_by_spirit("kappa")
+	var ids: Array = shop.skill_ids()
+	expect(ids == ["gathering", "climbing", "chopping", "digging", "cooking"], "every spirit has the same five base skills (%s)" % str(ids))
+	var curve_ok: bool = shop.xp_for_level(1) == 0 and shop.xp_for_level(2) == 83 and shop.xp_for_level(99) == 13034431
+	for lv in range(1, 100):
+		if shop.level_for_xp(shop.xp_for_level(lv)) != lv or shop.level_for_xp(shop.xp_for_level(lv) - 1) != maxi(1, lv - 1):
+			curve_ok = false
+	expect(curve_ok, "skill levels run 1 to 99 on the RuneScape experience curve")
+	var all_in_range := true
+	for id in shop.spirits.keys():
+		for lv in shop.start_levels(str(id)).values():
+			if int(lv) < 1 or int(lv) > 20:
+				all_in_range = false
+	expect(all_in_range, "every spirit starts each skill between level 1 and 20")
+	expect(shop.skill_level(kappa, "cooking") > shop.skill_level(fox, "cooking") and shop.start_levels("oni")["digging"] > shop.start_levels("kitsune")["digging"], "a spirit's nature shapes its starting levels")
+	var profile: Array = shop.skill_profile(kappa)
+	expect(profile.size() == 5 and str(profile[4]["name"]) == "Cooking" and int(profile[4]["level"]) == shop.skill_level(kappa, "cooking"), "the profile lists each skill with its level")
+	expect(shop.skill_for_item("herb") == "gathering" and shop.skill_for_item("orchard_apple") == "climbing" and shop.skill_for_item("willow_bark") == "chopping" and shop.skill_for_item("gnarled_root") == "digging" and shop.skill_for_item("wood") == "chopping", "each ingredient is gathered with one skill")
+	var covered := true
+	for key in shop.content["plants"].keys():
+		if not ["gathering", "climbing", "chopping", "digging"].has(str(shop.content["plants"][key].get("skill", ""))):
+			covered = false
+	expect(covered, "every plant in the otherworld names its skill")
+	var slow: float = shop._gather_time(fox, "herb")
+	fox["skills"]["gathering"] = shop.xp_for_level(50)
+	var fast: float = shop._gather_time(fox, "herb")
+	expect(fast < slow * 0.66, "a higher gathering level gathers faster (%.2fs vs %.2fs)" % [fast, slow])
+	var climb_slow: float = shop._gather_time(fox, "orchard_apple")
+	fox["skills"]["climbing"] = shop.xp_for_level(60)
+	expect(shop._gather_time(fox, "orchard_apple") < climb_slow * 0.6 and absf(shop._gather_time(fox, "herb") - fast) < 0.001, "climbing speeds climbing work only")
+	fox["skills"]["gathering"] = shop.xp_for_level(2) - 10
+	var before_xp: int = shop.skill_xp(fox, "gathering")
+	shop.send_forager(str(fox["id"]), "healing_potion", 6)
+	for _i in 1500:
+		shop.tick(0.2)
+		if int(fox["forage"]["gathered"]) >= 3:
+			break
+	var gathered := int(fox["forage"]["gathered"])
+	expect(gathered >= 3 and shop.skill_xp(fox, "gathering") == before_xp + gathered * shop.SKILL_XP_GATHER, "gathering earns gathering experience (%d gathered)" % gathered)
+	var levelled := false
+	for line in shop.messages:
+		if str(line).contains("reached Gathering level"):
+			levelled = true
+	expect(levelled and shop.skill_level(fox, "gathering") >= 2, "a level-up is announced")
+	var chest := _shop_chest(shop)
+	shop.ledger.add("loc:" + chest, "herb", 2)
+	shop.ledger.add("loc:" + chest, "wildflower", 2)
+	var cook_xp: int = shop.skill_xp(kappa, "cooking")
+	shop.assign_cook(str(kappa["id"]), str(shop.stoves()[0]["id"]))
+	var t_low: float = shop._cook_seconds(kappa, "healing_potion")
+	for _i in 1500:
+		shop.tick(0.2)
+		if int(kappa["cook"]["made"]) >= 1:
+			break
+	expect(shop.skill_xp(kappa, "cooking") >= cook_xp + shop.SKILL_XP_COOK, "cooking earns cooking experience")
+	kappa["skills"]["cooking"] = shop.xp_for_level(99)
+	expect(shop._cook_seconds(kappa, "healing_potion") < t_low * 0.6, "a master cook works faster")
+	var path := "user://skills_test.json"
+	shop.save_to(path)
+	var back = session_script.new()
+	back.load_from(path)
+	var k2: Dictionary = back.get_worker(str(kappa["id"]))
+	expect(back.skill_level(k2, "cooking") == 99 and back.skill_xp(back.get_worker(str(fox["id"])), "gathering") == shop.skill_xp(fox, "gathering"), "skills survive a save")
+	var old: Dictionary = shop.to_dict()
+	for row in old["workers"]:
+		row.erase("skills")
+	var f := FileAccess.open("user://skills_old.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var older = session_script.new()
+	older.load_from("user://skills_old.json")
+	var ok_old := true
+	for w in older.workers:
+		if not w.has("skills") or (w["skills"] as Dictionary).size() != 5:
+			ok_old = false
+	expect(ok_old, "spirits from a save without skills get their starting levels")
 
 func _kitchen_cooking(session_script) -> void:
 	var shop = session_script.new()

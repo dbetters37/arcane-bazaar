@@ -423,6 +423,18 @@ func _go() -> void:
 		quit(1)
 		return
 	world.hud.close_stove()
+	if not await _press(world, "Spirits") or not world.hud.profile_panel.visible:
+		print("SMOKE_FAIL Spirits button")
+		quit(1)
+		return
+	world.hud.refresh()
+	var profile_text := str(_label_texts(world.hud.profile_panel))
+	for want in ["Gathering", "Climbing", "Chopping", "Digging", "Cooking", "/ 99", "Total level"]:
+		if not profile_text.contains(want):
+			print("SMOKE_FAIL profile is missing ", want, " ", profile_text.substr(0, 300))
+			quit(1)
+			return
+	world.hud.close_profiles()
 	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)
 

@@ -52,6 +52,11 @@ var gather_pick := {}
 var gather_keep := {}
 var gather_status := {}
 var gather_needs := {}
+var profile_panel: Panel
+var profile_box: VBoxContainer
+var profile_id := ""
+var profile_sig := ""
+var profile_live := {}
 var stove_panel: Panel
 var stove_box: VBoxContainer
 var stove_id := ""
@@ -96,6 +101,7 @@ func setup(owner) -> void:
 	_storage_panel()
 	_gather_panel()
 	_stove_panel()
+	_profile_panel()
 	toast_label = Label.new()
 	toast_label.position = Vector2(24, 640)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -122,6 +128,7 @@ func _bar() -> void:
 	row.add_child(_small("Order", func() -> void: _toggle_catalog()))
 	row.add_child(_small("Gather", func() -> void: toggle_gather()))
 	row.add_child(_small("Kitchen", func() -> void: toggle_kitchen()))
+	row.add_child(_small("Spirits", func() -> void: toggle_profiles()))
 	row.add_child(_small("Build", func() -> void: world.build_mode = not world.build_mode))
 	row.add_child(_small("Ledger", func() -> void: _toggle_book()))
 	row.add_child(_small("Map", func() -> void: map_panel.visible = not map_panel.visible))
@@ -337,10 +344,12 @@ func toggle_gather() -> void:
 		notebook.visible = false
 		close_storage()
 		close_stove()
+		close_profiles()
 		close_shelf_numbers()
 		gather_sig = ""
 		refresh_gather()
 	refresh_stove()
+	refresh_profiles()
 
 func refresh_gather() -> void:
 	if gather_panel == null or not gather_panel.visible:
@@ -560,6 +569,7 @@ func toggle_kitchen() -> void:
 	open_stove(str(all[0]["id"]))
 
 func open_stove(id: String) -> void:
+	close_profiles()
 	catalog.visible = false
 	notebook.visible = false
 	gather_panel.visible = false
@@ -823,6 +833,221 @@ func _refresh_spirit_picker() -> void:
 			continue
 		spirit_grid.add_child(_spirit_card(str(id)))
 
+func best_skills_text(levels: Dictionary, count: int) -> String:
+	var keys: Array = levels.keys()
+	keys.sort_custom(func(a, b) -> bool: return int(levels[a]) > int(levels[b]))
+	var bits: PackedStringArray = []
+	for key in keys.slice(0, count):
+		bits.append("%s %d" % [session.skill_name(str(key)), int(levels[key])])
+	return "Best: " + ", ".join(bits)
+
+func _profile_panel() -> void:
+	profile_panel = Panel.new()
+	profile_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	profile_panel.offset_left = 24 + MoveStick.PAD + 16
+	profile_panel.offset_top = 92
+	profile_panel.offset_right = -16
+	profile_panel.offset_bottom = -116
+	profile_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.1, 0.09, 0.1, 1)
+	style.set_corner_radius_all(8)
+	profile_panel.add_theme_stylebox_override("panel", style)
+	add_child(profile_panel)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 16
+	scroll.offset_top = 10
+	scroll.offset_right = -16
+	scroll.offset_bottom = -10
+	profile_panel.add_child(scroll)
+	profile_box = VBoxContainer.new()
+	profile_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(profile_box)
+
+func toggle_profiles() -> void:
+	if profile_panel.visible:
+		close_profiles()
+		return
+	open_profile("")
+
+func open_profile(worker_id: String) -> void:
+	catalog.visible = false
+	notebook.visible = false
+	gather_panel.visible = false
+	close_stove()
+	close_storage()
+	close_shelf_numbers()
+	if worker_id == "" and not session.workers.is_empty():
+		worker_id = profile_id if not session.get_worker(profile_id).is_empty() else str(session.workers[0]["id"])
+	profile_id = worker_id
+	profile_sig = ""
+	profile_panel.visible = true
+	refresh_profiles()
+
+func close_profiles() -> void:
+	if profile_panel != null:
+		profile_panel.visible = false
+
+func refresh_profiles() -> void:
+	if profile_panel == null or not profile_panel.visible:
+		return
+	var bits: Array = [profile_id]
+	for w in session.workers:
+		bits.append(str(w["id"]))
+	var sig := "|".join(bits)
+	if sig != profile_sig:
+		profile_sig = sig
+		_build_profiles()
+	var w: Dictionary = session.get_worker(profile_id)
+	if w.is_empty():
+		return
+	(profile_live["status"] as Label).text = "Now: " + session.forage_status(w)
+	(profile_live["total"] as Label).text = "Total level %d" % session.total_level(w)
+	for row in session.skill_profile(w):
+		var sid := str(row["id"])
+		if not profile_live.has(sid):
+			continue
+		var parts: Dictionary = profile_live[sid]
+		(parts["level"] as Label).text = "%d / %d" % [int(row["level"]), session.SKILL_MAX]
+		(parts["bar"] as ProgressBar).value = float(row["progress"]) * 100.0
+		if int(row["level"]) >= session.SKILL_MAX:
+			(parts["xp"] as Label).text = "%s xp · mastered" % _thousands(int(row["xp"]))
+		else:
+			(parts["xp"] as Label).text = "%s xp · %s to level %d" % [_thousands(int(row["xp"])), _thousands(int(row["next"]) - int(row["xp"])), int(row["level"]) + 1]
+		(parts["speed"] as Label).text = "×%.2f speed" % float(row["speed"])
+
+func _thousands(n: int) -> String:
+	var raw := str(absi(n))
+	var out := ""
+	while raw.length() > 3:
+		out = "," + raw.substr(raw.length() - 3) + out
+		raw = raw.substr(0, raw.length() - 3)
+	return ("-" if n < 0 else "") + raw + out
+
+func _build_profiles() -> void:
+	for child in profile_box.get_children():
+		profile_box.remove_child(child)
+		child.queue_free()
+	profile_live.clear()
+	var head := HBoxContainer.new()
+	var title := Label.new()
+	title.text = "Spirits"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	head.add_child(title)
+	var close := _small("Close", close_profiles)
+	close.custom_minimum_size = Vector2(92, 44)
+	head.add_child(close)
+	profile_box.add_child(head)
+	if session.workers.is_empty():
+		profile_box.add_child(_line("No spirits have joined you yet."))
+		return
+	var tabs := HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation", 8)
+	tabs.add_theme_constant_override("v_separation", 8)
+	for w in session.workers:
+		var wid := str(w["id"])
+		var tab := _small(str(w["name"]), open_profile.bind(wid))
+		tab.custom_minimum_size = Vector2(130, 44)
+		tab.toggle_mode = true
+		tab.set_pressed_no_signal(wid == profile_id)
+		tab.modulate = Color(1.0, 0.94, 0.7) if wid == profile_id else Color(0.8, 0.76, 0.7)
+		tabs.add_child(tab)
+	profile_box.add_child(tabs)
+	var w: Dictionary = session.get_worker(profile_id)
+	if w.is_empty():
+		return
+	var spec: Dictionary = session.spirits.get(str(w["spirit_id"]), {})
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 14)
+	var name_label := Label.new()
+	name_label.text = str(w["name"])
+	name_label.add_theme_font_size_override("font_size", 26)
+	name_label.add_theme_color_override("font_color", Color(0.97, 0.93, 0.86))
+	name_row.add_child(name_label)
+	var kind := Label.new()
+	kind.text = "%s  ·  %s" % [str(spec.get("element", "")).capitalize(), str(spec.get("role", "")).capitalize()]
+	kind.add_theme_color_override("font_color", _element_color(str(spec.get("element", ""))))
+	kind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_row.add_child(kind)
+	var total := Label.new()
+	total.add_theme_font_size_override("font_size", 18)
+	total.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	name_row.add_child(total)
+	profile_live["total"] = total
+	profile_box.add_child(name_row)
+	var summary := Label.new()
+	summary.text = str(spec.get("summary", ""))
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.custom_minimum_size = Vector2(600, 0)
+	summary.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
+	profile_box.add_child(summary)
+	var status := Label.new()
+	status.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
+	profile_box.add_child(status)
+	profile_live["status"] = status
+	profile_box.add_child(_caption("Skills"))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 10)
+	profile_box.add_child(grid)
+	for row in session.skill_profile(w):
+		var left := VBoxContainer.new()
+		left.add_theme_constant_override("separation", 0)
+		left.custom_minimum_size = Vector2(300, 0)
+		left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var sname := Label.new()
+		sname.text = str(row["name"])
+		sname.add_theme_font_size_override("font_size", 19)
+		sname.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+		left.add_child(sname)
+		var blurb := Label.new()
+		blurb.text = str(row["blurb"])
+		blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		blurb.add_theme_font_size_override("font_size", 13)
+		blurb.add_theme_color_override("font_color", Color(0.7, 0.66, 0.6))
+		left.add_child(blurb)
+		grid.add_child(left)
+		var level := Label.new()
+		level.add_theme_font_size_override("font_size", 22)
+		level.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+		level.custom_minimum_size = Vector2(86, 0)
+		level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		grid.add_child(level)
+		var mid := VBoxContainer.new()
+		mid.custom_minimum_size = Vector2(240, 0)
+		mid.alignment = BoxContainer.ALIGNMENT_CENTER
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(240, 14)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(0.55, 0.8, 0.45)
+		fill.set_corner_radius_all(4)
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0.22, 0.2, 0.2)
+		back.set_corner_radius_all(4)
+		bar.add_theme_stylebox_override("fill", fill)
+		bar.add_theme_stylebox_override("background", back)
+		mid.add_child(bar)
+		var xp := Label.new()
+		xp.add_theme_font_size_override("font_size", 13)
+		xp.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
+		mid.add_child(xp)
+		grid.add_child(mid)
+		var speed := Label.new()
+		speed.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
+		speed.custom_minimum_size = Vector2(110, 0)
+		grid.add_child(speed)
+		profile_live[str(row["id"])] = {"level": level, "bar": bar, "xp": xp, "speed": speed}
+	var note := _caption("Every spirit has the same five skills, from 1 to 99. Working a skill earns experience, and each level makes that work faster.")
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(600, 0)
+	profile_box.add_child(note)
+
 func spirit_perks(spirit_id: String) -> String:
 	var bonuses: Dictionary = session.spirits[spirit_id].get("bonuses", {})
 	var bits: PackedStringArray = []
@@ -874,6 +1099,11 @@ func _spirit_card(spirit_id: String) -> Panel:
 	perks.add_theme_font_size_override("font_size", 13)
 	perks.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(perks)
+	var best := Label.new()
+	best.text = best_skills_text(session.start_levels(spirit_id), 2)
+	best.add_theme_font_size_override("font_size", 13)
+	best.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
+	box.add_child(best)
 	var choose := _small("Choose", _pick_spirit.bind(spirit_id))
 	choose.custom_minimum_size = Vector2(192, 40)
 	box.add_child(choose)

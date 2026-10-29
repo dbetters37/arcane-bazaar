@@ -1125,6 +1125,7 @@ func _add_worker(spirit_id: String, area: String, pos: Vector3) -> Dictionary:
 		"district": "",
 	}
 	ledger.set_capacity("carry:" + w["id"], _carry_cap(w))
+	_ensure_skills(w)
 	workers.append(w)
 	return w
 
@@ -1480,6 +1481,7 @@ func _do_harvest(w: Dictionary, dt: float) -> void:
 	stats["harvested"][item] = int(stats["harvested"].get(item, 0)) + 1
 	ledger.add("carry:" + str(w["id"]), item, 1)
 	w["work_xp"] = int(w["work_xp"]) + 1
+	add_skill_xp(w, skill_for_item(item), SKILL_XP_GATHER)
 	w["progress_t"] = 0.0
 	w["retries"] = 0
 	if int(node["amount"]) <= 0 or ledger.total("carry:" + str(w["id"])) >= _carry_cap(w):
@@ -1487,18 +1489,132 @@ func _do_harvest(w: Dictionary, dt: float) -> void:
 		w["phase"] = "idle"
 
 func _gather_time(w: Dictionary, item: String) -> float:
-	var bonus: Dictionary = spirits[str(w["spirit_id"])]["bonuses"]
-	var t := 1.15
-	if item in ["stone", "iron_ore", "gold_ore", "crystal", "ember_ore"]:
-		t = 1.35 / (1.0 + float(bonus.get("mine_speed", 0.0)))
-	elif item in ["herb", "mushroom", "moonpetal"]:
-		t = 1.1 / (1.0 + float(bonus.get("herb_speed", 0.0)))
-	else:
-		t = 1.15 / (1.0 + float(bonus.get("harvest_speed", 0.0)))
+	var skill := skill_for_item(item)
+	var t := float(content.get("skills", {}).get(skill, {}).get("base", 1.15))
 	if perks.has("perk:haste"):
 		t *= 0.85
-	t /= 1.0 + minf(0.35, float(w["work_xp"]) * 0.003)
+	t /= skill_factor(w, skill)
 	return maxf(0.35, t)
+
+# --- spirit skills -----------------------------------------------------------
+
+const SKILL_MAX := 99
+const SKILL_XP_GATHER := 25
+const SKILL_XP_COOK := 30
+var _xp_table: Array = []
+
+func skill_ids() -> Array:
+	return content.get("skills", {}).keys()
+
+func skill_name(skill: String) -> String:
+	return str(content.get("skills", {}).get(skill, {}).get("name", skill.capitalize()))
+
+func xp_for_level(level: int) -> int:
+	# The RuneScape curve: each level asks about a tenth more than the last.
+	if _xp_table.is_empty():
+		var points := 0.0
+		_xp_table = [0, 0]
+		for l in range(1, SKILL_MAX):
+			points += floorf(l + 300.0 * pow(2.0, l / 7.0))
+			_xp_table.append(int(floorf(points / 4.0)))
+	return int(_xp_table[clampi(level, 1, SKILL_MAX)])
+
+func level_for_xp(xp: int) -> int:
+	var level := 1
+	while level < SKILL_MAX and xp >= xp_for_level(level + 1):
+		level += 1
+	return level
+
+func skill_xp(w: Dictionary, skill: String) -> int:
+	_ensure_skills(w)
+	return int(w["skills"].get(skill, 0))
+
+func skill_level(w: Dictionary, skill: String) -> int:
+	return level_for_xp(skill_xp(w, skill))
+
+func skill_factor(w: Dictionary, skill: String) -> float:
+	# Level 1 works at base speed and level 99 at two and a half times it.
+	return 1.0 + float(skill_level(w, skill) - 1) * 0.015
+
+func skill_for_item(item: String) -> String:
+	for key in content.get("plants", {}).keys():
+		var spec: Dictionary = content["plants"][key]
+		if str(spec.get("item", "")) == item:
+			return str(spec.get("skill", "gathering"))
+	if item in ["stone", "iron_ore", "gold_ore", "crystal", "ember_ore"]:
+		return "digging"
+	if item in ["wood", "rare_wood"]:
+		return "chopping"
+	return "gathering"
+
+func start_levels(spirit_id: String) -> Dictionary:
+	var defn: Dictionary = spirits.get(spirit_id, {})
+	var bonus: Dictionary = defn.get("bonuses", {})
+	var out := {}
+	for skill in skill_ids():
+		var lv := 1 + (absi(hash(str(skill) + "@" + spirit_id)) >> 7) % 5 + int(content.get("skill_bias", {}).get(spirit_id, {}).get(str(skill), 0))
+		match str(skill):
+			"gathering":
+				lv += roundi(float(bonus.get("herb_speed", 0.0)) * 30.0 + float(bonus.get("harvest_speed", 0.0)) * 20.0)
+			"climbing":
+				lv += roundi(float(bonus.get("haul_speed", 0.0)) * 25.0 + float(bonus.get("harvest_speed", 0.0)) * 30.0)
+			"chopping":
+				lv += roundi(float(bonus.get("harvest_speed", 0.0)) * 40.0 + float(bonus.get("forge_speed", 0.0)) * 10.0 + float(bonus.get("carry_bonus", 0)) * 1.2)
+			"digging":
+				lv += roundi(float(bonus.get("mine_speed", 0.0)) * 26.0 + float(bonus.get("carry_bonus", 0)) * 0.8)
+			"cooking":
+				lv += roundi(float(bonus.get("alchemy_speed", 0.0)) * 26.0 + float(bonus.get("forge_speed", 0.0)) * 8.0)
+		out[str(skill)] = clampi(lv, 1, 20)
+	return out
+
+func _ensure_skills(w: Dictionary) -> void:
+	if w.has("skills") and w["skills"] is Dictionary:
+		var have: Dictionary = w["skills"]
+		if have.size() == skill_ids().size():
+			return
+	var start := start_levels(str(w["spirit_id"]))
+	var rows: Dictionary = w.get("skills", {}) if w.get("skills", null) is Dictionary else {}
+	for skill in skill_ids():
+		if not rows.has(skill):
+			rows[skill] = xp_for_level(int(start[skill]))
+		else:
+			rows[skill] = int(rows[skill])
+	w["skills"] = rows
+
+func add_skill_xp(w: Dictionary, skill: String, xp: int) -> int:
+	_ensure_skills(w)
+	var before := level_for_xp(int(w["skills"][skill]))
+	w["skills"][skill] = mini(int(w["skills"][skill]) + xp, xp_for_level(SKILL_MAX) * 2)
+	var after := level_for_xp(int(w["skills"][skill]))
+	if after > before:
+		_post("%s reached %s level %d." % [w["name"], skill_name(skill), after])
+	return after
+
+func skill_profile(w: Dictionary) -> Array:
+	var rows: Array = []
+	for skill in skill_ids():
+		var xp := skill_xp(w, str(skill))
+		var lv := level_for_xp(xp)
+		var floor_xp := xp_for_level(lv)
+		var next_xp := xp_for_level(mini(SKILL_MAX, lv + 1))
+		rows.append({
+			"id": str(skill),
+			"name": skill_name(str(skill)),
+			"blurb": str(content["skills"][skill].get("blurb", "")),
+			"level": lv,
+			"xp": xp,
+			"floor": floor_xp,
+			"next": next_xp,
+			"progress": 1.0 if lv >= SKILL_MAX else clampf(float(xp - floor_xp) / float(maxi(1, next_xp - floor_xp)), 0.0, 1.0),
+			"speed": skill_factor(w, str(skill)),
+		})
+	return rows
+
+func total_level(w: Dictionary) -> int:
+	var n := 0
+	for skill in skill_ids():
+		n += skill_level(w, str(skill))
+	return n
 
 func _try_deposit(w: Dictionary) -> bool:
 	var carry := "carry:" + str(w["id"])
@@ -2437,8 +2553,7 @@ func _chest_batches(product: String) -> int:
 
 func _cook_seconds(w: Dictionary, product: String) -> float:
 	var t := float(content.get("cooking", {}).get(product, {}).get("time", 5.0))
-	var bonus: Dictionary = spirits[str(w["spirit_id"])]["bonuses"]
-	t /= 1.0 + float(bonus.get("alchemy_speed", 0.0)) + minf(0.3, float(w["work_xp"]) * 0.002)
+	t /= skill_factor(w, "cooking")
 	return maxf(1.5, t)
 
 func _cook_step(w: Dictionary) -> void:
@@ -2550,6 +2665,7 @@ func _do_cook(w: Dictionary, dt: float) -> void:
 	stats["crafted"][product] = int(stats["crafted"].get(product, 0)) + 1
 	w["cook"]["made"] = int(w["cook"].get("made", 0)) + 1
 	w["work_xp"] = int(w["work_xp"]) + 1
+	add_skill_xp(w, "cooking", SKILL_XP_COOK)
 	var stove := get_piece(str(task.get("stove_id", "")))
 	if not stove.is_empty():
 		stove["stove"]["made"] = int(stove["stove"].get("made", 0)) + 1
@@ -2849,6 +2965,7 @@ func _do_forage(w: Dictionary, dt: float) -> void:
 	stats["harvested"][item] = int(stats["harvested"].get(item, 0)) + 1
 	w["forage"]["gathered"] = int(w["forage"].get("gathered", 0)) + 1
 	w["work_xp"] = int(w["work_xp"]) + 1
+	add_skill_xp(w, skill_for_item(item), SKILL_XP_GATHER)
 	w["progress_t"] = 0.0
 	w["retries"] = 0
 	if int(plant["amount"]) <= 0 or ledger.total(carry) >= _carry_cap(w) or not forage_wants(w).has(item):
@@ -6155,6 +6272,7 @@ func _apply_save(data: Dictionary) -> void:
 			w["task"]["shelf_pos"] = _v3(w["task"]["shelf_pos"])
 		if w["task"].has("station_pos"):
 			w["task"]["station_pos"] = _v3(w["task"]["station_pos"])
+		_ensure_skills(w)
 		workers.append(w)
 	goals = data.get("goals", [])
 	rules = data.get("rules", [])
