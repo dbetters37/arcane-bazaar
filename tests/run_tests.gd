@@ -109,6 +109,12 @@ func _ledger_roundtrip(session_script) -> void:
 	expect(spirit_at.z < float(counter["pos"].z) - 0.4, "the starting spirit stands behind the counter")
 	expect(s.ledger.gold == 220, "starting gold")
 	expect(s.get_piece(s.portal_id)["kind"] == "impossible_door", "meadow door exists")
+	var portal_at: Vector3 = s.get_piece(s.portal_id)["pos"]
+	var back_wall := -999.0
+	for piece in s.pieces:
+		if str(piece["kind"]) == "wall" and str(piece["area"]) == "shop" and int(piece["rot"]) % 2 == 0:
+			back_wall = maxf(back_wall, float((piece["pos"] as Vector3).z))
+	expect(absf(portal_at.x) < 0.02 and absf(portal_at.z - back_wall) < 0.02, "the impossible door is flush with the back wall")
 	expect(str(s.get_piece(s.shelf_id)["display"]["item"]) == "wooden_charm", "starter shelf sells charms")
 	expect(s.choose_spirit("oni") == "no grant", "no duplicate or early unlock")
 	var before: int = int(s.ledger.gold)
@@ -119,9 +125,10 @@ func _ledger_roundtrip(session_script) -> void:
 	expect(s.ledger.gold == before, "undo refunds the full cost")
 	expect(s.delete_piece(s.portal_id)["ok"] == false, "meadow door cannot be deleted")
 	var door_pos: Vector3 = s.get_piece(s.portal_id)["pos"]
-	expect(bool(s.move_piece(s.portal_id, door_pos + Vector3(2, 0, 0))["ok"]), "meadow door can move")
+	var shifted := door_pos + Vector3(0, 0, -2)
+	expect(bool(s.move_piece(s.portal_id, shifted)["ok"]), "meadow door can move")
 	expect(s.portal_id == str(s.get_piece(s.portal_id)["id"]), "door id is stable")
-	expect(s.shop_gate.distance_to(door_pos + Vector3(2, 0, 0)) < 0.2, "door move updates the gate")
+	expect(s.shop_gate.distance_to(shifted) < 0.2, "door move updates the gate")
 
 func _production(session_script) -> void:
 	var s = session_script.new()
@@ -486,7 +493,7 @@ func _storefront(session_script) -> void:
 	expect(bool(extra.get("ok", false)), "a second door can be placed (%s)" % str(extra.get("error", "")))
 	expect(doors.use_nearest_door(Vector3(4, 0, -3.2), "shop", 3.6) == "open", "a placed door opens too")
 	expect(bool(doors.get_piece(str(extra["id"])).get("open", false)), "the placed door stays open")
-	expect(doors.use_nearest_door(Vector3(0, 0, 4.0), "shop", 3.6) == "ok", "the meadow door takes you through")
+	expect(doors.use_nearest_door(doors.shop_gate + Vector3(0, 0, -1.6), "shop", 3.6) == "ok", "the meadow door takes you through")
 	expect(doors.view_area == "meadow", "the shop door lands in the meadow")
 	expect(doors.use_nearest_door(doors.meadow_gate + Vector3(0, 0, 1.4), "meadow", 3.6) == "ok", "the meadow door brings you back")
 	expect(doors.view_area == "shop", "the return door lands in the shop")

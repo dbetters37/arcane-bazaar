@@ -266,7 +266,7 @@ func _build_starter() -> void:
 	for z in [-16, -14, -12, -10]:
 		for x in [-2, 0, 2]:
 			_spawn("floor", "shop", Vector3(x, 0, z), 0, 0, true)
-	var door := _spawn("impossible_door", "shop", Vector3(0, 0, 5.2), 0, 0, true)
+	var door := _spawn("impossible_door", "shop", Vector3(0, 0, 8), 0, 0, true)
 	portal_id = str(door["id"])
 	shop_gate = door["pos"]
 	var back := _spawn("impossible_door", "meadow", meadow_gate, 0, 0, true)
@@ -2318,6 +2318,10 @@ func _ensure_doors() -> void:
 			meadow_portal_id = str(back["id"])
 	var portal := get_piece(portal_id)
 	if not portal.is_empty():
+		var at: Vector3 = portal["pos"]
+		# Older shops left this door standing in the room. It belongs in the back wall.
+		if absf(at.x) < 0.05 and absf(at.z - 5.2) < 0.05:
+			portal["pos"] = Vector3(0, 0, 8)
 		shop_gate = portal["pos"]
 
 func catalog_kinds() -> Array:
