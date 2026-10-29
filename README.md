@@ -31,20 +31,28 @@ A villager who finds a charm on the shelf walks to the register and pays. The sa
 
 Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 spirit moves, F switch spirit, X delete, Ctrl+Z undo, Ctrl+Y redo. The shaman runs at full tilt, and that run cycle keeps pace with the movement. A slower step uses the walk, and standing still is idle. On a phone the stick sits at the bottom left, and a press up to 20 percent higher than the pad is wide still starts it. The action buttons sit at the bottom right, a tap picks up a box, and dragging the view orbits the camera.
 
+### Gathering in the otherworld
+
+Every vegetation sprite from the Shaman Impact village greenery atlas grows in the meadow behind the glowing door: herb patches, wildflower beds, sweetgrass, ivy, ferns, brambles, gnarled roots, mossy logs, cattails, mushroom stumps, blossom hedges, hanging planters, weeping willows and orchard trees, plus Shaman Impact timber trees for wood. Each patch holds a few harvests, shrinks and fades as it is picked, and grows back. Walk close and its name and what is left float above it.
+
+Every product you sell lists the ingredients it takes. A Healing Potion takes a Meadow Herb and a Wildflower. A Wooden Charm takes Meadow Wood, Ivy Vine and Sweetgrass. A Crystal Lantern takes Willow Bark, Glow Moss and Cattail Reed. An Iron Blade takes Gnarled Root, Brambleberry and Fern Frond. A Spirit Staff takes a Whisper Mushroom, an Orchard Apple, a Hedge Blossom and a Trailing Leaf.
+
+Gather, in the top row, opens a card for each spirit. Pick the product it gathers for and how many of each ingredient to keep in the chest, then Send through the door. The spirit walks through the door, picks the ingredient the chest is shortest on, fills its paws, carries the load back to the shop chest, and repeats until the chest holds the amount you set. Its card shows where it is, what it is doing, what it carries, and the chest count for each ingredient. Picking another product retargets it on the spot. Call back brings it home, drops what it carries in the chest, and returns it to its old job. The chest now holds 96 items, and gathered ingredients show in its panel marked ingredient.
+
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.41 (code 44). It targets Android 10 and newer, landscape, and does not request network permission. Code 44 installs over the 1.2.40 build. The 1.2.36 and 1.2.37 builds could not load the game screen because the HUD script failed to compile; 1.2.38 and later fix that.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.42 (code 45). It targets Android 10 and newer, landscape, and does not request network permission. Code 45 installs over the 1.2.41 build. The 1.2.36 and 1.2.37 builds could not load the game screen because the HUD script failed to compile; 1.2.38 and later fix that.
 
-Download: [ShamanShop-1.2.41.apk](https://gofile.io/d/qxokAELC)
+Download: [ShamanShop-1.2.42.apk](https://gofile.io/d/5IsxOBoQ)
 
-On the phone, open that page, tap **ShamanShop-1.2.41.apk**, then **Download**. The file name has to be the one with 1.2.41 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.41`. If it still says an older version, the old install is the one running. A new game starts with 1000 gold. Tap a display and a number pops up on each shelf. With a box in hand, that number stocks the shelf. With empty hands, Return beside a numbered shelf boxes those items into your hands.
+On the phone, open that page, tap **ShamanShop-1.2.42.apk**, then **Download**. The file name has to be the one with 1.2.42 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.42`. If it still says an older version, the old install is the one running. A new game starts with 1000 gold. Tap a display and a number pops up on each shelf. With a box in hand, that number stocks the shelf. With empty hands, Return beside a numbered shelf boxes those items into your hands.
 
-The file is 332,907,259 bytes. SHA-256 `399dd0678cbc4c5a2e5153538024a41f5fa280ab808660c22ce4958361aeaf05`. Gofile's MD5 of the stored file is `852cdc33d58b5642b17399570769e6b3`, which matches this export.
+The file is 336,673,892 bytes. SHA-256 `f1ee5242aa505c28a6387fa7c26bb63bf62de8a7c760a48561429f7461fa68b5`. Gofile's MD5 of the stored file is `f582994f9548b3df0a3721092bfe59a0`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.41.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.42.apk
 ```
 
 ## Tests
