@@ -696,10 +696,7 @@ func _catalog_card(kind: String) -> Panel:
 	title_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	box.add_child(title_label)
 	var price := Label.new()
-	if bool(spec.get("display", false)):
-		price.text = "%d gold\nPut items on this" % int(spec.get("cost", 0))
-	else:
-		price.text = "%d gold" % int(spec.get("cost", 0))
+	price.text = "%d gold" % int(spec.get("cost", 0))
 	price.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)

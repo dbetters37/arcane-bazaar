@@ -70,7 +70,7 @@ func _go() -> void:
 		return
 	var shelf_names := _label_texts(world.hud.catalog_grid)
 	var shelf_blob := "\n".join(shelf_names)
-	if not shelf_names.has("Shelf") or not shelf_names.has("Short shelf") or not shelf_names.has("Display plinth") or shelf_names.has("Wooden Charm") or shelf_names.has("Wall") or shelf_names.has("Counter") or shelf_blob.find("Put items on this") < 0:
+	if not shelf_names.has("Shelf") or not shelf_names.has("Short shelf") or not shelf_names.has("Display plinth") or shelf_names.has("Wooden Charm") or shelf_names.has("Wall") or shelf_names.has("Counter") or shelf_blob.find("Put items on this") >= 0:
 		print("SMOKE_FAIL shelves tab ", shelf_names)
 		quit(1)
 		return
