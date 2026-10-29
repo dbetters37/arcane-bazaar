@@ -39,6 +39,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_kitchen_cooking(session_script)
 	_spirit_skills(session_script)
 	_storefront_outside(session_script)
+	_spirit_jobs(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1351,6 +1352,52 @@ func _foraging(session_script) -> void:
 		back.tick(0.2)
 	expect(int(plant["amount"]) >= 1, "picked vegetation grows back")
 	expect(bool(back.audit()["ok"]), "the ledger audits clean after foraging")
+
+func _spirit_jobs(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.raise_level()
+	shop.choose_spirit("oni")
+	shop.raise_level()
+	shop.choose_spirit("kappa")
+	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
+	var oni: Dictionary = shop.get_worker_by_spirit("oni")
+	var kappa: Dictionary = shop.get_worker_by_spirit("kappa")
+	expect(shop.job_of(fox) == "shopkeep" and shop.job_name("shopkeep") == "Counter" and shop.job_of(oni) == "restock" and shop.job_name(shop.job_of(oni)) == "Restocker", "each spirit's job has a name for its button")
+	var ids: Array = shop.job_choices(fox).map(func(c): return str(c["id"]))
+	expect(ids.has("none") and ids.has("forage") and ids.has("cook") and ids.has("restock") and ids.has("shopkeep"), "the job list offers the shop jobs and no job")
+	expect(not bool(shop.set_spirit_job(str(fox["id"]), "juggler").get("ok", true)), "an unknown job is refused")
+	expect(bool(shop.set_spirit_job(str(oni["id"]), "none").get("ok", false)) and str(oni["role"]) == "none", "a spirit can be given no job")
+	var chest := _shop_chest(shop)
+	for piece in shop.pieces:
+		if piece.has("display"):
+			piece["display"]["boards"][1]["item"] = "healing_potion"
+			break
+	shop.ledger.add("loc:" + chest, "healing_potion", 12)
+	var start: Vector3 = oni["pos"]
+	for _i in 60:
+		shop.tick(0.5)
+	expect(str(oni["label"]) == "no job" and (oni["pos"] as Vector3).distance_to(start) < 0.5 and shop.chest_count("healing_potion") == 12, "a spirit with no job stays put and leaves the stock alone")
+	expect(bool(shop.set_spirit_job(str(kappa["id"]), "forage").get("ok", false)) and str(kappa["role"]) == "forage" and str(kappa["forage"]["product"]) == "healing_potion", "the job list sends a spirit to gather")
+	expect(bool(shop.set_spirit_job(str(kappa["id"]), "cook").get("ok", false)) and str(kappa["role"]) == "cook" and not kappa.has("forage"), "a gatherer can be made a cook")
+	var sid := str(shop.stoves()[0]["id"])
+	expect(str(shop.stove_cook(sid).get("id", "")) == str(kappa["id"]), "the new cook takes the stove")
+	shop.set_spirit_job(str(oni["id"]), "cook")
+	expect(str(shop.stove_cook(sid).get("id", "")) == str(oni["id"]) and str(kappa["role"]) == "none", "a second cook takes the only stove and the first is left with no job")
+	expect(bool(shop.set_spirit_job(str(oni["id"]), "restock").get("ok", false)) and str(oni["role"]) == "restock" and not oni.has("cook") and shop.stove_cook(sid).is_empty(), "a cook can go back to restocking and the stove is free")
+	for _i in 200:
+		shop.tick(0.5)
+		if shop.chest_count("healing_potion") < 12:
+			break
+	expect(shop.chest_count("healing_potion") < 12, "the restocker works again")
+	expect(bool(shop.set_spirit_job(str(kappa["id"]), "harvest").get("ok", false)) and shop.job_of(kappa) == "harvest", "meadow jobs are on the list too")
+	shop.set_spirit_job(str(fox["id"]), "none")
+	var path := "user://jobs_test.json"
+	shop.save_to(path)
+	var back = session_script.new()
+	back.load_from(path)
+	expect(back.job_of(back.get_worker(str(fox["id"]))) == "none" and back.job_of(back.get_worker(str(oni["id"]))) == "restock", "jobs survive a save")
+	expect(bool(back.set_spirit_job(str(fox["id"]), "shopkeep").get("ok", false)) and back.job_of(back.get_worker(str(fox["id"]))) == "shopkeep", "a spirit can be put back on the counter")
 
 func _storefront_outside(session_script) -> void:
 	var shop = session_script.new()

@@ -1170,6 +1170,112 @@ func assign_job(worker_id: String, job: String, target_id: String = "") -> Dicti
 	w["retries"] = 0
 	return {"ok": true, "error": ""}
 
+const JOB_MENU := [
+	{"id": "shopkeep", "name": "Counter", "hint": "Minds the register and helps around the shop between customers."},
+	{"id": "restock", "name": "Restocker", "hint": "Carries boxes to shelves that need stock."},
+	{"id": "forage", "name": "Gatherer", "hint": "Gathers ingredients through the otherworld door."},
+	{"id": "cook", "name": "Cook", "hint": "Cooks at the kitchen stove."},
+	{"id": "harvest", "name": "Harvester", "hint": "Harvests wood and herbs in the meadow."},
+	{"id": "mine", "name": "Miner", "hint": "Mines stone and ore in the meadow."},
+	{"id": "haul", "name": "Hauler", "hint": "Moves goods between storage and stations."},
+	{"id": "craft", "name": "Crafter", "hint": "Works the crafting stations."},
+	{"id": "research", "name": "Researcher", "hint": "Studies at the research desk."},
+	{"id": "none", "name": "No job", "hint": "Rests and waits for orders."},
+]
+
+func job_of(w: Dictionary) -> String:
+	var role := str(w.get("role", ""))
+	if role != "":
+		return role
+	var job := str(w.get("job", ""))
+	return "harvest" if job in ["", "idle"] else job
+
+func job_name(job: String) -> String:
+	for row in JOB_MENU:
+		if str(row["id"]) == job:
+			return str(row["name"])
+	match job:
+		"assist":
+			return "Counter helper"
+		"follow":
+			return "Following you"
+		"roam", "explore":
+			return "Roaming"
+	return job.capitalize()
+
+func job_choices(w: Dictionary) -> Array:
+	var allowed: Array = spirits[str(w["spirit_id"])].get("jobs", [])
+	var out: Array = []
+	for row in JOB_MENU:
+		var id := str(row["id"])
+		var choice: Dictionary = row.duplicate()
+		choice["ok"] = true
+		choice["why"] = ""
+		if id in ["harvest", "mine", "haul", "craft", "research", "shopkeep", "restock"] and not allowed.has(id):
+			choice["ok"] = false
+			choice["why"] = "%s cannot do this." % w["name"]
+		if id == "cook" and stoves().is_empty():
+			choice["ok"] = false
+			choice["why"] = "There is no stove."
+		out.append(choice)
+	return out
+
+func set_spirit_job(worker_id: String, job: String) -> Dictionary:
+	var w := get_worker(worker_id)
+	if w.is_empty():
+		return {"ok": false, "error": "That spirit is not here."}
+	if bool(w["suspended"]):
+		return {"ok": false, "error": "%s is away on an expedition." % w["name"]}
+	var choice: Dictionary = {}
+	for row in job_choices(w):
+		if str(row["id"]) == job:
+			choice = row
+	if choice.is_empty():
+		return {"ok": false, "error": "unknown job"}
+	if not bool(choice["ok"]):
+		return {"ok": false, "error": str(choice["why"])}
+	if job_of(w) == job:
+		return {"ok": true, "error": ""}
+	var product := "healing_potion"
+	if str(w.get("role", "")) == "forage":
+		product = str(w["forage"].get("product", product))
+	_release_worker(w)
+	w.erase("forage")
+	w.erase("forage_prev")
+	w.erase("cook")
+	w.erase("cook_prev")
+	w["role"] = "none"
+	w["job"] = "none"
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+	w["error"] = ""
+	w["retries"] = 0
+	w["label"] = "no job"
+	match job:
+		"none":
+			return {"ok": true, "error": ""}
+		"forage":
+			return send_forager(worker_id, product)
+		"cook":
+			var pick: Dictionary = {}
+			for stove in stoves():
+				if stove_cook(str(stove["id"])).is_empty():
+					pick = stove
+					break
+			if pick.is_empty():
+				pick = stoves()[0]
+				var before := stove_cook(str(pick["id"]))
+				if not before.is_empty():
+					set_spirit_job(str(before["id"]), "none")
+			return assign_cook(worker_id, str(pick["id"]))
+	var res := assign_job(worker_id, job)
+	if job == "shopkeep" and bool(res.get("ok", false)):
+		w["dest"] = _shop_post()
+		w["dest_area"] = "shop"
+		w["dest_floor"] = 0
+	return res
+
 func get_worker(id: String) -> Dictionary:
 	for w in workers:
 		if str(w["id"]) == id:
@@ -1355,6 +1461,15 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		w["progress_t"] = 0.0
 
 func _assign_task(w: Dictionary) -> void:
+	if str(w.get("role", "")) == "none":
+		_release_box(w)
+		if ledger.total("carry:" + str(w["id"])) > 0 and _try_deposit(w):
+			return
+		w["job"] = "none"
+		w["phase"] = "idle"
+		w["task"] = {}
+		w["label"] = "no job"
+		return
 	if str(w.get("role", "")) == "forage":
 		if str(w.get("box_id", "")) != "":
 			_release_box(w)
@@ -5101,6 +5216,8 @@ func _send_cashier() -> void:
 	var best_d := 100000.0
 	for w in workers:
 		if bool(w["suspended"]) or str(w["phase"]) == "stuck":
+			continue
+		if str(w.get("role", "")) in ["none", "forage", "cook"]:
 			continue
 		var dist := 40.0
 		if str(w["area"]) == "shop":

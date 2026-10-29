@@ -57,6 +57,7 @@ var profile_box: VBoxContainer
 var profile_id := ""
 var profile_sig := ""
 var profile_live := {}
+var job_menu_open := false
 var stove_panel: Panel
 var stove_box: VBoxContainer
 var stove_id := ""
@@ -881,6 +882,8 @@ func open_profile(worker_id: String) -> void:
 	close_shelf_numbers()
 	if worker_id == "" and not session.workers.is_empty():
 		worker_id = profile_id if not session.get_worker(profile_id).is_empty() else str(session.workers[0]["id"])
+	if worker_id != profile_id:
+		job_menu_open = false
 	profile_id = worker_id
 	profile_sig = ""
 	profile_panel.visible = true
@@ -893,9 +896,9 @@ func close_profiles() -> void:
 func refresh_profiles() -> void:
 	if profile_panel == null or not profile_panel.visible:
 		return
-	var bits: Array = [profile_id]
+	var bits: Array = [profile_id, job_menu_open, session.stoves().size()]
 	for w in session.workers:
-		bits.append(str(w["id"]))
+		bits.append("%s:%s:%s" % [w["id"], session.job_of(w), w["suspended"]])
 	var sig := "|".join(bits)
 	if sig != profile_sig:
 		profile_sig = sig
@@ -917,6 +920,24 @@ func refresh_profiles() -> void:
 		else:
 			(parts["xp"] as Label).text = "%s xp · %s to level %d" % [_thousands(int(row["xp"])), _thousands(int(row["next"]) - int(row["xp"])), int(row["level"]) + 1]
 		(parts["speed"] as Label).text = "×%.2f speed" % float(row["speed"])
+
+func _toggle_job_menu() -> void:
+	job_menu_open = not job_menu_open
+	profile_sig = ""
+	refresh_profiles()
+
+func _pick_job(job: String) -> void:
+	var w: Dictionary = session.get_worker(profile_id)
+	var res: Dictionary = session.set_spirit_job(profile_id, job)
+	if bool(res.get("ok", false)):
+		toast("%s: %s." % [w.get("name", "Spirit"), session.job_name(job)])
+		job_menu_open = false
+	else:
+		toast(str(res.get("error", "")))
+	profile_sig = ""
+	gather_sig = ""
+	stove_sig = ""
+	refresh_profiles()
 
 func _thousands(n: int) -> String:
 	var raw := str(absi(n))
@@ -989,6 +1010,38 @@ func _build_profiles() -> void:
 	status.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
 	profile_box.add_child(status)
 	profile_live["status"] = status
+	var job_row := HBoxContainer.new()
+	job_row.add_theme_constant_override("separation", 10)
+	var job_label := Label.new()
+	job_label.text = "Job"
+	job_label.add_theme_font_size_override("font_size", 18)
+	job_label.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	job_row.add_child(job_label)
+	var job_button := _small("%s  %s" % [session.job_name(session.job_of(w)), "▴" if job_menu_open else "▾"], _toggle_job_menu)
+	job_button.name = "JobButton"
+	job_button.custom_minimum_size = Vector2(200, 44)
+	job_button.modulate = Color(1.0, 0.94, 0.7)
+	job_button.disabled = bool(w["suspended"])
+	job_row.add_child(job_button)
+	profile_box.add_child(job_row)
+	if job_menu_open:
+		var grid := GridContainer.new()
+		grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		var current: String = session.job_of(w)
+		for choice in session.job_choices(w):
+			var jid := str(choice["id"])
+			var hint := str(choice["hint"]) if bool(choice["ok"]) else str(choice["why"])
+			var b := _small("%s\n%s" % [str(choice["name"]), hint], _pick_job.bind(jid))
+			b.custom_minimum_size = Vector2(280, 64)
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.disabled = not bool(choice["ok"])
+			b.toggle_mode = true
+			b.set_pressed_no_signal(jid == current)
+			b.modulate = Color(1.0, 0.94, 0.7) if jid == current else (Color(0.85, 0.8, 0.74) if bool(choice["ok"]) else Color(0.55, 0.52, 0.5))
+			grid.add_child(b)
+		profile_box.add_child(grid)
 	profile_box.add_child(_caption("Skills"))
 	var grid := GridContainer.new()
 	grid.columns = 4

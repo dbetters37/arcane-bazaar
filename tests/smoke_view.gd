@@ -434,6 +434,32 @@ func _go() -> void:
 			print("SMOKE_FAIL profile is missing ", want, " ", profile_text.substr(0, 300))
 			quit(1)
 			return
+	var job_button: Button = world.hud.profile_panel.find_child("JobButton", true, false)
+	var first: Dictionary = game.session.get_worker(world.hud.profile_id)
+	if job_button == null or not job_button.text.begins_with(game.session.job_name(game.session.job_of(first))):
+		print("SMOKE_FAIL the profile has no job button showing the job")
+		quit(1)
+		return
+	job_button.pressed.emit()
+	await process_frame
+	world.hud.refresh()
+	var none_button: Button = null
+	for b in world.hud.profile_panel.find_children("*", "Button", true, false):
+		if str(b.text).begins_with("No job\n"):
+			none_button = b
+	if none_button == null:
+		print("SMOKE_FAIL the job button does not list the jobs")
+		quit(1)
+		return
+	none_button.pressed.emit()
+	await process_frame
+	world.hud.refresh()
+	job_button = world.hud.profile_panel.find_child("JobButton", true, false)
+	if str(first.get("role", "")) != "none" or job_button == null or not job_button.text.begins_with("No job"):
+		print("SMOKE_FAIL picking No job from the profile")
+		quit(1)
+		return
+	game.session.set_spirit_job(str(first["id"]), "shopkeep")
 	world.hud.close_profiles()
 	var keeper: Dictionary = game.session.workers[0]
 	var kpos: Vector3 = keeper["pos"]
