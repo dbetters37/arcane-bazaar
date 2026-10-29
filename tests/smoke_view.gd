@@ -435,6 +435,59 @@ func _go() -> void:
 			quit(1)
 			return
 	world.hud.close_profiles()
+	var keeper: Dictionary = game.session.workers[0]
+	var kpos: Vector3 = keeper["pos"]
+	game.session.player_pos = kpos + Vector3(0, 0, 3.4)
+	world.player.global_position = game.session.player_pos
+	var to_keeper: Vector3 = kpos - game.session.player_pos
+	world.yaw = atan2(-to_keeper.x, -to_keeper.z)
+	world.pitch = -0.25
+	for _i in 6:
+		await process_frame
+	var hold_spot: Vector2 = world.cam.unproject_position(world._actor_node(str(keeper["id"])).global_position + Vector3(0, 0.75, 0))
+	if world.spirit_at(hold_spot) != str(keeper["id"]):
+		print("SMOKE_FAIL no spirit under the finger at ", hold_spot)
+		quit(1)
+		return
+	var press := InputEventScreenTouch.new()
+	press.position = hold_spot
+	press.pressed = true
+	world._unhandled_input(press)
+	await create_timer(0.25).timeout
+	if world.hud.profile_panel.visible:
+		print("SMOKE_FAIL the profile opened before the hold finished")
+		quit(1)
+		return
+	await create_timer(0.5).timeout
+	if not world.hud.profile_panel.visible or world.hud.profile_id != str(keeper["id"]):
+		print("SMOKE_FAIL holding a spirit did not open its profile ", world.hold_at, " ", world.hold_t, " ", world.hold_fired, " ", world.paused, " ", world.edit_mode, " ", world.spirit_at(hold_spot), " ", world.is_processing())
+		quit(1)
+		return
+	var lift := InputEventScreenTouch.new()
+	lift.position = hold_spot
+	lift.pressed = false
+	world._unhandled_input(lift)
+	await process_frame
+	if not world.hud.profile_panel.visible:
+		print("SMOKE_FAIL letting go closed the profile")
+		quit(1)
+		return
+	world.hud.close_profiles()
+	var drag_press := InputEventScreenTouch.new()
+	drag_press.position = hold_spot
+	drag_press.pressed = true
+	world._unhandled_input(drag_press)
+	var drag := InputEventScreenDrag.new()
+	drag.position = hold_spot + Vector2(80, 0)
+	drag.relative = Vector2(80, 0)
+	world._unhandled_input(drag)
+	await create_timer(0.7).timeout
+	if world.hud.profile_panel.visible:
+		print("SMOKE_FAIL dragging off the spirit still opened the profile")
+		quit(1)
+		return
+	drag_press.pressed = false
+	world._unhandled_input(drag_press)
 	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)
 

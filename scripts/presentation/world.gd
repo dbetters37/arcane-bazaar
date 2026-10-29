@@ -68,6 +68,12 @@ var velocity_y := 0.0
 var look_delta := Vector2.ZERO
 var screen_look := false
 var tap_pos := Vector2(-9999, -9999)
+const HOLD_SECONDS := 0.5
+var hold_at := Vector2(-9999, -9999)
+var hold_t := 0.0
+var hold_mouse := false
+var hold_fired := false
+var hold_spirit := ""
 var exhibit_dog: Node3D
 var surface_textures := {}
 
@@ -192,6 +198,7 @@ func _process(delta: float) -> void:
 		return
 	if paused:
 		return
+	_tick_hold(delta)
 	if Game.just("camera") and not _typing():
 		session.camera_mode = "iso" if session.camera_mode == "third" else "third"
 	if Game.just("build") and not _typing():
@@ -327,15 +334,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
 		look_delta += event.relative
 		screen_look = true
+		if hold_at.x > -1000.0 and not hold_mouse and event.position.distance_to(hold_at) > 24.0:
+			_end_hold()
 	elif event is InputEventMouseMotion:
 		look_delta += event.relative
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			tap_pos = event.position
+			_begin_hold(event.position, false)
 		else:
-			if tap_pos.x > -1000.0 and event.position.distance_to(tap_pos) < 24.0 and not _over_ui():
+			var held := hold_fired and not hold_mouse
+			if not hold_mouse:
+				_end_hold()
+			if not held and tap_pos.x > -1000.0 and event.position.distance_to(tap_pos) < 24.0 and not _over_ui():
 				_pointer_use(event.position)
 			tap_pos = Vector2(-9999, -9999)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event.pressed:
+			_begin_hold(event.position, true)
+		elif not event.pressed and hold_mouse:
+			_end_hold()
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			distance = maxf(2.5, distance - 0.6)
@@ -1159,6 +1177,12 @@ func _sync_actors(delta: float) -> void:
 		if not keep.has(id):
 			actors[id].queue_free()
 			actors.erase(id)
+
+func _actor_node(id: String) -> Node3D:
+	var node: Variant = actors.get(id, null)
+	if node is Node3D and is_instance_valid(node):
+		return node
+	return null
 
 func _actor(id: String, color: Color, height: float, spirit_id: String = "", model_override: String = "") -> Node3D:
 	if actors.has(id):
@@ -2111,6 +2135,63 @@ func _attack_button() -> void:
 	var box: Dictionary = session.nearest_delivery(here, 2.2)
 	if not box.is_empty():
 		_take_box(box)
+
+func _begin_hold(screen: Vector2, mouse: bool) -> void:
+	hold_at = screen
+	hold_t = 0.0
+	hold_mouse = mouse
+	hold_fired = false
+	hold_spirit = spirit_at(screen)
+
+func _end_hold() -> void:
+	hold_at = Vector2(-9999, -9999)
+	hold_t = 0.0
+	hold_fired = false
+	hold_mouse = false
+	hold_spirit = ""
+
+func _tick_hold(delta: float) -> void:
+	if hold_at.x < -1000.0 or hold_fired:
+		return
+	if hold_mouse and get_viewport().get_mouse_position().distance_to(hold_at) > 24.0:
+		_end_hold()
+		return
+	hold_t += delta
+	if hold_t < HOLD_SECONDS:
+		return
+	var wid := hold_spirit if hold_spirit != "" else spirit_at(hold_at)
+	if wid == "" or session.get_worker(wid).is_empty():
+		_end_hold()
+		return
+	hold_fired = true
+	hud.open_profile(wid)
+
+func spirit_at(screen: Vector2) -> String:
+	if cam == null or bool(session.combat.get("active", false)):
+		return ""
+	var best := ""
+	var best_d := 1e9
+	for w in session.workers:
+		if str(w["area"]) != shown_area or bool(w["suspended"]):
+			continue
+		var at: Vector3 = w["pos"]
+		var node := _actor_node(str(w["id"]))
+		if node != null:
+			at = node.global_position
+		var center := at + Vector3(0, 0.75, 0)
+		if cam.is_position_behind(center):
+			continue
+		var spot := cam.unproject_position(center)
+		var edge := cam.unproject_position(center + cam.global_transform.basis.x * 0.75)
+		var reach := maxf(40.0, spot.distance_to(edge) * 1.25)
+		var gap := spot.distance_to(screen)
+		if gap > reach:
+			continue
+		var depth := cam.global_position.distance_to(center)
+		if depth < best_d:
+			best_d = depth
+			best = str(w["id"])
+	return best
 
 func _pointer_use(screen: Vector2) -> void:
 	if bool(session.combat.get("active", false)):
