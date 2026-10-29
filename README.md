@@ -25,7 +25,7 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 
 The shop starts dark. Walk to the light switch beside the front door and press E (or click the switch). That opens the day at 8:00 AM. The clock in the upper right runs until 9:00 PM, then the light goes out and customers leave. Press the switch again to close early, or the next morning to start another day. Customers do not come in while the light is off. While the shop is open, customers appear on the south rim of the white shop floor and walk up to the front door, even when the shelves are still empty. They come in through the front door, several at a time. Each one walks to a stocked shelf, picks up one or more of that item, and may walk to another shelf for a different item. They then wait at the register until you or a spirit is there. When they pay, a gold coin spins above their head, and then they walk back out the front door. The meadow keeps working either way.
 
-Order opens the supplier with three tabs. Restock buys goods at half of fair price. Shelves buys every piece that can hold those goods: the tall shelf, the short shelf, and the display plinth. Furniture buys counters, storage, lights, and the other shop fittings. Every one of those goods and fittings is a textured Meshy model. Either purchase arrives in a box inside the front door, with a picture of the contents lying on the lid, and buying more of the same thing stacks that box. With empty hands, click the box (or press E beside it) to pick it up. A restock box unloads when you click a shelf, and the goods sit on the boards where you can see them. A furniture or shelf box places one copy in the room. Walls and stations are placed from Build. The Door button still opens doors while you are carrying a box.
+Order opens the supplier with three tabs. Restock buys goods at half of fair price. Shelves buys every piece that can hold those goods: the tall shelf, the short shelf, and the display plinth. Furniture buys counters, storage, lights, and the other shop fittings. Every one of those goods and fittings is a textured Meshy model. Either purchase arrives in a cardboard box inside the front door, with a picture of the contents lying on the lid, and buying more of the same thing stacks that box. With empty hands, click the box (or press E beside it) to pick it up. A restock box unloads when you click a shelf, and the goods sit on the boards where you can see them. A furniture or shelf box places one copy in the room. Walls and stations are placed from Build. The Door button still opens doors while you are carrying a box.
 
 A villager who finds a charm on the shelf walks to the register and pays. The sale shows on the right, and the gold counter goes up.
 
@@ -33,18 +33,18 @@ Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 sp
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.17 (code 20). It targets Android 10 and newer, landscape, and does not request network permission. Code 20 installs over the 1.2.16 build.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.18 (code 21). It targets Android 10 and newer, landscape, and does not request network permission. Code 21 installs over the 1.2.17 build.
 
-Download: [ShamanShop-1.2.17.apk](https://gofile.io/d/CpvVO0kH)
+Download: [ShamanShop-1.2.18.apk](https://gofile.io/d/pDeYsxg5)
 
-On the phone, open that page, tap **ShamanShop-1.2.17.apk**, then **Download**. The file name has to be the one with 1.2.17 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.17`. If it still says an older version, the old install is the one running.
+On the phone, open that page, tap **ShamanShop-1.2.18.apk**, then **Download**. The file name has to be the one with 1.2.18 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.18`. If it still says an older version, the old install is the one running.
 
-The file is 332,804,602 bytes. SHA-256 `df770648101f64722d9384502e0da4c7e4293f16e3a24ab5d8897f37a60a73b3`. Gofile's MD5 of the stored file is `cfa6a7fb23a8db22a3040c8e854bb131`, which matches this export.
+The file is 332,805,798 bytes. SHA-256 `89d27d5595c4ba31507bb874611ca20a61b4e774740e24187e3b4c222d9e3db9`. Gofile's MD5 of the stored file is `385c2024247e7e5c968af7ccef100db9`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.17.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.18.apk
 ```
 
 ## Tests

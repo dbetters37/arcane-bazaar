@@ -26,6 +26,7 @@ var switch_button: MeshInstance3D
 var switch_glow: StandardMaterial3D
 var delivery_nodes := {}
 var box_icons = BoxIconsScript.new()
+var cardboard_tex: Texture2D
 var hud
 var piece_sig := ""
 var ghost: MeshInstance3D
@@ -1794,20 +1795,64 @@ func _paint_stack(stack: Node, box: Dictionary) -> void:
 		var step := Node3D.new()
 		step.position = Vector3(0, float(i) * 0.42, 0)
 		stack.add_child(step)
-		if _attach_glb(step, "res://assets/impact/props/crate.glb", 0.4, ""):
-			_fill_missing_textures(step, _tex("wood"))
-		else:
-			var mesh := MeshInstance3D.new()
-			var cube := BoxMesh.new()
-			cube.size = Vector3(0.62, 0.38, 0.62)
-			mesh.mesh = cube
-			mesh.position = Vector3(0, 0.2, 0)
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(0.45, 0.3, 0.16)
-			mesh.material_override = mat
-			step.add_child(mesh)
+		_add_cardboard_box(step)
 		if i == want - 1:
 			_add_lid_sprite(step, box)
+
+func _add_cardboard_box(step: Node3D) -> void:
+	var body := MeshInstance3D.new()
+	body.name = "carton"
+	var cube := BoxMesh.new()
+	cube.size = Vector3(0.58, 0.34, 0.46)
+	body.mesh = cube
+	body.position = Vector3(0, 0.17, 0)
+	body.material_override = _cardboard_material(Color(0.93, 0.78, 0.55))
+	step.add_child(body)
+	var lip := MeshInstance3D.new()
+	lip.name = "flaps"
+	var lid_box := BoxMesh.new()
+	lid_box.size = Vector3(0.6, 0.045, 0.48)
+	lip.mesh = lid_box
+	lip.position = Vector3(0, 0.358, 0)
+	lip.material_override = _cardboard_material(Color(0.84, 0.67, 0.44))
+	step.add_child(lip)
+
+func _cardboard_material(tint: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _cardboard_texture()
+	mat.albedo_color = tint
+	mat.roughness = 0.94
+	mat.metallic = 0.0
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return mat
+
+func _cardboard_texture() -> Texture2D:
+	if cardboard_tex != null:
+		return cardboard_tex
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var kraft := Color(0.78, 0.6, 0.38)
+	for y in n:
+		for x in n:
+			var fx := float(x) / float(n - 1)
+			var fy := float(y) / float(n - 1)
+			var grain := _cardboard_hash(x, y)
+			var pulp := _cardboard_hash(x / 3, y / 3)
+			var fiber := 0.93 + grain * 0.08 + pulp * 0.05
+			var flute := 0.992 + 0.008 * sin(fy * TAU * 48.0)
+			var shade := 1.0
+			if absf(fy - 0.5) < 0.018:
+				shade = 0.7
+			if fx < 0.045 or fx > 0.955 or fy < 0.045 or fy > 0.955:
+				shade *= 0.78
+			img.set_pixel(x, y, kraft * fiber * flute * shade)
+	cardboard_tex = ImageTexture.create_from_image(img)
+	return cardboard_tex
+
+func _cardboard_hash(x: int, y: int) -> float:
+	var h := x * 374761393 + y * 668265263
+	h = (h ^ (h >> 13)) * 1274126177
+	return float(h & 65535) / 65535.0
 
 func _add_lid_sprite(step: Node3D, box: Dictionary) -> void:
 	var lid := MeshInstance3D.new()
@@ -1815,8 +1860,8 @@ func _add_lid_sprite(step: Node3D, box: Dictionary) -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.36, 0.36)
 	lid.mesh = quad
-	# Crate fit puts the lid at y = 0.4. The picture lies flat on that face.
-	lid.position = Vector3(0, 0.43, 0)
+	# The carton top is at y = 0.38. The picture lies flat on that face.
+	lid.position = Vector3(0, 0.405, 0)
 	lid.rotation.x = -PI * 0.5
 	lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
