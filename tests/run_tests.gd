@@ -849,7 +849,7 @@ func _edit_shelves(session_script) -> void:
 		if str(piece["kind"]) == "counter":
 			counter = str(piece["id"])
 	expect(not bool(shop.edit_place_shelf(counter, Vector3(0, 0, 0)).get("ok", false)), "edit mode only picks up shelves")
-	shop.customers.append({"id": "browser", "display_id": shop.shelf_id, "phase": "to_shelf", "dest": Vector3.ZERO, "path": [], "path_i": 0})
+	shop.customers.append({"id": "browser", "display_id": shop.shelf_id, "phase": "to_shelf", "pos": Vector3(0, 0, -3), "dest": Vector3.ZERO, "path": [], "path_i": 0, "patience": 60.0})
 	shop.edit_place_shelf(shop.shelf_id, Vector3(-2, 0, 2))
 	var dest: Vector3 = shop.customers[0]["dest"]
 	expect(dest.distance_to(Vector3(-2, 0, 3.2)) < 0.05, "a customer walking to the shelf follows it")
@@ -1386,6 +1386,11 @@ func _kitchen_cooking(session_script) -> void:
 	expect(saw_cooking and cooked_in_kitchen, "the cook works the stove in the kitchen")
 	expect(shop.chest_count("healing_potion") == 6 and shop.chest_count("herb") == 0 and shop.chest_count("wildflower") == 0, "six herbs and six wildflowers become six healing potions in the chest (%d potions, %d herbs, %d wildflowers)" % [shop.chest_count("healing_potion"), shop.chest_count("herb"), shop.chest_count("wildflower")])
 	expect(int(stove["stove"]["made"]) == 6 and int(w["cook"]["made"]) == 6, "the stove and the cook count what they made")
+	var hints := 0
+	for line in shop.messages:
+		if str(line).contains("No shelf holds them yet"):
+			hints += 1
+	expect(not shop.shelf_takes("healing_potion") and hints == 1, "cooking for a shop with no potion shelf says so once (%d)" % hints)
 	for _i in 40:
 		shop.tick(0.2)
 	expect(str(w["label"]) == "waiting for ingredients", "the cook waits when the chest runs out (%s)" % w["label"])

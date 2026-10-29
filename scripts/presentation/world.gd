@@ -405,6 +405,13 @@ func _camera_boxes() -> Array:
 		var w := float(piece["w"])
 		var d := float(piece["d"])
 		var h := float(piece["h"])
+		if int(piece.get("rot", 0)) % 2 == 1:
+			var swap := w
+			w = d
+			d = swap
+		# The near plane needs room, so a camera sliding along a wall face stops short of it.
+		w += 0.5
+		d += 0.5
 		boxes.append({
 			"min": Vector3(pos.x - w * 0.5, pos.y, pos.z - d * 0.5),
 			"max": Vector3(pos.x + w * 0.5, pos.y + h, pos.z + d * 0.5),

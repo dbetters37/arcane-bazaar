@@ -604,6 +604,8 @@ func _stove_status_text(stove: Dictionary, cook: Dictionary) -> String:
 	else:
 		lines.append("%s  ·  %s" % [cook["name"], session.forage_status(cook)])
 	lines.append("%s in the chest: %d of %d   ·   ingredients there for %d more   ·   made here: %d" % [name, session.chest_count(product), int(stove["stove"].get("keep", session.COOK_KEEP)), session._chest_batches(product), int(stove["stove"].get("made", 0))])
+	if not session.shelf_takes(product):
+		lines.append("No shelf holds %s yet. Stock a board with them once and the restocker keeps it full." % name)
 	return "\n".join(lines)
 
 func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:

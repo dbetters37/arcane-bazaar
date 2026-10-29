@@ -20,6 +20,7 @@ var pieces: Array = []
 var sigils: Array = []
 var plants: Array = []
 var kitchen_built := false
+var cook_hints := {}
 var workers: Array = []
 var customers: Array = []
 var goals: Array = []
@@ -205,6 +206,7 @@ func _reset() -> void:
 	sigils.clear()
 	plants.clear()
 	kitchen_built = false
+	cook_hints.clear()
 	workers.clear()
 	customers.clear()
 	goals.clear()
@@ -2316,6 +2318,18 @@ func _build_kitchen() -> void:
 	prep["name"] = "Prep counter"
 	_spawn("light", "shop", Vector3(10.5, 0, 6.8), 0, 0, true)
 
+func shelf_takes(item: String) -> bool:
+	for piece in pieces:
+		if not piece.has("display"):
+			continue
+		var display: Dictionary = piece["display"]
+		if str(display.get("item", "")) == item and int(display.get("target", 0)) > 0:
+			return true
+		for board in display.get("boards", []):
+			if str(board.get("item", "")) == item and not bool(board.get("held", false)):
+				return true
+	return false
+
 func in_kitchen(pos: Vector3) -> bool:
 	return pos.x > KITCHEN_MIN.x + 0.2 and pos.x < KITCHEN_MAX.x and pos.z > KITCHEN_MIN.y and pos.z < KITCHEN_MAX.y
 
@@ -2539,6 +2553,9 @@ func _do_cook(w: Dictionary, dt: float) -> void:
 	var stove := get_piece(str(task.get("stove_id", "")))
 	if not stove.is_empty():
 		stove["stove"]["made"] = int(stove["stove"].get("made", 0)) + 1
+	if not shelf_takes(product) and not cook_hints.has(product):
+		cook_hints[product] = true
+		_post("%s cooked a %s. No shelf holds them yet, so they wait in the chest. Take a box from the chest and stock a shelf board once; the restocker keeps it full after that." % [w["name"], name])
 	if _cook_batches(carry, product) < 1:
 		w["phase"] = "idle"
 		w["task"] = {}
