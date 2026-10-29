@@ -113,9 +113,9 @@ func _level_button() -> void:
 	level_button.text = "Level"
 	level_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 	level_button.offset_left = -132
-	level_button.offset_top = -28
+	level_button.offset_top = 60
 	level_button.offset_right = -16
-	level_button.offset_bottom = 28
+	level_button.offset_bottom = 116
 	level_button.custom_minimum_size = Vector2(116, 56)
 	level_button.pressed.connect(func() -> void:
 		var level: int = session.raise_level()
@@ -168,6 +168,10 @@ func _layout_shelf_numbers() -> void:
 		shelf_number_sig = sig
 		_build_shelf_rows(boards, carrying)
 	shelf_numbers.visible = true
+	# Boards sit close together on screen from a distance, so the buttons form one column
+	# that follows the shelf with a fixed gap instead of sitting on each board.
+	var placed: Array = []
+	var sum_x := 0.0
 	for row in shelf_rows:
 		var i := int(row["board"])
 		var number: Button = row["number"]
@@ -179,12 +183,30 @@ func _layout_shelf_numbers() -> void:
 			back.visible = false
 			continue
 		var screen: Vector2 = world.cam.unproject_position(at)
+		sum_x += screen.x
+		placed.append({"row": row, "y": screen.y})
+	if placed.is_empty():
+		return
+	placed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["y"]) < float(b["y"]))
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	var gap := 60.0
+	var x := clampf(sum_x / placed.size() - 26.0, 8.0, view.x - 170.0)
+	var mid := 0.0
+	for entry in placed:
+		mid += float(entry["y"])
+	mid /= placed.size()
+	var top := clampf(mid - gap * (placed.size() - 1) * 0.5 - 26.0, 8.0, maxf(8.0, view.y - gap * placed.size() - 8.0))
+	for k in placed.size():
+		var row: Dictionary = placed[k]["row"]
+		var i := int(row["board"])
+		var number: Button = row["number"]
+		var back: Button = row["back"]
 		number.visible = true
-		number.position = screen - Vector2(26, 26)
+		number.position = Vector2(x, top + gap * k)
 		var show_back := not carrying and i < boards.size() and int(boards[i].get("qty", 0)) > 0
 		back.visible = show_back
 		if show_back:
-			back.position = number.position + Vector2(58, 0)
+			back.position = number.position + Vector2(60, 0)
 
 func _build_shelf_rows(boards: Array, carrying: bool) -> void:
 	var old: Array = shelf_numbers.get_children()
@@ -230,9 +252,15 @@ func _alerts() -> void:
 	alerts.offset_left = -300
 	alerts.offset_top = 100
 	alerts.offset_right = -12
-	alerts.offset_bottom = 260
+	alerts.offset_bottom = 280
 	alerts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	alerts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	alerts.max_lines_visible = 8
+	alerts.clip_text = true
+	alerts.clip_contents = true
+	alerts.add_theme_font_size_override("font_size", 15)
+	alerts.add_theme_constant_override("outline_size", 5)
+	alerts.add_theme_color_override("font_outline_color", Color(0.12, 0.08, 0.05, 0.9))
 	alerts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alerts.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	add_child(alerts)
@@ -456,29 +484,28 @@ func refresh() -> void:
 		clock_label.text = session.clock_label()
 		clock_label.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38) if session.light_on else Color(0.95, 0.91, 0.84))
 	var lines: Array = []
-	for row in session.problems.slice(0, 4):
+	for row in session.problems.slice(0, 2):
 		lines.append(str(row))
 	if world.edit_mode:
-		lines.append("Editing the shop. The shop is paused. Hold a shelf to drag it.")
+		lines.append("Editing. Shop paused. Hold a shelf to drag it.")
 	if edit_button != null:
 		edit_button.modulate = Color(1.0, 0.78, 0.28) if world.edit_mode else Color(1, 1, 1)
 	if session.carried_box != "":
 		var carried: Dictionary = session.get_delivery(session.carried_box)
 		if str(carried.get("kind")) == "stock":
-			lines.append("Tap a shelf to stock it. One box at a time. E sets it down.")
-			lines.append("Numbers pop up for each shelf. Tap a number to stock that shelf.")
+			lines.append("Tap a shelf, then a number to stock it. E sets the box down.")
 		else:
-			lines.append("Tap the floor to place this box. One box at a time. E sets it down.")
+			lines.append("Tap the floor to place the box. E sets it down.")
 	elif world.near_box:
-		lines.append("Tap a box to pick it up. You can carry one.")
+		lines.append("Tap a box to pick it up.")
 	elif world.near_switch:
-		lines.append("Click the light switch, or press E.")
+		lines.append("Tap the light switch or press E.")
 	elif world.near_door:
-		lines.append("The Door button opens the nearest door.")
+		lines.append("Door opens the nearest door.")
 	if not session.day_running and session.view_area == "shop":
-		lines.append("Customers wait until the shop light is on.")
+		lines.append("Turn the light on to let customers in.")
 	if str(session.combat.get("result", "")) != "":
-		lines.append("The fight is over. E returns you to work.")
+		lines.append("Fight over. E returns to work.")
 	for msg in session.messages.slice(maxi(0, session.messages.size() - 2), session.messages.size()):
 		lines.append(str(msg))
 	alerts.text = "\n".join(lines)

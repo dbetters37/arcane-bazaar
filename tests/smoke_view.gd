@@ -239,6 +239,21 @@ func _go() -> void:
 		print("SMOKE_FAIL empty hands did not offer Return on the stocked shelf")
 		quit(1)
 		return
+	await process_frame
+	var rects: Array = []
+	for child in world.hud.shelf_numbers.get_children():
+		if child is Button and child.visible:
+			rects.append((child as Button).get_global_rect())
+	for a in rects.size():
+		for b in range(a + 1, rects.size()):
+			if (rects[a] as Rect2).intersects(rects[b]):
+				print("SMOKE_FAIL shelf buttons overlap ", rects[a], " ", rects[b])
+				quit(1)
+				return
+	if world.hud.alerts.get_global_rect().intersects(world.hud.level_button.get_global_rect()):
+		print("SMOKE_FAIL alerts overlap the Level button ", world.hud.alerts.get_global_rect(), " ", world.hud.level_button.get_global_rect())
+		quit(1)
+		return
 	world.hud.close_shelf_numbers()
 	world.piece_sig = ""
 	world._sync_pieces()

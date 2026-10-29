@@ -182,8 +182,8 @@ func new_game(spirit_id: String) -> String:
 	helper["dest_area"] = "shop"
 	helper["dest_floor"] = 0
 	goals = [
-		{"item": "plank", "qty": 12},
-		{"item": "wooden_charm", "qty": 4},
+		{"item": "plank", "qty": 12, "starter": true},
+		{"item": "wooden_charm", "qty": 4, "starter": true},
 	]
 	rules = [
 		{"id": "keep_wood", "kind": "maintain", "item": "wood", "qty": 36},
@@ -285,7 +285,7 @@ func _build_starter() -> void:
 	var shelf := _spawn("shelf", "shop", Vector3(-4, 0, 2), 0, 0, true)
 	shelf_id = str(shelf["id"])
 	shelf["display"]["item"] = "wooden_charm"
-	shelf["display"]["target"] = 2
+	shelf["display"]["target"] = BOARD_LIMIT
 	_spawn("counter", "shop", Vector3(2, 0, -2), 0, 0, true)
 	_spawn("register", "shop", Vector3(2, 0, -1), 0, 0, true)
 	_spawn("storage", "shop", Vector3(5, 0, 4), 0, 0, true)
@@ -382,7 +382,8 @@ func _spawn(kind: String, area: String, pos: Vector3, rot: int, floor: int, free
 	pieces.append(piece)
 	if not free:
 		var cost := int(spec.get("cost", 0))
-		ledger.spend(cost)
+		if ledger.spend(cost):
+			day_spent += cost
 	return piece
 
 func _default_recipe(station: String) -> String:
@@ -802,6 +803,7 @@ func expand_territory(area: String) -> Dictionary:
 	var cost := 80 + int(bounds[area]["max"].x)
 	if not ledger.spend(cost):
 		return {"ok": false, "error": "not enough gold"}
+	day_spent += cost
 	var b: Dictionary = bounds[area]
 	var mn: Vector2 = b["min"]
 	var mx: Vector2 = b["max"]
@@ -1016,6 +1018,7 @@ func upgrade_sigil(sigil_id: String) -> Dictionary:
 	var cost := 25 * int(sigil["level"])
 	if not ledger.spend(cost):
 		return {"ok": false, "error": "not enough gold"}
+	day_spent += cost
 	sigil["level"] = int(sigil["level"]) + 1
 	sigil["regen"] = float(sigil["regen"]) * 0.85
 	for node in sigil["nodes"]:
@@ -1322,9 +1325,12 @@ func _assign_task(w: Dictionary) -> void:
 			return
 		_stick(w, "storage full")
 		return
+	var restocker := str(w.get("role", "")) == "restock"
 	for job in w["priorities"]:
 		var j := str(job)
-		if j == "restock" and str(w.get("role", "")) == "restock" and _try_box_restock(w):
+		if restocker and j in ["shopkeep", "assist", "follow", "roam", "explore"]:
+			continue
+		if j == "restock" and restocker and _try_box_restock(w):
 			return
 		if j == "restock" and _try_restock(w):
 			return
@@ -1352,6 +1358,12 @@ func _assign_task(w: Dictionary) -> void:
 			w["phase"] = "roam"
 			w["label"] = "roaming"
 			return
+	if restocker:
+		w["job"] = "restock"
+		w["phase"] = "idle"
+		w["task"] = {}
+		w["label"] = "waiting for stock"
+		return
 	if str(w["area"]) == "shop" and _mind_counter(w):
 		return
 	w["phase"] = "roam"
@@ -1518,8 +1530,14 @@ func _restock_room(piece: Dictionary, item: String) -> int:
 	var match_room := 0
 	var empty_room := 0
 	var remembered := false
+	var returned := false
 	for board in boards:
 		var listed := str(board.get("item", ""))
+		# A board the shaman emptied with Return stays empty until stocked by hand.
+		if bool(board.get("held", false)):
+			if listed == item:
+				returned = true
+			continue
 		var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
 		if listed == item:
 			remembered = true
@@ -1527,11 +1545,13 @@ func _restock_room(piece: Dictionary, item: String) -> int:
 			match_room += maxi(0, BOARD_LIMIT - used)
 		elif listed == "" and used == 0:
 			empty_room += BOARD_LIMIT
-	if str(display.get("item", "")) == item and int(display.get("target", 0)) > 0:
-		var gap := maxi(0, int(display.get("target", 0)) - have)
-		return mini(gap, match_room + empty_room)
 	if remembered:
 		return match_room
+	if returned:
+		return 0
+	if str(display.get("item", "")) == item and int(display.get("target", 0)) > 0:
+		var gap := maxi(0, int(display.get("target", 0)) - have)
+		return mini(gap, empty_room)
 	return 0
 
 func _next_shelf_for_box(w: Dictionary, box: Dictionary) -> Dictionary:
@@ -1667,7 +1687,7 @@ func _unload_carried_box(w: Dictionary, piece: Dictionary) -> int:
 	var item := str(box.get("item", ""))
 	var moved := 0
 	while int(box.get("qty", 0)) > 0 and _restock_room(piece, item) > 0:
-		if not _commit_shelf_item(piece, item):
+		if not _commit_shelf_item(piece, item, true):
 			break
 		box["qty"] = int(box["qty"]) - 1
 		moved += 1
@@ -2336,25 +2356,41 @@ func _plan() -> void:
 	var found: Array = []
 	planner_problems = []
 	var demand := _demand_map()
+	var asked: Dictionary = {}
+	var starter: Dictionary = {}
+	for goal in goals:
+		if bool(goal.get("starter", false)):
+			starter[str(goal["item"])] = true
+		else:
+			asked[str(goal["item"])] = true
+	for c in contracts:
+		if str(c["state"]) == "accepted":
+			asked[str(c["item"])] = true
 	for item in demand.keys():
 		var qty := int(demand[item])
 		var have := _count_base(str(item))
 		var pend := _pending(str(item))
 		if have + pend >= qty:
 			continue
+		# Shelf stock arrives in boxes, so a missing workshop for it is only worth showing for goals and contracts.
+		var quiet := (_bought_in_boxes(str(item)) or starter.has(str(item))) and not asked.has(str(item))
 		var recipe := _recipe_for_output(str(item))
 		if recipe.is_empty():
-			found.append("No recipe for %s." % item)
+			if not quiet:
+				found.append("No recipe for %s." % item)
 			continue
 		if _cycle(str(recipe["id"]), {}):
-			found.append("Recipe loop at %s." % recipe["id"])
+			if not quiet:
+				found.append("Recipe loop at %s." % recipe["id"])
 			continue
 		if not _recipe_unlocked(recipe):
-			found.append("Recipe not learned: %s." % recipe.get("name", recipe["id"]))
+			if not quiet:
+				found.append("Recipe not learned: %s." % recipe.get("name", recipe["id"]))
 			continue
 		var stations := _stations_for(str(recipe["station"]))
 		if stations.is_empty():
-			found.append("Missing station: %s." % recipe["station"])
+			if not quiet:
+				found.append("Missing station: %s." % recipe["station"])
 			continue
 		var station: Dictionary = stations[0]
 		station["station"]["repeat"] = str(recipe["id"])
@@ -2366,7 +2402,9 @@ func _plan() -> void:
 				continue
 			var sub_stations := _stations_for(str(sub["station"]))
 			if sub_stations.is_empty():
-				if not _recipe_unlocked(sub):
+				if quiet:
+					pass
+				elif not _recipe_unlocked(sub):
 					found.append("Recipe not learned: %s." % sub.get("name", sub["id"]))
 				else:
 					found.append("Missing station: %s." % sub["station"])
@@ -2375,6 +2413,9 @@ func _plan() -> void:
 			sub_stations[0]["station"]["repeat"] = str(sub["id"])
 			sub_stations[0]["station"]["cap"] = maxi(int(sub_stations[0]["station"].get("cap", 0)), need)
 	planner_problems = found
+
+func _bought_in_boxes(item: String) -> bool:
+	return str(content["items"].get(item, {}).get("cat", "")) == "product"
 
 func _demand_map() -> Dictionary:
 	var demand: Dictionary = {}
@@ -2551,7 +2592,6 @@ func start_day() -> String:
 	day_running = true
 	light_on = true
 	day_earned = 0
-	day_spent = 0
 	hours["open"] = int(DAY_OPEN_HOUR)
 	hours["close"] = int(DAY_CLOSE_HOUR)
 	hours["closed"] = false
@@ -2577,6 +2617,7 @@ func end_day(reason: String = "closed") -> String:
 		"reason": reason,
 	}
 	day_reports.append(report)
+	day_spent = 0
 	if reason == "nine":
 		_post("9:00 PM. The light goes out. Day %d took in %d gold." % [day_number, day_earned])
 	else:
@@ -2825,8 +2866,7 @@ func order_box(kind: String, qty: int = 1) -> Dictionary:
 	if cost > 0:
 		ledger.spend(cost)
 	gold_spent += cost
-	if day_running:
-		day_spent += cost
+	day_spent += cost
 	# Each copy is its own carton. They drop onto one pile instead of hiding inside a single box.
 	var stacked := false
 	var first_id := ""
@@ -2883,8 +2923,7 @@ func order_stock(item: String, qty: int = 1) -> Dictionary:
 	if cost > 0:
 		ledger.spend(cost)
 	gold_spent += cost
-	if day_running:
-		day_spent += cost
+	day_spent += cost
 	var received := _receive_cartons("stock", str(spec["name"]), qty, item)
 	_post_cartons(str(spec["name"]), qty, received)
 	return {"ok": true, "id": str(received["id"]), "stacked": bool(received["stacked"]), "qty": int(received["qty"]), "error": ""}
@@ -2904,8 +2943,7 @@ func order_stock_boxes(item: String, boxes: int = 1) -> Dictionary:
 	if cost > 0:
 		ledger.spend(cost)
 	gold_spent += cost
-	if day_running:
-		day_spent += cost
+	day_spent += cost
 	var first_id := ""
 	for _i in boxes:
 		var made := {
@@ -2972,6 +3010,7 @@ func stock_one(box_id: String, shelf_id: String) -> Dictionary:
 	box["qty"] = int(box["qty"]) - 1
 	var boards: Array = shelf["display"]["boards"]
 	var board: Dictionary = boards[int(spot["board"])]
+	board.erase("held")
 	if str(board.get("item", "")) == "":
 		board["item"] = item
 	board["pending"] = int(board.get("pending", 0)) + 1
@@ -3011,6 +3050,7 @@ func stock_board(box_id: String, shelf_id: String, board_i: int) -> Dictionary:
 	if used >= BOARD_LIMIT:
 		return {"ok": false, "error": "That shelf is full."}
 	box["qty"] = int(box["qty"]) - 1
+	board.erase("held")
 	if listed == "":
 		board["item"] = item
 	board["pending"] = int(board.get("pending", 0)) + 1
@@ -3043,6 +3083,7 @@ func return_board(shelf_id: String, board_i: int) -> Dictionary:
 	if not ledger.remove("loc:" + str(shelf["id"]), item, qty):
 		return {"ok": false, "error": "Those items are not on the shelf.", "qty": 0}
 	board["qty"] = 0
+	board["held"] = true
 	var spec: Dictionary = content["items"].get(item, {})
 	var name := str(spec.get("name", item))
 	var box := {
@@ -3129,11 +3170,14 @@ func _ensure_boards(piece: Dictionary) -> void:
 	for i in n:
 		if i < boards.size() and boards[i] is Dictionary:
 			var kept: Dictionary = boards[i]
-			fresh.append({
+			var row := {
 				"item": str(kept.get("item", "")),
 				"qty": int(kept.get("qty", 0)),
 				"pending": int(kept.get("pending", 0)),
-			})
+			}
+			if bool(kept.get("held", false)):
+				row["held"] = true
+			fresh.append(row)
 		else:
 			fresh.append({"item": "", "qty": 0, "pending": 0})
 	display["boards"] = fresh
@@ -3210,13 +3254,15 @@ func shelf_face(piece: Dictionary) -> String:
 		bits.append("%s:%d:%d" % [str(board.get("item", "")), int(board.get("qty", 0)), int(board.get("pending", 0))])
 	return ",".join(bits)
 
-func _open_slot(piece: Dictionary, item: String) -> Dictionary:
+func _open_slot(piece: Dictionary, item: String, skip_held: bool = false) -> Dictionary:
 	if not piece.has("display"):
 		return {}
 	var boards: Array = piece["display"].get("boards", [])
 	var empty_i := -1
 	for i in boards.size():
 		var board: Dictionary = boards[i]
+		if skip_held and bool(board.get("held", false)):
+			continue
 		var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
 		if str(board.get("item", "")) == item and used < BOARD_LIMIT:
 			return {"board": i, "slot": used}
@@ -3226,15 +3272,16 @@ func _open_slot(piece: Dictionary, item: String) -> Dictionary:
 		return {"board": empty_i, "slot": 0}
 	return {}
 
-func _commit_shelf_item(piece: Dictionary, item: String) -> bool:
+func _commit_shelf_item(piece: Dictionary, item: String, skip_held: bool = false) -> bool:
 	_ensure_boards(piece)
-	var spot := _open_slot(piece, item)
+	var spot := _open_slot(piece, item, skip_held)
 	if spot.is_empty():
 		return false
 	var added := ledger.add("loc:" + str(piece["id"]), item, 1)
 	if added <= 0:
 		return false
 	var board: Dictionary = piece["display"]["boards"][int(spot["board"])]
+	board.erase("held")
 	if str(board.get("item", "")) == "":
 		board["item"] = item
 	board["qty"] = int(board.get("qty", 0)) + added
@@ -4165,7 +4212,8 @@ func _can_pay_research(node: Dictionary) -> bool:
 	return true
 
 func _pay_research(node: Dictionary) -> void:
-	ledger.spend(int(node.get("gold", 0)))
+	if ledger.spend(int(node.get("gold", 0))):
+		day_spent += int(node.get("gold", 0))
 	for item in node.get("cost", {}).keys():
 		_consume_base(str(item), int(node["cost"][item]))
 
