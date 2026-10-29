@@ -1533,7 +1533,7 @@ func _take_box(box: Dictionary) -> void:
 		return
 	build_mode = false
 	if str(box.get("kind")) == "stock":
-		hud.toast("Carrying one box of %s ×%d. Tap a shelf to stock it." % [box["name"], int(box["qty"])])
+		hud.toast("Carrying one box of %s, %s. Tap a shelf to stock it." % [box["name"], session.box_mark(box)])
 	else:
 		hud.toast("Carrying one box. Tap the floor to place it. E sets it down.")
 
@@ -1864,7 +1864,9 @@ func _sync_deliveries() -> void:
 			_paint_stack(stack, box)
 		var tag := node.get_node_or_null("tag") as Label3D
 		if tag != null:
-			tag.text = "%s ×%d" % [box["name"], int(box["qty"])]
+			tag.text = str(box["name"])
+		if stack != null:
+			_refresh_box_count(stack, box)
 	for id in delivery_nodes.keys():
 		if not keep.has(id):
 			delivery_nodes[id].queue_free()
@@ -1902,6 +1904,7 @@ func _paint_stack(stack: Node, box: Dictionary) -> void:
 		_add_cardboard_box(step)
 		if i == want - 1:
 			_add_lid_sprite(step, box)
+			_add_count_labels(step, box)
 
 func _add_cardboard_box(step: Node3D) -> void:
 	var body := MeshInstance3D.new()
@@ -1920,6 +1923,48 @@ func _add_cardboard_box(step: Node3D) -> void:
 	lip.position = Vector3(0, 0.358, 0)
 	lip.material_override = _cardboard_material(Color(0.84, 0.67, 0.44))
 	step.add_child(lip)
+
+func _add_count_labels(step: Node3D, box: Dictionary) -> void:
+	# The carton body is 0.58 wide, 0.34 tall, 0.46 deep, centered at y 0.17.
+	# The count sits on every vertical face so it stays readable as you walk around.
+	var text: String = session.box_mark(box)
+	var faces := [
+		{"pos": Vector3(0, 0.23, 0.252), "yaw": 0.0},
+		{"pos": Vector3(0, 0.23, -0.252), "yaw": PI},
+		{"pos": Vector3(0.312, 0.23, 0), "yaw": -PI * 0.5},
+		{"pos": Vector3(-0.312, 0.23, 0), "yaw": PI * 0.5},
+	]
+	for i in faces.size():
+		var face: Dictionary = faces[i]
+		var mark := Label3D.new()
+		mark.name = "count_%d" % i
+		mark.text = text
+		mark.font_size = 48
+		mark.pixel_size = 0.0028
+		mark.outline_size = 14
+		mark.modulate = Color(0.18, 0.09, 0.05)
+		mark.outline_modulate = Color(0.98, 0.93, 0.82)
+		mark.position = face["pos"]
+		mark.rotation.y = float(face["yaw"])
+		mark.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		mark.shaded = false
+		mark.double_sided = false
+		mark.no_depth_test = false
+		mark.fixed_size = false
+		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		step.add_child(mark)
+
+func _refresh_box_count(stack: Node, box: Dictionary) -> void:
+	var text: String = session.box_mark(box)
+	_write_count(stack, text)
+
+func _write_count(node: Node, text: String) -> void:
+	for child in node.get_children():
+		if str(child.name).begins_with("count_") and child is Label3D:
+			(child as Label3D).text = text
+		_write_count(child, text)
 
 func _cardboard_material(tint: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()

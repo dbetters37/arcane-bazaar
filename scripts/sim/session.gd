@@ -54,6 +54,7 @@ var deliveries: Array = []
 var carried_box := ""
 var air_stock: Array = []
 const BOARD_LIMIT := 12
+const BOX_LIMIT := 12
 var day_reports: Array = []
 var switch_pos := Vector3(1.55, 0, -5.45)
 var price_overrides: Dictionary = {}
@@ -2187,6 +2188,101 @@ func furniture_kinds() -> Array:
 		out.append(str(kind))
 	return out
 
+func box_mark(box: Dictionary) -> String:
+	var cap := int(box.get("max", BOX_LIMIT))
+	if cap < 1:
+		cap = BOX_LIMIT
+	return "%d/%d" % [int(box.get("qty", 0)), cap]
+
+func _carton_room(box: Dictionary, kind: String, item: String) -> bool:
+	if bool(box.get("carried", false)):
+		return false
+	if str(box.get("kind", "")) != kind:
+		return false
+	if kind == "stock" and str(box.get("item", "")) != item:
+		return false
+	var cap := int(box.get("max", BOX_LIMIT))
+	if cap < 1:
+		cap = BOX_LIMIT
+	return int(box.get("qty", 0)) < cap
+
+func _receive_cartons(kind: String, label: String, qty: int, item: String = "") -> Dictionary:
+	var left := qty
+	var first_id := ""
+	var first_qty := 0
+	var stacked := false
+	var touched := 0
+	while left > 0:
+		var target: Dictionary = {}
+		for box in deliveries:
+			if _carton_room(box, kind, item):
+				target = box
+				break
+		if not target.is_empty():
+			var cap := int(target.get("max", BOX_LIMIT))
+			if cap < 1:
+				cap = BOX_LIMIT
+				target["max"] = cap
+			var take := mini(left, cap - int(target["qty"]))
+			target["qty"] = int(target["qty"]) + take
+			left -= take
+			touched += 1
+			if first_id == "":
+				first_id = str(target["id"])
+				first_qty = int(target["qty"])
+				stacked = true
+			continue
+		var put := mini(left, BOX_LIMIT)
+		var made := {
+			"id": _nid("box"),
+			"kind": kind,
+			"name": label,
+			"qty": put,
+			"max": BOX_LIMIT,
+			"pos": _dock_pos(),
+			"carried": false,
+		}
+		if item != "":
+			made["item"] = item
+		deliveries.append(made)
+		left -= put
+		touched += 1
+		if first_id == "":
+			first_id = str(made["id"])
+			first_qty = put
+	return {"id": first_id, "qty": first_qty, "stacked": stacked, "cartons": touched}
+
+func _post_cartons(label: String, qty: int, received: Dictionary) -> void:
+	if int(received.get("cartons", 1)) > 1:
+		_post("%s arrived in %d boxes by the front door." % [label, int(received["cartons"])])
+	elif bool(received.get("stacked", false)):
+		_post("%d more %s stacked on the box by the door." % [qty, label])
+	else:
+		_post("%s arrived in a box by the front door." % label)
+
+func _cap_loaded_box(box: Dictionary) -> void:
+	var cap := int(box.get("max", 0))
+	if cap < 1:
+		cap = BOX_LIMIT
+		box["max"] = cap
+	var overflow := int(box.get("qty", 0)) - cap
+	if overflow <= 0:
+		return
+	box["qty"] = cap
+	var spot: Vector3 = box["pos"]
+	var n := 1
+	while overflow > 0:
+		var put := mini(BOX_LIMIT, overflow)
+		overflow -= put
+		var extra: Dictionary = box.duplicate(true)
+		extra["id"] = _nid("box")
+		extra["qty"] = put
+		extra["max"] = BOX_LIMIT
+		extra["carried"] = false
+		extra["pos"] = Vector3(spot.x + float(n) * 1.15, 0, spot.z)
+		deliveries.append(extra)
+		n += 1
+
 func order_box(kind: String, qty: int = 1) -> Dictionary:
 	if qty < 1:
 		return {"ok": false, "error": "nothing to order"}
@@ -2205,22 +2301,9 @@ func order_box(kind: String, qty: int = 1) -> Dictionary:
 	gold_spent += cost
 	if day_running:
 		day_spent += cost
-	for box in deliveries:
-		if str(box["kind"]) == kind and not bool(box["carried"]):
-			box["qty"] = int(box["qty"]) + qty
-			_post("%d more %s stacked on the box by the door." % [qty, spec["name"]])
-			return {"ok": true, "id": str(box["id"]), "stacked": true, "qty": int(box["qty"]), "error": ""}
-	var box := {
-		"id": _nid("box"),
-		"kind": kind,
-		"name": str(spec["name"]),
-		"qty": qty,
-		"pos": _dock_pos(),
-		"carried": false,
-	}
-	deliveries.append(box)
-	_post("%s arrived in a box by the front door." % spec["name"])
-	return {"ok": true, "id": str(box["id"]), "stacked": false, "qty": qty, "error": ""}
+	var received := _receive_cartons(kind, str(spec["name"]), qty)
+	_post_cartons(str(spec["name"]), qty, received)
+	return {"ok": true, "id": str(received["id"]), "stacked": bool(received["stacked"]), "qty": int(received["qty"]), "error": ""}
 
 func stock_kinds() -> Array:
 	var out: Array = []
@@ -2250,23 +2333,9 @@ func order_stock(item: String, qty: int = 1) -> Dictionary:
 	gold_spent += cost
 	if day_running:
 		day_spent += cost
-	for box in deliveries:
-		if str(box.get("kind")) == "stock" and str(box.get("item")) == item and not bool(box["carried"]):
-			box["qty"] = int(box["qty"]) + qty
-			_post("%d more %s stacked on the box by the door." % [qty, spec["name"]])
-			return {"ok": true, "id": str(box["id"]), "stacked": true, "qty": int(box["qty"]), "error": ""}
-	var box := {
-		"id": _nid("box"),
-		"kind": "stock",
-		"item": item,
-		"name": str(spec["name"]),
-		"qty": qty,
-		"pos": _dock_pos(),
-		"carried": false,
-	}
-	deliveries.append(box)
-	_post("%s arrived in a box by the front door." % spec["name"])
-	return {"ok": true, "id": str(box["id"]), "stacked": false, "qty": qty, "error": ""}
+	var received := _receive_cartons("stock", str(spec["name"]), qty, item)
+	_post_cartons(str(spec["name"]), qty, received)
+	return {"ok": true, "id": str(received["id"]), "stacked": bool(received["stacked"]), "qty": int(received["qty"]), "error": ""}
 
 func restock_shelf(box_id: String, shelf_id: String) -> Dictionary:
 	var box := get_delivery(box_id)
@@ -2523,6 +2592,7 @@ func grab_box(id: String) -> String:
 			"kind": str(box["kind"]),
 			"name": str(box["name"]),
 			"qty": 1,
+			"max": int(box.get("max", BOX_LIMIT)),
 			"pos": box["pos"],
 			"carried": true,
 		}
@@ -4321,6 +4391,7 @@ func _apply_save(data: Dictionary) -> void:
 		var box: Dictionary = row.duplicate(true)
 		box["pos"] = _v3(row["pos"])
 		deliveries.append(box)
+		_cap_loaded_box(box)
 	price_overrides = data.get("price_overrides", {})
 	markups = data.get("markups", {})
 	perks = data.get("perks", {})

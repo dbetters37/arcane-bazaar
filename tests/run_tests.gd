@@ -499,6 +499,7 @@ func _storefront(session_script) -> void:
 	expect(bool(stock.get("ok", false)), "charm stock can be ordered (%s)" % str(stock.get("error", "")))
 	var more: Dictionary = buyer.order_stock("wooden_charm", 2)
 	expect(bool(more.get("stacked", false)) and int(more.get("qty", 0)) == 6, "more stock stacks on the same box")
+	expect(buyer.box_mark(buyer.get_delivery(str(stock["id"]))) == "6/12", "the side of the box reads how full it is")
 	expect(buyer.ledger.gold == purse - buyer.wholesale_price("wooden_charm") * 6, "stock is charged at wholesale")
 	expect(buyer.grab_box(str(stock["id"])) == "ok", "the stock box can be picked up")
 	var unloaded: Dictionary = buyer.restock_shelf(str(stock["id"]), buyer.shelf_id)
@@ -522,12 +523,46 @@ func _storefront(session_script) -> void:
 	boards.new_game("kitsune")
 	boards.ledger.gold = 500
 	var pack: Dictionary = boards.order_stock("wooden_charm", 18)
+	expect(boards.box_mark(boards.get_delivery(str(pack["id"]))) == "12/12", "a box stops at twelve and the side reads 12/12")
+	expect(boards.deliveries.size() == 2, "eighteen charms arrive as two boxes")
+	var spare := ""
+	for box in boards.deliveries:
+		if str(box["id"]) != str(pack["id"]):
+			spare = str(box["id"])
+			expect(boards.box_mark(box) == "6/12", "the second box holds the rest, 6/12")
 	expect(boards.grab_box(str(pack["id"])) == "ok", "the charm box is the one box being carried")
 	var spread: Dictionary = boards.restock_shelf(str(pack["id"]), boards.shelf_id)
-	expect(int(spread.get("moved", 0)) == 18, "eighteen charms fill one shelf and spill to the next")
+	expect(int(spread.get("moved", 0)) == 12, "the full box fills the first shelf")
+	expect(boards.carried_box == "", "the emptied box leaves the hands free")
+	expect(boards.grab_box(spare) == "ok", "the second charm box is picked up next")
+	var spill: Dictionary = boards.restock_shelf(spare, boards.shelf_id)
+	expect(int(spill.get("moved", 0)) == 6, "the rest of the charms stock the next shelf")
 	var row: Dictionary = boards.get_piece(boards.shelf_id)
 	expect(int(row["display"]["boards"][0]["qty"]) == 12, "one shelf stops at twelve")
 	expect(int(row["display"]["boards"][1]["qty"]) == 6 and str(row["display"]["boards"][1]["item"]) == "wooden_charm", "the rest starts the next shelf of the same item")
+	var marked = session_script.new()
+	marked.new_game("kitsune")
+	marked.ledger.gold = 400
+	var eight: Dictionary = marked.order_stock("wooden_charm", 8)
+	expect(marked.box_mark(marked.get_delivery(str(eight["id"]))) == "8/12", "eight charms in a box of twelve read 8/12")
+	var topped: Dictionary = marked.order_stock("wooden_charm", 8)
+	expect(bool(topped.get("stacked", false)) and int(topped.get("qty", 0)) == 12, "an open box fills to twelve before another box starts")
+	expect(marked.deliveries.size() == 2, "the overflow is its own box")
+	var leftover := 0
+	for box in marked.deliveries:
+		if str(box["id"]) != str(eight["id"]):
+			leftover = int(box["qty"])
+	expect(leftover == 4, "four charms are left in the new box")
+	var fittings: Dictionary = marked.order_box("shelf", 14)
+	expect(int(fittings.get("qty", 0)) == 12 and marked.deliveries.size() == 4, "a fixture order also stops at twelve per box")
+	marked.deliveries[0]["qty"] = 15
+	marked.deliveries[0].erase("max")
+	var path := "/tmp/shaman-shop-box.json"
+	expect(marked.save_to(path), "the overfull box can be saved")
+	var restored = session_script.new()
+	expect(restored.load_from(path) == "ok", "the overfull box loads")
+	expect(restored.deliveries.size() == 5, "a saved box above twelve splits on load")
+	expect(restored.box_mark(restored.deliveries[0]) == "12/12", "the loaded box reads 12/12")
 	var pots: Dictionary = boards.order_stock("healing_potion", 3)
 	expect(boards.grab_box(str(pots["id"])) == "ok", "the next box is picked up only after the hands are empty")
 	expect(int(boards.restock_shelf(str(pots["id"]), boards.shelf_id).get("moved", 0)) == 3, "a new item takes an empty shelf")
@@ -544,7 +579,7 @@ func _storefront(session_script) -> void:
 	expect(fly.grab_box(str(carton["id"])) == "ok", "the animation box is carried")
 	var launched: Dictionary = fly.stock_one(fly.carried_box, fly.shelf_id)
 	expect(bool(launched.get("ok", false)), "one item leaves the box (%s)" % str(launched.get("error", "")))
-	expect(int(fly.get_delivery(fly.carried_box)["qty"]) == 1, "the box keeps the item that has not left yet")
+	expect(fly.box_mark(fly.get_delivery(fly.carried_box)) == "1/12", "the side count drops as an item leaves the box")
 	expect(fly.ledger.count("loc:" + fly.shelf_id, "wooden_charm") == 0, "the charm is in the air before it lands")
 	fly.land_stock(str(launched["token"]))
 	expect(fly.ledger.count("loc:" + fly.shelf_id, "wooden_charm") == 1, "the charm lands on the shelf")
