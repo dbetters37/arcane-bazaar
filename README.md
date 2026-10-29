@@ -33,18 +33,18 @@ Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 sp
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.37 (code 40). It targets Android 10 and newer, landscape, and does not request network permission. Code 40 installs over the 1.2.36 build.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.38 (code 41). It targets Android 10 and newer, landscape, and does not request network permission. Code 41 installs over the 1.2.37 build. The 1.2.36 and 1.2.37 builds could not load the game screen because the HUD script failed to compile; 1.2.38 fixes that.
 
-Download: [ShamanShop-1.2.37.apk](https://gofile.io/d/6IvnDMSd)
+Download: [ShamanShop-1.2.38.apk](https://gofile.io/d/Iix61Og4)
 
-On the phone, open that page, tap **ShamanShop-1.2.37.apk**, then **Download**. The file name has to be the one with 1.2.37 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.37`. If it still says an older version, the old install is the one running. A new game starts with 1000 gold. Tap a display and a number pops up on each shelf. With a box in hand, that number stocks the shelf. With empty hands, Return beside a numbered shelf boxes those items into your hands.
+On the phone, open that page, tap **ShamanShop-1.2.38.apk**, then **Download**. The file name has to be the one with 1.2.38 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.38`. If it still says an older version, the old install is the one running. A new game starts with 1000 gold. Tap a display and a number pops up on each shelf. With a box in hand, that number stocks the shelf. With empty hands, Return beside a numbered shelf boxes those items into your hands.
 
-The file is 332,877,754 bytes. SHA-256 `58190b472460aa2761d4c688b55e6e87b1028f6f815f3344915829350a528d72`. Gofile's MD5 of the stored file is `8d4faacc894c02943941c1ab0308511a`, which matches this export.
+The file is 332,888,999 bytes. SHA-256 `bf62f41c34dc446edb2d774a88cfe6a20d7971537d373e0daa06fc27a91589e4`. Gofile's MD5 of the stored file is `36039563e68632fd92741ef7895475e7`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.37.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.38.apk
 ```
 
 ## Tests
@@ -53,7 +53,13 @@ godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.37.apk
 tools/run_tests.sh
 ```
 
-That runs the Meshy dry-run checks, the simulation suite, and a headless world smoke test. The simulation suite covers the shop loop: sigil, harvest, craft, shelf, sale, a second spirit, full storage, blocked routes, save/load during a craft, contracts, research planning, cameras, and a meadow fight plus a defeat retreat.
+That runs the Meshy dry-run checks, the simulation suite, and a headless world smoke test. Run the smoke test after any HUD or world change: the simulation suite never loads those scripts, so it cannot catch a HUD compile error.
+
+`tests/playtest_days.gd` plays ten shop days through the same calls the screen uses and prints one line per day, with sales, empty-handed customers, stockouts, stuck spirits, and where the boxes ended up:
+
+```bash
+godot --headless --path . -s res://tests/playtest_days.gd
+``` The simulation suite covers the shop loop: sigil, harvest, craft, shelf, sale, a second spirit, full storage, blocked routes, save/load during a craft, contracts, research planning, cameras, and a meadow fight plus a defeat retreat.
 
 ## Meshy
 

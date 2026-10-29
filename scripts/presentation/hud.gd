@@ -118,7 +118,7 @@ func _level_button() -> void:
 	level_button.offset_bottom = 28
 	level_button.custom_minimum_size = Vector2(116, 56)
 	level_button.pressed.connect(func() -> void:
-		var level := session.raise_level()
+		var level: int = session.raise_level()
 		if session.grants_pending > 0 and level == 2:
 			toast("Shop level 2. Choose a second spirit. They restock the displays.")
 		else:

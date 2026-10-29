@@ -213,10 +213,33 @@ func _go() -> void:
 		quit(1)
 		return
 	world._resolve_pick(pick2, shelf["pos"])
+	await process_frame
+	if not world.hud.shelf_numbers.visible or world.hud.shelf_rows.size() != 3:
+		print("SMOKE_FAIL tapping a shelf with a box did not show its three numbers")
+		quit(1)
+		return
+	if not await _press_in(world.hud.shelf_numbers, "1"):
+		print("SMOKE_FAIL shelf number 1 button")
+		quit(1)
+		return
+	for i in 900:
+		if game.session.ledger.count("loc:" + game.session.shelf_id, "wooden_charm") >= before_n + 2:
+			break
+		await process_frame
 	if game.session.ledger.count("loc:" + game.session.shelf_id, "wooden_charm") < before_n + 2:
 		print("SMOKE_FAIL shelf was not restocked")
 		quit(1)
 		return
+	if game.session.carried_box != "":
+		game.session.drop_carried(shelf["pos"] + Vector3(1.6, 0, 1.6))
+	world._resolve_pick(pick2, shelf["pos"])
+	await process_frame
+	var back := _button_named(world.hud.shelf_numbers, "Return")
+	if back == null or not back.visible:
+		print("SMOKE_FAIL empty hands did not offer Return on the stocked shelf")
+		quit(1)
+		return
+	world.hud.close_shelf_numbers()
 	world.piece_sig = ""
 	world._sync_pieces()
 	await process_frame
@@ -240,6 +263,14 @@ func _named_prefix(node: Node, prefix: String) -> int:
 
 func _press(world, text: String) -> bool:
 	var button := _button_named(world.hud, text)
+	if button == null:
+		return false
+	button.pressed.emit()
+	await process_frame
+	return true
+
+func _press_in(parent: Node, text: String) -> bool:
+	var button := _button_named(parent, text)
 	if button == null:
 		return false
 	button.pressed.emit()
