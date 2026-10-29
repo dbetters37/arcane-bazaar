@@ -657,7 +657,7 @@ func _catalog() -> void:
 	tabs.add_theme_constant_override("separation", 10)
 	catalog.add_child(tabs)
 	catalog_tab_buttons["restock"] = _catalog_tab_button(tabs, "Restock", "restock")
-	catalog_tab_buttons["shelves"] = _catalog_tab_button(tabs, "Shelves", "shelves")
+	catalog_tab_buttons["shelves"] = _catalog_tab_button(tabs, "Display", "shelves")
 	catalog_tab_buttons["furniture"] = _catalog_tab_button(tabs, "Furniture", "furniture")
 	var close := _small("Close", func() -> void: catalog.visible = false)
 	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -705,9 +705,9 @@ func _paint_catalog_tabs() -> void:
 	if catalog_tab == "restock":
 		catalog_blurb.text = "Restock. These goods arrive in a box. Carry it to a shelf and unload it."
 	elif catalog_tab == "shelves":
-		catalog_blurb.text = "Shelves. These hold goods, and stock sits on the boards."
+		catalog_blurb.text = "Display. These hold goods, and stock sits on the boards."
 	else:
-		catalog_blurb.text = "Furniture. Counters and fittings. Shelves are their own tab."
+		catalog_blurb.text = "Furniture. Counters and fittings. Display is its own tab."
 
 func _toggle_catalog() -> void:
 	catalog.visible = not catalog.visible

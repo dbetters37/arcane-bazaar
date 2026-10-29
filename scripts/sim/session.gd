@@ -2438,7 +2438,7 @@ func shelves_kinds() -> Array:
 	return holders
 
 func furniture_kinds() -> Array:
-	# Shop fittings that do not display goods. Holders live on the Shelves tab.
+	# Shop fittings that do not display goods. Holders live on the Display tab.
 	# Walls, doors, and work stations stay on the build list.
 	var want: Array = ["counter", "register", "storage", "light", "furniture", "decor", "sign"]
 	var allowed := {}

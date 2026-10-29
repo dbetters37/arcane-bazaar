@@ -424,7 +424,7 @@ func _storefront(session_script) -> void:
 	var shelves: Array = shop.shelves_kinds()
 	var furniture: Array = shop.furniture_kinds()
 	expect(goods.has("wooden_charm") and not goods.has("wood"), "restock goods are the products, not raw materials")
-	expect(shelves.size() == 3 and shelves[0] == "shelf" and shelves[1] == "short_shelf" and shelves[2] == "display", "the shelves tab is every piece that holds goods")
+	expect(shelves.size() == 3 and shelves[0] == "shelf" and shelves[1] == "short_shelf" and shelves[2] == "display", "the display tab is every piece that holds goods")
 	expect(furniture.has("counter") and furniture.has("decor") and not furniture.has("shelf") and not furniture.has("short_shelf"), "furniture is the fittings, and shelves stay on their own tab")
 	var icons = load("res://scripts/presentation/box_icons.gd").new()
 	var charm_tex: ImageTexture = icons.texture_for({"kind": "stock", "item": "wooden_charm"})
