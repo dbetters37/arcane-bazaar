@@ -4903,7 +4903,7 @@ func add_shop_xp(amount: int) -> void:
 		shop_level += 1
 		grants_pending += 1
 		guard += 1
-		_post("The shop reached level %d. Choose a spirit at the sanctuary." % shop_level)
+		_post("The shop reached level %d. Choose a spirit to join you." % shop_level)
 
 func _xp_need() -> int:
 	return 30 + (shop_level - 1) * 18
@@ -4937,7 +4937,7 @@ func raise_level() -> int:
 	shop_level += 1
 	if owned.size() < spirits.size():
 		grants_pending += 1
-		_post("The shop reached level %d. Choose a spirit. The second one restocks the displays." % shop_level)
+		_post("The shop reached level %d. Choose a spirit to join you." % shop_level)
 	else:
 		_post("The shop reached level %d." % shop_level)
 	return shop_level

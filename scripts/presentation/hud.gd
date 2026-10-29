@@ -34,6 +34,28 @@ var shelf_numbers: Control
 var shelf_number_id := ""
 var shelf_number_sig := ""
 var shelf_rows: Array = []
+var spirit_picker: Panel
+var spirit_grid: GridContainer
+var spirit_title: Label
+var spirit_blurb: Label
+var spirit_sig := ""
+var spirit_later_level := -1
+var spirit_button: Button
+
+const PERK_WORDS := {
+	"shop_charm": "Charms customers",
+	"shop_speed": "Faster checkout",
+	"haul_speed": "Faster hauling",
+	"forge_speed": "Faster forging",
+	"craft_quality": "Better crafts",
+	"alchemy_speed": "Faster potions",
+	"herb_speed": "Faster herb picking",
+	"mine_speed": "Faster mining",
+	"harvest_speed": "Faster harvesting",
+	"research_speed": "Faster research",
+	"refund_chance": "Saves materials",
+	"combat_damage": "Hits harder",
+}
 
 func setup(owner) -> void:
 	world = owner
@@ -53,6 +75,7 @@ func setup(owner) -> void:
 	_touch()
 	_edit_ui()
 	_shelf_numbers()
+	_spirit_picker()
 	toast_label = Label.new()
 	toast_label.position = Vector2(24, 640)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -119,12 +142,184 @@ func _level_button() -> void:
 	level_button.custom_minimum_size = Vector2(116, 56)
 	level_button.pressed.connect(func() -> void:
 		var level: int = session.raise_level()
-		if session.grants_pending > 0 and level == 2:
-			toast("Shop level 2. Choose a second spirit. They restock the displays.")
-		else:
-			toast("Shop level %d." % level)
+		toast("Shop level %d." % level)
 	)
 	add_child(level_button)
+	spirit_button = Button.new()
+	spirit_button.text = "Choose spirit"
+	spirit_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	spirit_button.offset_left = -172
+	spirit_button.offset_top = 124
+	spirit_button.offset_right = -16
+	spirit_button.offset_bottom = 172
+	spirit_button.visible = false
+	spirit_button.modulate = Color(1.0, 0.86, 0.5)
+	spirit_button.pressed.connect(open_spirit_picker)
+	add_child(spirit_button)
+
+func _spirit_picker() -> void:
+	spirit_picker = Panel.new()
+	spirit_picker.set_anchors_preset(Control.PRESET_FULL_RECT)
+	spirit_picker.offset_left = 24 + MoveStick.PAD + 16
+	spirit_picker.offset_top = 92
+	spirit_picker.offset_right = -16
+	spirit_picker.offset_bottom = -116
+	spirit_picker.visible = false
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.11, 0.09, 0.08, 1)
+	panel_style.set_corner_radius_all(8)
+	spirit_picker.add_theme_stylebox_override("panel", panel_style)
+	add_child(spirit_picker)
+	spirit_title = Label.new()
+	spirit_title.position = Vector2(16, 8)
+	spirit_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spirit_title.add_theme_font_size_override("font_size", 22)
+	spirit_title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	spirit_picker.add_child(spirit_title)
+	spirit_blurb = Label.new()
+	spirit_blurb.position = Vector2(16, 44)
+	spirit_blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spirit_blurb.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	spirit_picker.add_child(spirit_blurb)
+	var later := _small("Later", close_spirit_picker)
+	later.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	later.offset_left = -108
+	later.offset_top = 12
+	later.offset_right = -16
+	later.offset_bottom = 56
+	spirit_picker.add_child(later)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 12
+	scroll.offset_top = 76
+	scroll.offset_right = -12
+	scroll.offset_bottom = -12
+	spirit_picker.add_child(scroll)
+	spirit_grid = GridContainer.new()
+	spirit_grid.columns = 4
+	spirit_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spirit_grid.add_theme_constant_override("h_separation", 12)
+	spirit_grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(spirit_grid)
+
+func open_spirit_picker() -> void:
+	if session.grants_pending <= 0:
+		return
+	catalog.visible = false
+	close_shelf_numbers()
+	spirit_sig = ""
+	spirit_picker.visible = true
+	_refresh_spirit_picker()
+
+func close_spirit_picker() -> void:
+	spirit_later_level = int(session.shop_level)
+	spirit_picker.visible = false
+
+func _refresh_spirit_picker() -> void:
+	if spirit_picker == null:
+		return
+	var pending := int(session.grants_pending)
+	if pending > 0 and not spirit_picker.visible and int(session.shop_level) != spirit_later_level:
+		open_spirit_picker()
+		return
+	spirit_button.visible = pending > 0 and not spirit_picker.visible
+	if spirit_button.visible:
+		spirit_button.text = "Choose spirit" if pending == 1 else "Choose spirits (%d)" % pending
+	if not spirit_picker.visible:
+		return
+	if pending <= 0:
+		spirit_picker.visible = false
+		return
+	var width := get_viewport().get_visible_rect().size.x
+	spirit_grid.columns = 2 if width < 900.0 else 4
+	var sig := "%d:%d:%d" % [pending, session.owned.size(), int(session.shop_level)]
+	if sig == spirit_sig:
+		return
+	spirit_sig = sig
+	spirit_title.text = "Shop level %d. Choose a spirit to join you." % int(session.shop_level)
+	if session.owned.size() == 1:
+		spirit_blurb.text = "Your second spirit works in the shop and restocks the displays from boxes."
+	else:
+		spirit_blurb.text = "New spirits join you in the meadow. You can change their job in the Ledger."
+	if pending > 1:
+		spirit_blurb.text += "  %d choices waiting." % pending
+	for child in spirit_grid.get_children():
+		spirit_grid.remove_child(child)
+		child.queue_free()
+	for id in session.spirits.keys():
+		if session.owned.has(id):
+			continue
+		spirit_grid.add_child(_spirit_card(str(id)))
+
+func spirit_perks(spirit_id: String) -> String:
+	var bonuses: Dictionary = session.spirits[spirit_id].get("bonuses", {})
+	var bits: PackedStringArray = []
+	var keys: Array = bonuses.keys()
+	keys.sort_custom(func(a, b) -> bool: return float(bonuses[a]) > float(bonuses[b]))
+	for key in keys:
+		var value := float(bonuses[key])
+		if value <= 0.0 or bits.size() >= 3:
+			continue
+		if str(key) == "carry_bonus":
+			bits.append("Carries %d more" % int(value))
+		elif PERK_WORDS.has(str(key)):
+			bits.append("%s +%d%%" % [PERK_WORDS[str(key)], int(round(value * 100.0))])
+	return ", ".join(bits)
+
+func _spirit_card(spirit_id: String) -> Panel:
+	var spec: Dictionary = session.spirits[spirit_id]
+	var card := _order_card()
+	card.custom_minimum_size = Vector2(212, 252)
+	var box := VBoxContainer.new()
+	box.position = Vector2(10, 8)
+	box.custom_minimum_size = Vector2(192, 236)
+	box.size = Vector2(192, 236)
+	box.add_theme_constant_override("separation", 4)
+	card.add_child(box)
+	var name_label := Label.new()
+	name_label.text = str(spec.get("name", spirit_id))
+	name_label.add_theme_font_size_override("font_size", 19)
+	name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	box.add_child(name_label)
+	var kind := Label.new()
+	kind.text = "%s  ·  %s" % [str(spec.get("element", "")).capitalize(), str(spec.get("role", "")).capitalize()]
+	kind.add_theme_font_size_override("font_size", 13)
+	kind.add_theme_color_override("font_color", _element_color(str(spec.get("element", ""))))
+	box.add_child(kind)
+	var summary := Label.new()
+	summary.text = str(spec.get("summary", ""))
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.custom_minimum_size = Vector2(192, 0)
+	summary.max_lines_visible = 4
+	summary.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	summary.add_theme_font_size_override("font_size", 13)
+	summary.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
+	box.add_child(summary)
+	var perks := Label.new()
+	perks.text = spirit_perks(spirit_id)
+	perks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	perks.custom_minimum_size = Vector2(192, 0)
+	perks.add_theme_font_size_override("font_size", 13)
+	perks.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	box.add_child(perks)
+	var choose := _small("Choose", _pick_spirit.bind(spirit_id))
+	choose.custom_minimum_size = Vector2(192, 40)
+	box.add_child(choose)
+	return card
+
+func _element_color(element: String) -> Color:
+	match element:
+		"fire":
+			return Color(1.0, 0.55, 0.35)
+		"water":
+			return Color(0.45, 0.75, 1.0)
+		"earth":
+			return Color(0.72, 0.85, 0.45)
+		"light":
+			return Color(1.0, 0.92, 0.55)
+		"shadow":
+			return Color(0.75, 0.62, 0.95)
+	return Color(0.85, 0.82, 0.78)
 
 func _shelf_numbers() -> void:
 	shelf_numbers = Control.new()
@@ -515,6 +710,7 @@ func refresh() -> void:
 	_refresh_catalog()
 	_refresh_report()
 	_layout_shelf_numbers()
+	_refresh_spirit_picker()
 
 func _refresh_build() -> void:
 	var show_build: bool = world.build_mode
@@ -1012,7 +1208,17 @@ func _set_district(wid: String, district: LineEdit) -> void:
 	session.set_worker_district(wid, district.text.strip_edges())
 
 func _pick_spirit(sid: String) -> void:
-	toast_text(session.choose_spirit(sid))
+	var second: bool = session.owned.size() == 1
+	var res: String = session.choose_spirit(sid)
+	var name := str(session.spirits.get(sid, {}).get("name", sid))
+	if res != "ok":
+		toast(res)
+	elif second:
+		toast("%s joins the shop and restocks the displays." % name)
+	else:
+		toast("%s joins you in the meadow." % name)
+	spirit_sig = ""
+	_refresh_spirit_picker()
 
 func _apply_station(pid: String, recipe: LineEdit, cap: SpinBox) -> void:
 	toast_text(session.set_station_job(pid, recipe.text.strip_edges(), int(cap.value)))

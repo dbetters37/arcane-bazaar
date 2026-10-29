@@ -265,6 +265,51 @@ func _go() -> void:
 		print("SMOKE_FAIL stocked charms are not sitting on the shelf ", shown)
 		quit(1)
 		return
+	if not await _press(world, "Level"):
+		print("SMOKE_FAIL Level button")
+		quit(1)
+		return
+	await process_frame
+	if not world.hud.spirit_picker.visible:
+		print("SMOKE_FAIL leveling up did not open the spirit picker")
+		quit(1)
+		return
+	var choices := 0
+	for card in world.hud.spirit_grid.get_children():
+		if _button_named(card, "Choose") != null:
+			choices += 1
+	if choices != game.session.spirits.size() - game.session.owned.size():
+		print("SMOKE_FAIL spirit picker shows ", choices, " choices")
+		quit(1)
+		return
+	if not await _press_in(world.hud.spirit_grid, "Choose"):
+		print("SMOKE_FAIL spirit Choose button")
+		quit(1)
+		return
+	await process_frame
+	if game.session.owned.size() != 2 or game.session.grants_pending != 0 or world.hud.spirit_picker.visible:
+		print("SMOKE_FAIL choosing a spirit ", game.session.owned, " pending ", game.session.grants_pending, " open ", world.hud.spirit_picker.visible)
+		quit(1)
+		return
+	var hired: Dictionary = game.session.get_worker_by_spirit(str(game.session.owned[1]))
+	if str(hired.get("role", "")) != "restock":
+		print("SMOKE_FAIL the second spirit is not a restocker ", hired.get("role", ""))
+		quit(1)
+		return
+	if not await _press(world, "Level"):
+		print("SMOKE_FAIL Level button again")
+		quit(1)
+		return
+	await process_frame
+	if not world.hud.spirit_picker.visible or not await _press_in(world.hud.spirit_picker, "Later"):
+		print("SMOKE_FAIL the next level did not offer a spirit")
+		quit(1)
+		return
+	await process_frame
+	if world.hud.spirit_picker.visible or not world.hud.spirit_button.visible:
+		print("SMOKE_FAIL Later did not leave a Choose spirit button")
+		quit(1)
+		return
 	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)
 
