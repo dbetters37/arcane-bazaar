@@ -109,7 +109,7 @@ func _ledger_roundtrip(session_script) -> void:
 	var spirit_at: Vector3 = s.workers[0]["pos"]
 	expect(spirit_at.distance_to(s.player_pos) > 2.0, "the starting spirit is not standing on the player")
 	expect(spirit_at.z < float(counter["pos"].z) - 0.4, "the starting spirit stands behind the counter")
-	expect(s.ledger.gold == 220, "starting gold")
+	expect(s.ledger.gold == 1000, "starting gold")
 	expect(s.get_piece(s.portal_id)["kind"] == "impossible_door", "meadow door exists")
 	var portal_at: Vector3 = s.get_piece(s.portal_id)["pos"]
 	var back_wall := -999.0

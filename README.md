@@ -16,7 +16,7 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 
 ### Play
 
-1. New game, and choose the first spirit. That spirit stands behind the counter, using their Shaman Impact model, and checks customers out. The other twenty-three stay locked until the shop levels up. A spirit you hire later appears at the sanctuary.
+1. New game, and choose the first spirit. You start with 1000 gold. That spirit stands behind the counter, using their Shaman Impact model, and checks customers out. The other twenty-three stay locked until the shop levels up. A spirit you hire later appears at the sanctuary.
 2. The Door button opens the nearest door. The front door swings. The glowing door, set into the back wall of the shop, and the matching door in the meadow take you through. Press E when you are standing at one.
 3. Press B, pick Wood sigil, Sawmill, and Woodworking bench, and place them in the meadow. V switches between third-person and isometric. G toggles grid snap. R rotates the ghost. Click to place.
 4. The spirit harvests, the sawmill turns wood into planks, the bench turns planks into wooden charms, and restock carries charms to the shelf.
@@ -33,18 +33,18 @@ Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 sp
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.31 (code 34). It targets Android 10 and newer, landscape, and does not request network permission. Code 34 installs over the 1.2.30 build.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.32 (code 35). It targets Android 10 and newer, landscape, and does not request network permission. Code 35 installs over the 1.2.31 build.
 
-Download: [ShamanShop-1.2.31.apk](https://gofile.io/d/QZ3ktQFl)
+Download: [ShamanShop-1.2.32.apk](https://gofile.io/d/WwCWWSa3)
 
-On the phone, open that page, tap **ShamanShop-1.2.31.apk**, then **Download**. The file name has to be the one with 1.2.31 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.31`. If it still says an older version, the old install is the one running.
+On the phone, open that page, tap **ShamanShop-1.2.32.apk**, then **Download**. The file name has to be the one with 1.2.32 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.32`. If it still says an older version, the old install is the one running. A new game starts with 1000 gold.
 
-The file is 332,854,202 bytes. SHA-256 `09f809e6355e5f3a42e06b408494ecfaf81bb494b7a05e9144e6bdc8cac38b6b`. Gofile's MD5 of the stored file is `60af6ec56bb3fb7e5788aee6000becea`, which matches this export.
+The file is 332,854,246 bytes. SHA-256 `b098a74e8bb87ffd12edec29341dee2372042ea5a5ebc8593aa01c57b12c446e`. Gofile's MD5 of the stored file is `db8d69e88e7d954005f3287b3c48b92f`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.31.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.32.apk
 ```
 
 ## Tests
