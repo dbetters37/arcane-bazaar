@@ -18,6 +18,7 @@ var rng := RandomNumberGenerator.new()
 
 var pieces: Array = []
 var sigils: Array = []
+var plants: Array = []
 var workers: Array = []
 var customers: Array = []
 var goals: Array = []
@@ -57,6 +58,7 @@ var edit_active := false
 var edit_snapshot: Array = []
 const BOARD_LIMIT := 12
 const BOX_LIMIT := 12
+const FORAGE_KEEP := 12
 # One carton is 0.40 tall and rests on the shop floor (the floor tile tops out at 0.20).
 # A column holds six, which fills the wall height, then the next column starts beside it.
 const CARTON_H := 0.40
@@ -199,6 +201,7 @@ func new_game(spirit_id: String) -> String:
 func _reset() -> void:
 	pieces.clear()
 	sigils.clear()
+	plants.clear()
 	workers.clear()
 	customers.clear()
 	goals.clear()
@@ -303,6 +306,7 @@ func _build_starter() -> void:
 	checkpoint = {"area": "meadow", "pos": Vector3(-10, 0, -6), "floor": 0}
 	player_pos = Vector3(0, 0, 0)
 	view_area = "shop"
+	_seed_plants()
 
 func tick(dt: float) -> void:
 	if not started or edit_active:
@@ -1065,6 +1069,14 @@ func _regen(dt: float) -> void:
 			if float(node["regen_t"]) >= float(sigil["regen"]):
 				node["regen_t"] = 0.0
 				node["amount"] = int(node["amount"]) + 1
+	for plant in plants:
+		if int(plant["amount"]) >= int(plant["max"]):
+			plant["regen_t"] = 0.0
+			continue
+		plant["regen_t"] = float(plant["regen_t"]) + dt
+		if float(plant["regen_t"]) >= float(plant["regen"]):
+			plant["regen_t"] = 0.0
+			plant["amount"] = int(plant["amount"]) + 1
 
 # --- spirits / workforce ---------------------------------------------------
 
@@ -1281,6 +1293,9 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		if kind == "harvest":
 			w["phase"] = "work"
 			w["work_t"] = 0.0
+		elif kind == "forage":
+			w["phase"] = "gather"
+			w["work_t"] = 0.0
 		elif kind == "fetch_box":
 			_arrive_fetch_box(w)
 		elif kind == "stock_box":
@@ -1310,6 +1325,8 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 			w["phase"] = "idle"
 	elif phase == "work":
 		_do_harvest(w, dt)
+	elif phase == "gather":
+		_do_forage(w, dt)
 	elif phase == "operate":
 		if _operate_finished(w):
 			w["phase"] = "idle"
@@ -1320,6 +1337,11 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		w["progress_t"] = 0.0
 
 func _assign_task(w: Dictionary) -> void:
+	if str(w.get("role", "")) == "forage":
+		if str(w.get("box_id", "")) != "":
+			_release_box(w)
+		_forage_step(w)
+		return
 	if str(w.get("box_id", "")) != "":
 		if _try_box_restock(w):
 			return
@@ -1493,6 +1515,8 @@ func _do_deposit(w: Dictionary) -> void:
 	if moved <= 0:
 		_stick(w, "storage full")
 		return
+	if bool(task.get("forage", false)) and w.has("forage"):
+		w["forage"]["trips"] = int(w["forage"].get("trips", 0)) + 1
 	w["phase"] = "idle"
 	w["task"] = {}
 	w["error"] = ""
@@ -2142,6 +2166,10 @@ func _release_worker(w: Dictionary) -> void:
 		var node := _find_node(str(task["node_id"]))
 		if not node.is_empty() and str(node.get("reserved_by", "")) == str(w["id"]):
 			node["reserved_by"] = ""
+	if task.has("plant_id"):
+		var plant := get_plant(str(task["plant_id"]))
+		if not plant.is_empty() and str(plant.get("reserved_by", "")) == str(w["id"]):
+			plant["reserved_by"] = ""
 	_release_box(w)
 
 func _clear_stuck() -> void:
@@ -2239,6 +2267,313 @@ func _maintain_met(item: String) -> bool:
 
 func _travel_dist(w: Dictionary, pos: Vector3) -> float:
 	return 0.0
+
+# --- foraging in the otherworld --------------------------------------------
+
+func _seed_plants() -> void:
+	plants.clear()
+	var specs: Dictionary = content.get("plants", {})
+	var small: Array = []
+	var tall: Array = []
+	for kind in specs.keys():
+		var spec: Dictionary = specs[kind]
+		if float(spec.get("height", 1.0)) >= 2.5:
+			for i in int(spec.get("count", 2)):
+				tall.append([str(kind), i])
+		else:
+			small.append(str(kind))
+	for k in small.size():
+		var kind := str(small[k])
+		var spec: Dictionary = specs[kind]
+		var ang := float(k) / float(small.size()) * TAU + 0.25
+		var ring := 11.5 + float(k % 2) * 3.0
+		var count := int(spec.get("count", 2))
+		for i in count:
+			var side := float(i) - float(count - 1) * 0.5
+			var a2 := ang + side * 0.15
+			var r2 := ring + float(i % 2) * 1.1
+			_add_plant(kind, i, Vector3(cos(a2) * r2, 0, sin(a2) * r2))
+	for j in tall.size():
+		var ang := float(j) / float(tall.size()) * TAU + 0.5
+		var ring := 19.5 + float(j % 2) * 1.5
+		_add_plant(str(tall[j][0]), int(tall[j][1]), Vector3(cos(ang) * ring, 0, sin(ang) * ring))
+
+func _add_plant(kind: String, variant: int, pos: Vector3) -> void:
+	var spec: Dictionary = content["plants"][kind]
+	for _try in 4:
+		var clear := true
+		for piece in pieces:
+			if str(piece.get("area", "")) == "meadow" and Vector2(pos.x, pos.z).distance_to(Vector2(piece["pos"].x, piece["pos"].z)) < 2.4:
+				clear = false
+				break
+		if clear:
+			break
+		pos += Vector3(pos.x, 0, pos.z).normalized() * 2.5
+	var item := str(spec["item"])
+	plants.append({
+		"id": "plant_%s_%d" % [kind, variant],
+		"kind": kind,
+		"item": item,
+		"name": str(spec["name"]),
+		"area": "meadow",
+		"pos": pos,
+		"amount": int(spec["max"]),
+		"max": int(spec["max"]),
+		"regen": float(spec["regen"]),
+		"regen_t": 0.0,
+		"reserved_by": "",
+		"variant": variant,
+	})
+
+func get_plant(id: String) -> Dictionary:
+	for plant in plants:
+		if str(plant["id"]) == id:
+			return plant
+	return {}
+
+func product_ingredients(product: String) -> Dictionary:
+	return content["items"].get(product, {}).get("ingredients", {})
+
+func forage_products() -> Array:
+	var out: Array = []
+	for key in content["items"].keys():
+		if not product_ingredients(str(key)).is_empty():
+			out.append(str(key))
+	out.sort_custom(func(a: String, b: String) -> bool: return int(content["items"][a]["value"]) < int(content["items"][b]["value"]))
+	return out
+
+func plant_for(item: String) -> String:
+	for kind in content.get("plants", {}).keys():
+		if str(content["plants"][kind]["item"]) == item:
+			return str(content["plants"][kind]["name"])
+	return ""
+
+func chest_count(item: String) -> int:
+	var n := 0
+	for piece in pieces:
+		if str(piece.get("area", "")) == "shop" and piece.has("storage"):
+			n += ledger.count("loc:" + str(piece["id"]), item)
+	return n
+
+func foragers() -> Array:
+	var out: Array = []
+	for w in workers:
+		if str(w.get("role", "")) == "forage":
+			out.append(w)
+	return out
+
+func send_forager(worker_id: String, product: String, keep: int = FORAGE_KEEP) -> Dictionary:
+	var w := get_worker(worker_id)
+	if w.is_empty():
+		return {"ok": false, "error": "That spirit is not here."}
+	if bool(w["suspended"]):
+		return {"ok": false, "error": "%s is away on an expedition." % w["name"]}
+	if product_ingredients(product).is_empty():
+		return {"ok": false, "error": "Nothing grows for that."}
+	keep = clampi(keep, 1, 99)
+	if str(w.get("role", "")) == "forage":
+		var cfg: Dictionary = w["forage"]
+		var changed := str(cfg.get("product", "")) != product
+		cfg["product"] = product
+		cfg["keep"] = keep
+		cfg["recall"] = false
+		if changed and str(w["phase"]) in ["goto", "gather"] and str(w["task"].get("kind", "")) == "forage":
+			_release_worker(w)
+			w["phase"] = "idle"
+			w["task"] = {}
+		return {"ok": true, "error": ""}
+	_release_worker(w)
+	w["forage_prev"] = {"role": str(w.get("role", "")), "job": str(w["job"]), "priorities": (w["priorities"] as Array).duplicate()}
+	w["forage"] = {"product": product, "keep": keep, "gathered": 0, "trips": 0, "recall": false}
+	w["role"] = "forage"
+	w["job"] = "forage"
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+	w["error"] = ""
+	w["retries"] = 0
+	_post("%s heads through the door to gather for %s." % [w["name"], str(content["items"][product]["name"])])
+	return {"ok": true, "error": ""}
+
+func recall_forager(worker_id: String) -> Dictionary:
+	var w := get_worker(worker_id)
+	if w.is_empty() or str(w.get("role", "")) != "forage":
+		return {"ok": false, "error": "That spirit is not out gathering."}
+	_release_worker(w)
+	w["forage"]["recall"] = true
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+	_forage_step(w)
+	return {"ok": true, "error": ""}
+
+func _finish_recall(w: Dictionary) -> void:
+	var prev: Dictionary = w.get("forage_prev", {})
+	w["role"] = str(prev.get("role", ""))
+	w["job"] = str(prev.get("job", "roam"))
+	if prev.has("priorities"):
+		w["priorities"] = (prev["priorities"] as Array).duplicate()
+	w.erase("forage")
+	w.erase("forage_prev")
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+	_post("%s is back from the otherworld." % w["name"])
+
+func forage_wants(w: Dictionary) -> Array:
+	var cfg: Dictionary = w.get("forage", {})
+	var need := product_ingredients(str(cfg.get("product", "")))
+	var keep := int(cfg.get("keep", FORAGE_KEEP))
+	var rows: Array = []
+	for key in need.keys():
+		var item := str(key)
+		var have := chest_count(item)
+		for other in foragers():
+			have += ledger.count("carry:" + str(other["id"]), item)
+		var per := maxi(1, int(need[key]))
+		if have < keep * per:
+			rows.append({"item": item, "score": float(have) / float(per)})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["score"]) < float(b["score"]))
+	var out: Array = []
+	for row in rows:
+		out.append(str(row["item"]))
+	return out
+
+func _forage_chest() -> Dictionary:
+	var best: Dictionary = {}
+	var room := 0
+	for piece in pieces:
+		if str(piece.get("area", "")) != "shop" or not piece.has("storage"):
+			continue
+		var free := ledger.free_space("loc:" + str(piece["id"]))
+		if free > room:
+			room = free
+			best = piece
+	return best
+
+func _forage_plant(w: Dictionary, item: String) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 100000.0
+	var from: Vector3 = w["pos"] if str(w["area"]) == "meadow" else meadow_gate
+	for plant in plants:
+		if str(plant["item"]) != item or int(plant["amount"]) <= 0:
+			continue
+		var holder := str(plant.get("reserved_by", ""))
+		if holder != "" and holder != str(w["id"]):
+			continue
+		var d := from.distance_to(plant["pos"])
+		if d < best_d:
+			best_d = d
+			best = plant
+	return best
+
+func _forage_step(w: Dictionary) -> void:
+	var cfg: Dictionary = w.get("forage", {})
+	var carry := "carry:" + str(w["id"])
+	var held := ledger.total(carry)
+	if bool(cfg.get("recall", false)):
+		if held > 0 and _forage_deposit(w):
+			return
+		_finish_recall(w)
+		return
+	var wants := forage_wants(w)
+	if held >= _carry_cap(w) or (held > 0 and wants.is_empty()):
+		if _forage_deposit(w):
+			return
+		_forage_wait(w, "the chest is full")
+		return
+	if wants.is_empty():
+		_forage_wait(w, "the chest has enough")
+		return
+	for item in wants:
+		var plant := _forage_plant(w, str(item))
+		if plant.is_empty():
+			continue
+		plant["reserved_by"] = str(w["id"])
+		w["job"] = "forage"
+		w["phase"] = "goto"
+		w["task"] = {"kind": "forage", "plant_id": str(plant["id"]), "item": str(item)}
+		w["dest"] = plant["pos"]
+		w["dest_area"] = str(plant["area"])
+		w["dest_floor"] = 0
+		w["path"] = []
+		w["error"] = ""
+		w["label"] = "off to the %s" % str(plant["name"]).to_lower()
+		return
+	if held > 0 and _forage_deposit(w):
+		return
+	_forage_wait(w, "waiting for regrowth")
+
+func _forage_wait(w: Dictionary, why: String) -> void:
+	w["job"] = "forage"
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["label"] = why
+
+func _forage_deposit(w: Dictionary) -> bool:
+	var chest := _forage_chest()
+	if chest.is_empty():
+		return false
+	var carry := "carry:" + str(w["id"])
+	var item := ""
+	for k in ledger.locations.get(carry, {}).keys():
+		item = str(k)
+		break
+	w["job"] = "forage"
+	w["phase"] = "goto"
+	w["task"] = {"kind": "deposit", "loc": "loc:" + str(chest["id"]), "item": item, "forage": true}
+	w["dest"] = chest["pos"]
+	w["dest_area"] = str(chest["area"])
+	w["dest_floor"] = int(chest["floor"])
+	w["path"] = []
+	w["label"] = "bringing ingredients home"
+	return true
+
+func _do_forage(w: Dictionary, dt: float) -> void:
+	var task: Dictionary = w["task"]
+	var plant := get_plant(str(task.get("plant_id", "")))
+	if plant.is_empty() or int(plant["amount"]) <= 0:
+		if not plant.is_empty() and str(plant.get("reserved_by", "")) == str(w["id"]):
+			plant["reserved_by"] = ""
+		w["phase"] = "idle"
+		return
+	if w["pos"].distance_to(plant["pos"]) > 1.6:
+		w["phase"] = "goto"
+		w["dest"] = plant["pos"]
+		return
+	var item := str(task.get("item", ""))
+	var name := str(content["items"].get(item, {}).get("name", item))
+	w["label"] = "gathering %s" % name.to_lower()
+	w["work_t"] = float(w["work_t"]) + dt
+	if float(w["work_t"]) < _gather_time(w, item) * 1.3:
+		return
+	w["work_t"] = 0.0
+	var carry := "carry:" + str(w["id"])
+	if ledger.total(carry) >= _carry_cap(w) or ledger.add(carry, item, 1) <= 0:
+		plant["reserved_by"] = ""
+		w["phase"] = "idle"
+		return
+	plant["amount"] = int(plant["amount"]) - 1
+	stats["harvested"][item] = int(stats["harvested"].get(item, 0)) + 1
+	w["forage"]["gathered"] = int(w["forage"].get("gathered", 0)) + 1
+	w["work_xp"] = int(w["work_xp"]) + 1
+	w["progress_t"] = 0.0
+	w["retries"] = 0
+	if int(plant["amount"]) <= 0 or ledger.total(carry) >= _carry_cap(w) or not forage_wants(w).has(item):
+		plant["reserved_by"] = ""
+		w["phase"] = "idle"
+
+func forage_status(w: Dictionary) -> String:
+	if bool(w["suspended"]):
+		return "Away on an expedition"
+	var held := ledger.total("carry:" + str(w["id"]))
+	var where := "In the otherworld" if str(w["area"]) == "meadow" else ("In the shop" if str(w["area"]) == "shop" else str(w["area"]).capitalize())
+	if str(w["phase"]) == "portal" or str(w["phase"]) == "to_gate":
+		where = "At the door"
+	var text := "%s · %s" % [where, str(w["label"])]
+	if str(w.get("role", "")) == "forage" and held > 0:
+		text += " · carrying %d/%d" % [held, _carry_cap(w)]
+	return text
 
 func _find_node(node_id: String) -> Dictionary:
 	for sigil in sigils:
@@ -5326,6 +5661,7 @@ func to_dict() -> Dictionary:
 		"ledger": ledger.to_dict(),
 		"pieces": _pack_pieces(),
 		"sigils": _pack_sigils(),
+		"plants": _pack_plants(),
 		"workers": _pack_workers(),
 		"goals": goals.duplicate(true),
 		"rules": rules.duplicate(true),
@@ -5417,6 +5753,14 @@ func _pack_sigils() -> Array:
 		rows.append(row)
 	return rows
 
+func _pack_plants() -> Array:
+	var rows: Array = []
+	for plant in plants:
+		var row: Dictionary = (plant as Dictionary).duplicate(true)
+		row["pos"] = _v3_to(plant["pos"])
+		rows.append(row)
+	return rows
+
 func _pack_workers() -> Array:
 	var rows: Array = []
 	for w in workers:
@@ -5497,6 +5841,13 @@ func _apply_save(data: Dictionary) -> void:
 			nodes.append(n)
 		sigil["nodes"] = nodes
 		sigils.append(sigil)
+	for row in data.get("plants", []):
+		var plant: Dictionary = row.duplicate(true)
+		plant["pos"] = _v3(row["pos"])
+		plant["reserved_by"] = ""
+		plants.append(plant)
+	if plants.is_empty():
+		_seed_plants()
 	for row in data.get("workers", []):
 		var w: Dictionary = row.duplicate(true)
 		w["pos"] = _v3(row["pos"])
@@ -5665,6 +6016,9 @@ func audit() -> Dictionary:
 		for node in sigil["nodes"]:
 			if int(node["amount"]) < 0 or int(node["amount"]) > int(node["max"]):
 				node_errors.append(str(node["id"]))
+	for plant in plants:
+		if int(plant["amount"]) < 0 or int(plant["amount"]) > int(plant["max"]):
+			node_errors.append(str(plant["id"]))
 	report["nodes"] = node_errors
 	report["ok"] = bool(report["ok"]) and node_errors.is_empty()
 	return report

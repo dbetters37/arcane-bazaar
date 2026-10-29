@@ -51,6 +51,9 @@ var hud
 var piece_sig := ""
 var ghost: MeshInstance3D
 var actors := {}
+var plant_nodes := {}
+var plant_sig := ""
+var greenery_done := false
 var walk_rates := {}
 
 const SHAMAN_SPEED := 5.4
@@ -224,6 +227,7 @@ func _process(delta: float) -> void:
 	_sync_deliveries()
 	_sync_actors(delta)
 	_sync_exhibits()
+	_sync_vegetation()
 	_pose_actor(player, delta, false, true)
 	_routes()
 	_ghost()
@@ -1200,6 +1204,158 @@ func _stand_creature(parent: Node3D, path: String, label_text: String, pos: Vect
 	tag.modulate = Color(0.95, 0.91, 0.84)
 	root.add_child(tag)
 	return root
+
+func _sync_vegetation() -> void:
+	var meadow: Node3D = areas.get("meadow", null)
+	if meadow == null:
+		return
+	var ids: Array = []
+	for plant in session.plants:
+		ids.append(str(plant["id"]))
+	var sig := ",".join(ids)
+	if sig != plant_sig:
+		plant_sig = sig
+		for node in plant_nodes.values():
+			(node as Node3D).queue_free()
+		plant_nodes.clear()
+		for plant in session.plants:
+			plant_nodes[str(plant["id"])] = _make_plant(meadow, plant)
+		if not greenery_done:
+			greenery_done = true
+			_scatter_greenery(meadow)
+	if shown_area != "meadow":
+		return
+	var near: Vector3 = player.global_position if player != null else Vector3.ZERO
+	for plant in session.plants:
+		var root: Node3D = plant_nodes.get(str(plant["id"]), null)
+		if root == null:
+			continue
+		var full := float(plant["amount"]) / float(maxi(1, int(plant["max"])))
+		var art: Node3D = root.get_node_or_null("art")
+		if art != null:
+			var tall := str(plant["kind"]) == "timber"
+			var s := (0.9 + 0.1 * full) if tall else (0.55 + 0.45 * full)
+			art.scale = Vector3.ONE * s
+			var spr := art as Sprite3D
+			if spr != null:
+				spr.modulate = Color(1, 1, 1).lerp(Color(0.55, 0.5, 0.42), 1.0 - full)
+		var tag: Label3D = root.get_node_or_null("tag")
+		if tag != null:
+			var close := Vector2(near.x, near.z).distance_to(Vector2(root.position.x, root.position.z)) < 6.5
+			tag.visible = close
+			if close:
+				var item_name := str(session.content["items"].get(str(plant["item"]), {}).get("name", plant["item"]))
+				tag.text = "%s\n%s %d/%d" % [plant["name"], item_name, int(plant["amount"]), int(plant["max"])]
+
+const TIMBER := [
+	"res://assets/impact/trees/tree-broadleaf.glb",
+	"res://assets/impact/trees/tree-birch.glb",
+	"res://assets/impact/trees/ancient_broadleaf.glb",
+	"res://assets/impact/trees/tree-pine.glb",
+	"res://assets/impact/trees/mossbearded_cedar.glb",
+	"res://assets/impact/trees/swamp_willow.glb",
+]
+const GREENERY := ["grass", "grass", "fern", "flowerbed", "grass", "ivy", "hedge", "roots", "bramble", "marsh"]
+
+func _scatter_greenery(meadow: Node3D) -> void:
+	for i in 72:
+		var ang := float(i) * 2.399
+		var r := 7.0 + fmod(float(i) * 7.31, 24.0)
+		var x := cos(ang) * r
+		var z := sin(ang) * r
+		var near_plant := false
+		for plant in session.plants:
+			if Vector2(x, z).distance_to(Vector2(plant["pos"].x, plant["pos"].z)) < 1.6:
+				near_plant = true
+				break
+		if near_plant:
+			continue
+		var art := str(GREENERY[i % GREENERY.size()])
+		var tex: Texture2D = load("res://assets/impact/vegetation/%s.png" % art) as Texture2D
+		if tex == null:
+			continue
+		var spr := Sprite3D.new()
+		spr.name = "greenery_%d" % i
+		spr.texture = tex
+		var h := 0.7 + fmod(float(i) * 0.37, 0.6)
+		spr.pixel_size = h / float(tex.get_height())
+		spr.offset = Vector2(0, float(tex.get_height()) * 0.5)
+		spr.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		spr.shaded = false
+		spr.double_sided = true
+		spr.flip_h = i % 2 == 0
+		spr.modulate = Color(0.9, 0.93, 0.88)
+		spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spr.position = Vector3(x, _height("meadow", x, z), z)
+		meadow.add_child(spr)
+
+func _make_plant(meadow: Node3D, plant: Dictionary) -> Node3D:
+	var spec: Dictionary = session.content["plants"].get(str(plant["kind"]), {})
+	var height := float(spec.get("height", 1.0))
+	var root := Node3D.new()
+	root.name = "plant_" + str(plant["id"])
+	var at: Vector3 = plant["pos"]
+	root.position = Vector3(at.x, _height("meadow", at.x, at.z), at.z)
+	meadow.add_child(root)
+	var variant := int(plant.get("variant", 0))
+	if str(spec.get("art", "")) == "tree":
+		var holder := Node3D.new()
+		holder.name = "art"
+		holder.rotation.y = float(absi(str(plant["id"]).hash()) % 628) / 100.0
+		root.add_child(holder)
+		_attach_glb(holder, str(TIMBER[variant % TIMBER.size()]), height, "")
+		_fill_missing_textures(holder, _tex("bark"))
+	else:
+		var spr := Sprite3D.new()
+		spr.name = "art"
+		var tex: Texture2D = load("res://assets/impact/vegetation/%s.png" % str(spec.get("art", "grass"))) as Texture2D
+		spr.texture = tex
+		if tex != null:
+			spr.pixel_size = height / float(tex.get_height())
+			spr.offset = Vector2(0, float(tex.get_height()) * 0.5)
+		spr.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		spr.shaded = false
+		spr.double_sided = true
+		spr.flip_h = variant % 2 == 1
+		spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(spr)
+		if bool(spec.get("hang", false)):
+			spr.position.y = 2.32 - height
+			_planter_frame(root)
+	var tag := Label3D.new()
+	tag.name = "tag"
+	tag.font_size = 28
+	tag.position = Vector3(0, 2.7 if bool(spec.get("hang", false)) else height + 0.35, 0)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.pixel_size = 0.004
+	tag.outline_size = 6
+	tag.modulate = Color(0.95, 0.91, 0.84)
+	tag.visible = false
+	root.add_child(tag)
+	return root
+
+func _planter_frame(root: Node3D) -> void:
+	var mat := _mat_tex("wood", Vector3.ONE, Color(0.62, 0.46, 0.3))
+	for x in [-0.75, 0.75]:
+		var post := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.12, 2.3, 0.12)
+		post.mesh = pm
+		post.position = Vector3(x, 1.15, 0)
+		post.material_override = mat
+		root.add_child(post)
+	var beam := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.75, 0.12, 0.14)
+	beam.mesh = bm
+	beam.position = Vector3(0, 2.3, 0)
+	beam.material_override = mat
+	root.add_child(beam)
 
 func _sync_exhibits() -> void:
 	if exhibit_dog == null:

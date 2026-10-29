@@ -349,6 +349,54 @@ func _go() -> void:
 		print("SMOKE_FAIL Later did not leave a Choose spirit button")
 		quit(1)
 		return
+	var grown := 0
+	var painted := 0
+	var timbered := 0
+	for plant in game.session.plants:
+		var node: Node3D = meadow.get_node_or_null("plant_" + str(plant["id"]))
+		if node == null:
+			continue
+		grown += 1
+		var art: Node = node.get_node_or_null("art")
+		if art is Sprite3D and (art as Sprite3D).texture != null:
+			painted += 1
+		elif art != null and art.get_node_or_null("model") != null:
+			timbered += 1
+	if game.session.plants.size() < 30 or grown != game.session.plants.size() or painted + timbered != grown or timbered < 4:
+		print("SMOKE_FAIL otherworld vegetation ", grown, "/", game.session.plants.size(), " sprites ", painted, " trees ", timbered)
+		quit(1)
+		return
+	if not await _press(world, "Gather") or not world.hud.gather_panel.visible:
+		print("SMOKE_FAIL Gather button")
+		quit(1)
+		return
+	world.hud.refresh()
+	if world.hud.gather_grid.get_child_count() != game.session.workers.size():
+		print("SMOKE_FAIL gather tab shows ", world.hud.gather_grid.get_child_count(), " cards for ", game.session.workers.size(), " spirits")
+		quit(1)
+		return
+	var first_card: Node = world.hud.gather_grid.get_child(0)
+	var gatherer: Dictionary = game.session.workers[0]
+	if not await _press_in(first_card, "Lantern"):
+		print("SMOKE_FAIL gather product button")
+		quit(1)
+		return
+	first_card = world.hud.gather_grid.get_child(0)
+	if not await _press_in(first_card, "Send through the door"):
+		print("SMOKE_FAIL Send through the door button")
+		quit(1)
+		return
+	if str(gatherer.get("role", "")) != "forage" or str(gatherer["forage"]["product"]) != "lantern":
+		print("SMOKE_FAIL sending a gatherer ", gatherer.get("role", ""), " ", gatherer.get("forage", {}))
+		quit(1)
+		return
+	world.hud.refresh()
+	first_card = world.hud.gather_grid.get_child(0)
+	if _button_named(first_card, "Call back") == null or not str(_label_texts(first_card)).contains("Cattail Reed"):
+		print("SMOKE_FAIL gather card after sending ", _label_texts(first_card))
+		quit(1)
+		return
+	world.hud.toggle_gather()
 	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)
 

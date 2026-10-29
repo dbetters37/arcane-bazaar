@@ -35,6 +35,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_day_spending(session_script)
 	_storage_chest(session_script)
 	_chest_restocker(session_script)
+	_foraging(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1254,11 +1255,11 @@ func _storage_chest(session_script) -> void:
 	expect(shop.ledger.count(loc, "wooden_charm") == 0, "taking a box empties the chest")
 	expect(not bool(shop.take_from_storage(chest, "wooden_charm").get("ok", false)), "you cannot take a second box with full hands")
 	shop.store_carried(chest)
-	for _i in 3:
+	for _i in 7:
 		var more: Dictionary = shop.order_stock_boxes("healing_potion", 1)
 		shop.grab_box(str(more["id"]))
 		shop.store_carried(chest)
-	expect(shop.storage_fill(chest) == Vector2i(48, 48), "four boxes fill the chest")
+	expect(shop.storage_fill(chest) == Vector2i(96, 96), "eight boxes fill the chest")
 	var extra: Dictionary = shop.order_stock_boxes("lantern", 1)
 	shop.grab_box(str(extra["id"]))
 	expect(not bool(shop.store_carried(chest).get("ok", false)) and shop.carried_box == str(extra["id"]), "a full chest leaves the box in your hands")
@@ -1267,7 +1268,80 @@ func _storage_chest(session_script) -> void:
 	expect(shop.save_to(path), "a game with a full chest saves")
 	var loaded = session_script.new()
 	loaded.load_from(path)
-	expect(loaded.ledger.count(loc, "wooden_charm") == 12 and loaded.ledger.count(loc, "healing_potion") == 36, "the chest keeps its goods through a save")
+	expect(loaded.ledger.count(loc, "wooden_charm") == 12 and loaded.ledger.count(loc, "healing_potion") == 84, "the chest keeps its goods through a save")
+
+func _foraging(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.gold = 5000
+	var chest := _shop_chest(shop)
+	var kinds := {}
+	var grown := {}
+	for plant in shop.plants:
+		kinds[str(plant["kind"])] = true
+		grown[str(plant["item"])] = true
+		var at: Vector3 = plant["pos"]
+		if str(plant["area"]) != "meadow" or absf(at.x) > 34.0 or absf(at.z) > 34.0:
+			expect(false, "%s grows inside the otherworld" % plant["id"])
+	expect(kinds.size() == shop.content["plants"].size() and kinds.size() >= 15, "every kind of vegetation grows in the otherworld (%d)" % kinds.size())
+	var uncovered: Array = []
+	for product in shop.forage_products():
+		for item in shop.product_ingredients(str(product)).keys():
+			if not grown.has(str(item)):
+				uncovered.append(str(item))
+	expect(shop.forage_products().size() == 5 and uncovered.is_empty(), "every product's ingredients grow somewhere (%s)" % str(uncovered))
+	expect(shop.product_ingredients("healing_potion").size() == 2, "a healing potion takes two ingredients")
+	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
+	var wid := str(w["id"])
+	expect(not bool(shop.send_forager(wid, "nothing", 3).get("ok", true)), "a spirit cannot gather for an unknown product")
+	expect(bool(shop.send_forager(wid, "healing_potion", 3).get("ok", false)) and str(w["role"]) == "forage", "a spirit can be sent out to gather")
+	var went_out := false
+	var gathered_at_plant := false
+	for _i in 4000:
+		shop.tick(0.2)
+		if str(w["area"]) == "meadow":
+			went_out = true
+		if str(w["phase"]) == "gather":
+			gathered_at_plant = true
+		if shop.chest_count("herb") >= 3 and shop.chest_count("wildflower") >= 3:
+			break
+	expect(went_out and gathered_at_plant, "the forager goes through the door and gathers at the plants")
+	expect(shop.chest_count("herb") >= 3 and shop.chest_count("wildflower") >= 3, "herbs and wildflowers end up in the shop chest (%d, %d)" % [shop.chest_count("herb"), shop.chest_count("wildflower")])
+	expect(int(w["forage"]["gathered"]) >= 6 and int(w["forage"]["trips"]) >= 1, "the forager counts its harvest and trips")
+	var rows: Array = shop.storage_rows(chest)
+	var listed := false
+	for row in rows:
+		if str(row["item"]) == "wildflower" and not bool(row["boxable"]):
+			listed = true
+	expect(listed, "the chest lists the gathered wildflowers")
+	for _i in 300:
+		shop.tick(0.2)
+	expect(str(w["label"]) == "the chest has enough" and shop.ledger.total("carry:" + wid) == 0, "the forager stops when the chest has enough (%s)" % w["label"])
+	expect(bool(shop.send_forager(wid, "lantern", 2).get("ok", false)) and str(w["forage"]["product"]) == "lantern", "the forager can switch to another product")
+	var path := "user://forage_test.json"
+	expect(shop.save_to(path), "a game with a forager out saves")
+	var back = session_script.new()
+	expect(back.load_from(path) == "ok", "the forager save loads")
+	var w2: Dictionary = back.get_worker(wid)
+	expect(str(w2.get("role", "")) == "forage" and str(w2["forage"]["product"]) == "lantern" and int(w2["forage"]["keep"]) == 2, "the forager keeps its orders through a save")
+	expect(back.plants.size() == shop.plants.size(), "the otherworld vegetation survives a save")
+	for _i in 2500:
+		back.tick(0.2)
+		if back.chest_count("cattail") >= 2 and back.chest_count("willow_bark") >= 2 and back.chest_count("log_moss") >= 2:
+			break
+	expect(back.chest_count("cattail") >= 2 and back.chest_count("willow_bark") >= 2 and back.chest_count("log_moss") >= 2, "lantern ingredients come home after loading")
+	expect(bool(back.recall_forager(wid).get("ok", false)), "a forager can be called back")
+	for _i in 1500:
+		back.tick(0.2)
+		if str(w2.get("role", "")) != "forage":
+			break
+	expect(str(w2.get("role", "")) != "forage" and not w2.has("forage") and back.ledger.total("carry:" + wid) == 0, "the called-back spirit returns to its old job with empty paws")
+	var plant: Dictionary = back.plants[0]
+	plant["amount"] = 0
+	for _i in int(float(plant["regen"]) / 0.2) + 2:
+		back.tick(0.2)
+	expect(int(plant["amount"]) >= 1, "picked vegetation grows back")
+	expect(bool(back.audit()["ok"]), "the ledger audits clean after foraging")
 
 func _chest_restocker(session_script) -> void:
 	var shop = session_script.new()

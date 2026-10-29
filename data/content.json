@@ -29,7 +29,8 @@
       "xp": 0,
       "tags": [
         "wood",
-        "resource"
+        "resource",
+        "forage"
       ]
     },
     "stone": {
@@ -49,7 +50,8 @@
       "xp": 0,
       "tags": [
         "herb",
-        "resource"
+        "resource",
+        "forage"
       ]
     },
     "iron_ore": {
@@ -89,7 +91,8 @@
       "xp": 0,
       "tags": [
         "herb",
-        "resource"
+        "resource",
+        "forage"
       ]
     },
     "rare_wood": {
@@ -120,6 +123,139 @@
       "xp": 0,
       "tags": [
         "metal",
+        "resource"
+      ]
+    },
+    "sweetgrass": {
+      "name": "Sweetgrass",
+      "cat": "resource",
+      "value": 2,
+      "xp": 0,
+      "tags": [
+        "grass",
+        "forage",
+        "resource"
+      ]
+    },
+    "fern_frond": {
+      "name": "Fern Frond",
+      "cat": "resource",
+      "value": 2,
+      "xp": 0,
+      "tags": [
+        "fern",
+        "forage",
+        "resource"
+      ]
+    },
+    "hedge_blossom": {
+      "name": "Hedge Blossom",
+      "cat": "resource",
+      "value": 3,
+      "xp": 0,
+      "tags": [
+        "flower",
+        "forage",
+        "resource"
+      ]
+    },
+    "orchard_apple": {
+      "name": "Orchard Apple",
+      "cat": "resource",
+      "value": 3,
+      "xp": 0,
+      "tags": [
+        "fruit",
+        "forage",
+        "resource"
+      ]
+    },
+    "ivy_vine": {
+      "name": "Ivy Vine",
+      "cat": "resource",
+      "value": 2,
+      "xp": 0,
+      "tags": [
+        "vine",
+        "forage",
+        "resource"
+      ]
+    },
+    "wildflower": {
+      "name": "Wildflower",
+      "cat": "resource",
+      "value": 2,
+      "xp": 0,
+      "tags": [
+        "flower",
+        "herb",
+        "forage",
+        "resource"
+      ]
+    },
+    "trailing_leaf": {
+      "name": "Trailing Leaf",
+      "cat": "resource",
+      "value": 3,
+      "xp": 0,
+      "tags": [
+        "vine",
+        "forage",
+        "resource"
+      ]
+    },
+    "willow_bark": {
+      "name": "Willow Bark",
+      "cat": "resource",
+      "value": 3,
+      "xp": 0,
+      "tags": [
+        "bark",
+        "forage",
+        "resource"
+      ]
+    },
+    "brambleberry": {
+      "name": "Brambleberry",
+      "cat": "resource",
+      "value": 3,
+      "xp": 0,
+      "tags": [
+        "fruit",
+        "forage",
+        "resource"
+      ]
+    },
+    "log_moss": {
+      "name": "Glow Moss",
+      "cat": "resource",
+      "value": 3,
+      "xp": 0,
+      "tags": [
+        "moss",
+        "forage",
+        "resource"
+      ]
+    },
+    "cattail": {
+      "name": "Cattail Reed",
+      "cat": "resource",
+      "value": 2,
+      "xp": 0,
+      "tags": [
+        "reed",
+        "forage",
+        "resource"
+      ]
+    },
+    "gnarled_root": {
+      "name": "Gnarled Root",
+      "cat": "resource",
+      "value": 3,
+      "xp": 0,
+      "tags": [
+        "root",
+        "forage",
         "resource"
       ]
     },
@@ -202,7 +338,12 @@
         "charm",
         "wood",
         "merchandise"
-      ]
+      ],
+      "ingredients": {
+        "wood": 1,
+        "ivy_vine": 1,
+        "sweetgrass": 1
+      }
     },
     "healing_potion": {
       "name": "Healing Potion",
@@ -213,7 +354,11 @@
         "potion",
         "herb",
         "merchandise"
-      ]
+      ],
+      "ingredients": {
+        "herb": 1,
+        "wildflower": 1
+      }
     },
     "iron_blade": {
       "name": "Iron Blade",
@@ -224,7 +369,12 @@
         "weapon",
         "metal",
         "merchandise"
-      ]
+      ],
+      "ingredients": {
+        "gnarled_root": 1,
+        "brambleberry": 1,
+        "fern_frond": 1
+      }
     },
     "lantern": {
       "name": "Crystal Lantern",
@@ -235,7 +385,12 @@
         "decoration",
         "crystal",
         "merchandise"
-      ]
+      ],
+      "ingredients": {
+        "willow_bark": 1,
+        "log_moss": 1,
+        "cattail": 1
+      }
     },
     "spirit_staff": {
       "name": "Spirit Staff",
@@ -246,7 +401,13 @@
         "staff",
         "crystal",
         "merchandise"
-      ]
+      ],
+      "ingredients": {
+        "mushroom": 1,
+        "orchard_apple": 1,
+        "hedge_blossom": 1,
+        "trailing_leaf": 1
+      }
     }
   },
   "recipes": {
@@ -1016,7 +1177,7 @@
       "cost": 18,
       "blocks": true,
       "storage": true,
-      "capacity": 48,
+      "capacity": 96,
       "w": 1.6,
       "d": 1.2,
       "h": 1.4,
@@ -1731,5 +1892,143 @@
     "fast_portal_seconds": 0.6,
     "clock_scale": 48,
     "day_length_hours": 24
+  },
+  "plants": {
+    "herbs": {
+      "name": "Herb patch",
+      "item": "herb",
+      "art": "herbs",
+      "height": 1.6,
+      "max": 3,
+      "regen": 20.0,
+      "count": 3
+    },
+    "flowerbed": {
+      "name": "Wildflower bed",
+      "item": "wildflower",
+      "art": "flowerbed",
+      "height": 1.5,
+      "max": 3,
+      "regen": 20.0,
+      "count": 3
+    },
+    "grass": {
+      "name": "Sweetgrass tuft",
+      "item": "sweetgrass",
+      "art": "grass",
+      "height": 1.4,
+      "max": 3,
+      "regen": 18.0,
+      "count": 2
+    },
+    "ivy": {
+      "name": "Ivy tangle",
+      "item": "ivy_vine",
+      "art": "ivy",
+      "height": 2.0,
+      "max": 3,
+      "regen": 22.0,
+      "count": 2
+    },
+    "fern": {
+      "name": "Fern",
+      "item": "fern_frond",
+      "art": "fern",
+      "height": 1.7,
+      "max": 3,
+      "regen": 20.0,
+      "count": 2
+    },
+    "bramble": {
+      "name": "Bramble",
+      "item": "brambleberry",
+      "art": "bramble",
+      "height": 1.9,
+      "max": 3,
+      "regen": 24.0,
+      "count": 2
+    },
+    "roots": {
+      "name": "Gnarled roots",
+      "item": "gnarled_root",
+      "art": "roots",
+      "height": 1.3,
+      "max": 2,
+      "regen": 26.0,
+      "count": 2
+    },
+    "willow": {
+      "name": "Weeping willow",
+      "item": "willow_bark",
+      "art": "willow",
+      "height": 3.6,
+      "max": 3,
+      "regen": 26.0,
+      "count": 2
+    },
+    "moss_log": {
+      "name": "Mossy log",
+      "item": "log_moss",
+      "art": "moss_log",
+      "height": 1.3,
+      "max": 3,
+      "regen": 24.0,
+      "count": 2
+    },
+    "marsh": {
+      "name": "Cattails",
+      "item": "cattail",
+      "art": "marsh",
+      "height": 2.1,
+      "max": 3,
+      "regen": 20.0,
+      "count": 2
+    },
+    "mushroom": {
+      "name": "Mushroom stump",
+      "item": "mushroom",
+      "art": "mushroom",
+      "height": 1.9,
+      "max": 3,
+      "regen": 22.0,
+      "count": 2
+    },
+    "orchard": {
+      "name": "Orchard tree",
+      "item": "orchard_apple",
+      "art": "orchard",
+      "height": 3.4,
+      "max": 3,
+      "regen": 26.0,
+      "count": 2
+    },
+    "hedge": {
+      "name": "Blossom hedge",
+      "item": "hedge_blossom",
+      "art": "hedge",
+      "height": 1.8,
+      "max": 3,
+      "regen": 24.0,
+      "count": 2
+    },
+    "hanging_planter": {
+      "name": "Hanging planter",
+      "item": "trailing_leaf",
+      "art": "hanging_planter",
+      "height": 1.3,
+      "max": 2,
+      "regen": 26.0,
+      "count": 2,
+      "hang": true
+    },
+    "timber": {
+      "name": "Timber tree",
+      "item": "wood",
+      "art": "tree",
+      "height": 5.0,
+      "max": 4,
+      "regen": 18.0,
+      "count": 4
+    }
   }
 }

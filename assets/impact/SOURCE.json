@@ -5,5 +5,6 @@
   "crate": "assets/impact/props/crate.glb",
   "barrel": "assets/impact/props/barrel.glb",
   "birch": "assets/impact/props/birch.glb",
-  "apk": "Shaman-Impact-v0.9.9.77-Streaming-Continuity.apk"
+  "apk": "Shaman-Impact-v0.9.9.77-Streaming-Continuity.apk",
+  "vegetation": "assets/impact/vegetation/*.png cut from the Shaman Impact 0.9.9.31 village greenery atlas (loading09933/images/f1df910b...png, IMPACT_VILLAGE_GREENERY_09931)"
 }

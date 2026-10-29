@@ -45,6 +45,13 @@ var storage_panel: Panel
 var storage_box: VBoxContainer
 var storage_id := ""
 var storage_sig := ""
+var gather_panel: Panel
+var gather_grid: GridContainer
+var gather_sig := ""
+var gather_pick := {}
+var gather_keep := {}
+var gather_status := {}
+var gather_needs := {}
 
 const PERK_WORDS := {
 	"shop_charm": "Charms customers",
@@ -81,6 +88,7 @@ func setup(owner) -> void:
 	_shelf_numbers()
 	_spirit_picker()
 	_storage_panel()
+	_gather_panel()
 	toast_label = Label.new()
 	toast_label.position = Vector2(24, 640)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -105,6 +113,7 @@ func _bar() -> void:
 	row.add_theme_constant_override("separation", 6)
 	add_child(row)
 	row.add_child(_small("Order", func() -> void: _toggle_catalog()))
+	row.add_child(_small("Gather", func() -> void: toggle_gather()))
 	row.add_child(_small("Build", func() -> void: world.build_mode = not world.build_mode))
 	row.add_child(_small("Ledger", func() -> void: _toggle_book()))
 	row.add_child(_small("Map", func() -> void: map_panel.visible = not map_panel.visible))
@@ -229,7 +238,7 @@ func refresh_storage() -> void:
 		put.custom_minimum_size = Vector2(0, 44)
 		storage_box.add_child(put)
 	if rows.is_empty():
-		var empty := _line("The chest is empty. Carry a box of goods here and tap the chest to store it.")
+		var empty := _line("The chest is empty. Carry a box of goods here and tap the chest to store it, or send a spirit to gather from Gather.")
 		empty.custom_minimum_size = Vector2(420, 0)
 		storage_box.add_child(empty)
 		return
@@ -246,6 +255,11 @@ func refresh_storage() -> void:
 			take.custom_minimum_size = Vector2(124, 44)
 			take.disabled = session.carried_box != ""
 			line.add_child(take)
+		else:
+			var tag := Label.new()
+			tag.text = "ingredient"
+			tag.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
+			line.add_child(tag)
 		storage_box.add_child(line)
 	if session.carried_box != "" and str(held.get("kind", "")) != "stock":
 		storage_box.add_child(_line("Set the box you are carrying down to take something out."))
@@ -260,6 +274,245 @@ func _take_from_chest(item: String) -> void:
 		toast(str(res.get("error", "Nothing to take.")))
 	storage_sig = ""
 	refresh_storage()
+
+func _gather_panel() -> void:
+	gather_panel = Panel.new()
+	gather_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gather_panel.offset_left = 24 + MoveStick.PAD + 16
+	gather_panel.offset_top = 92
+	gather_panel.offset_right = -16
+	gather_panel.offset_bottom = -116
+	gather_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 1)
+	style.set_corner_radius_all(8)
+	gather_panel.add_theme_stylebox_override("panel", style)
+	add_child(gather_panel)
+	var title := Label.new()
+	title.text = "Gathering"
+	title.position = Vector2(16, 8)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	gather_panel.add_child(title)
+	var blurb := Label.new()
+	blurb.text = "Send spirits through the otherworld door. They pick what a product needs and carry it back to the shop chest."
+	blurb.position = Vector2(16, 44)
+	blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blurb.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	gather_panel.add_child(blurb)
+	var close := _small("Close", func() -> void: gather_panel.visible = false)
+	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	close.offset_left = -108
+	close.offset_top = 12
+	close.offset_right = -16
+	close.offset_bottom = 56
+	gather_panel.add_child(close)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 12
+	scroll.offset_top = 76
+	scroll.offset_right = -12
+	scroll.offset_bottom = -12
+	gather_panel.add_child(scroll)
+	gather_grid = GridContainer.new()
+	gather_grid.columns = 3
+	gather_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gather_grid.add_theme_constant_override("h_separation", 12)
+	gather_grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(gather_grid)
+
+func toggle_gather() -> void:
+	gather_panel.visible = not gather_panel.visible
+	if gather_panel.visible:
+		catalog.visible = false
+		notebook.visible = false
+		close_storage()
+		close_shelf_numbers()
+		gather_sig = ""
+		refresh_gather()
+
+func refresh_gather() -> void:
+	if gather_panel == null or not gather_panel.visible:
+		return
+	var width := get_viewport().get_visible_rect().size.x
+	gather_grid.columns = 2 if width < 1100.0 else 3
+	var bits: Array = []
+	for w in session.workers:
+		var cfg: Dictionary = w.get("forage", {})
+		bits.append("%s:%s:%s:%s:%s:%s" % [w["id"], w.get("role", ""), cfg.get("product", ""), cfg.get("recall", false), w["suspended"], gather_pick.get(str(w["id"]), "")])
+	var sig := "|".join(bits)
+	if sig != gather_sig:
+		gather_sig = sig
+		for child in gather_grid.get_children():
+			gather_grid.remove_child(child)
+			child.queue_free()
+		gather_status.clear()
+		gather_needs.clear()
+		if session.workers.is_empty():
+			gather_grid.add_child(_line("No spirits yet. Level up the shop to welcome one."))
+		for w in session.workers:
+			gather_grid.add_child(_gather_card(w))
+	for w in session.workers:
+		var wid := str(w["id"])
+		var status: Label = gather_status.get(wid, null)
+		if status != null:
+			status.text = session.forage_status(w)
+		var needs: Label = gather_needs.get(wid, null)
+		if needs != null:
+			needs.text = _gather_needs_text(w)
+
+func _gather_product(w: Dictionary) -> String:
+	var wid := str(w["id"])
+	if str(w.get("role", "")) == "forage":
+		return str(w["forage"]["product"])
+	var products: Array = session.forage_products()
+	var pick := str(gather_pick.get(wid, ""))
+	if pick == "" and products.has("healing_potion"):
+		pick = "healing_potion"
+	elif pick == "" and not products.is_empty():
+		pick = str(products[0])
+	return pick
+
+func _gather_keep(w: Dictionary) -> int:
+	if str(w.get("role", "")) == "forage":
+		return int(w["forage"].get("keep", session.FORAGE_KEEP))
+	return int(gather_keep.get(str(w["id"]), session.FORAGE_KEEP))
+
+func _gather_needs_text(w: Dictionary) -> String:
+	var product := _gather_product(w)
+	var need: Dictionary = session.product_ingredients(product)
+	var keep := _gather_keep(w)
+	var lines: Array = []
+	for item in need.keys():
+		var spec: Dictionary = session.content["items"].get(str(item), {})
+		lines.append("%s ×%d  —  %s  ·  chest %d/%d" % [str(spec.get("name", item)), int(need[item]), session.plant_for(str(item)), session.chest_count(str(item)), keep * int(need[item])])
+	return "\n".join(lines)
+
+func _gather_card(w: Dictionary) -> Panel:
+	var wid := str(w["id"])
+	var out := str(w.get("role", "")) == "forage"
+	var defn: Dictionary = session.spirits[str(w["spirit_id"])]
+	var card := Panel.new()
+	card.custom_minimum_size = Vector2(340, 390)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.2, 0.16, 0.12, 1) if out else Color(0.16, 0.13, 0.11, 1)
+	style.border_color = Color(0.55, 0.78, 0.45) if out else Color(0.42, 0.34, 0.26)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	card.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 12
+	box.offset_top = 10
+	box.offset_right = -12
+	box.offset_bottom = -10
+	box.add_theme_constant_override("separation", 6)
+	card.add_child(box)
+	var name_label := Label.new()
+	name_label.text = "%s  ·  %s" % [str(w["name"]), str(defn.get("element", "")).capitalize()]
+	name_label.add_theme_font_size_override("font_size", 19)
+	name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	box.add_child(name_label)
+	var status := Label.new()
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size = Vector2(310, 0)
+	status.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55) if out else Color(0.78, 0.74, 0.68))
+	status.text = session.forage_status(w)
+	box.add_child(status)
+	gather_status[wid] = status
+	box.add_child(_caption("Gather for"))
+	var picks := GridContainer.new()
+	picks.columns = 3
+	picks.add_theme_constant_override("h_separation", 6)
+	picks.add_theme_constant_override("v_separation", 6)
+	box.add_child(picks)
+	var current := _gather_product(w)
+	for product in session.forage_products():
+		var pid := str(product)
+		var label := str(session.content["items"][pid]["name"])
+		var b := _small(label.replace("Crystal ", "").replace("Wooden ", "").replace("Healing ", "").replace("Spirit ", "").replace("Iron ", ""), _pick_gather.bind(wid, pid))
+		b.custom_minimum_size = Vector2(98, 40)
+		b.toggle_mode = true
+		b.set_pressed_no_signal(pid == current)
+		b.modulate = Color(1.0, 0.94, 0.7) if pid == current else Color(0.72, 0.68, 0.62)
+		b.tooltip_text = label
+		b.disabled = bool(w["suspended"])
+		picks.add_child(b)
+	var needs := Label.new()
+	needs.add_theme_font_size_override("font_size", 13)
+	needs.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
+	needs.text = _gather_needs_text(w)
+	box.add_child(needs)
+	gather_needs[wid] = needs
+	var keep_row := HBoxContainer.new()
+	keep_row.add_theme_constant_override("separation", 8)
+	var keep_label := Label.new()
+	keep_label.text = "Keep in chest, each"
+	keep_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
+	keep_row.add_child(keep_label)
+	var keep := SpinBox.new()
+	keep.min_value = 1
+	keep.max_value = 48
+	keep.value = _gather_keep(w)
+	keep.custom_minimum_size = Vector2(96, 36)
+	keep.value_changed.connect(_set_gather_keep.bind(wid))
+	keep_row.add_child(keep)
+	box.add_child(keep_row)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(spacer)
+	var act: Button
+	if bool(w["suspended"]):
+		act = _small("Away on an expedition", func() -> void: pass)
+		act.disabled = true
+	elif out and bool(w["forage"].get("recall", false)):
+		act = _small("Heading home…", func() -> void: pass)
+		act.disabled = true
+	elif out:
+		act = _small("Call back", _recall_gatherer.bind(wid))
+	else:
+		act = _small("Send through the door", _send_gatherer.bind(wid))
+		act.modulate = Color(0.75, 1.0, 0.7)
+	act.custom_minimum_size = Vector2(0, 46)
+	box.add_child(act)
+	return card
+
+func _pick_gather(wid: String, product: String) -> void:
+	var w: Dictionary = session.get_worker(wid)
+	if w.is_empty():
+		return
+	gather_pick[wid] = product
+	if str(w.get("role", "")) == "forage":
+		session.send_forager(wid, product, _gather_keep(w))
+		toast("%s now gathers for %s." % [w["name"], session.content["items"][product]["name"]])
+	gather_sig = ""
+	refresh_gather()
+
+func _set_gather_keep(value: float, wid: String) -> void:
+	gather_keep[wid] = int(value)
+	var w: Dictionary = session.get_worker(wid)
+	if not w.is_empty() and str(w.get("role", "")) == "forage":
+		w["forage"]["keep"] = int(value)
+
+func _send_gatherer(wid: String) -> void:
+	var w: Dictionary = session.get_worker(wid)
+	if w.is_empty():
+		return
+	var res: Dictionary = session.send_forager(wid, _gather_product(w), _gather_keep(w))
+	if bool(res.get("ok", false)):
+		toast("%s heads for the otherworld door." % w["name"])
+	else:
+		toast(str(res.get("error", "Could not send that spirit.")))
+	gather_sig = ""
+	refresh_gather()
+
+func _recall_gatherer(wid: String) -> void:
+	var res: Dictionary = session.recall_forager(wid)
+	if not bool(res.get("ok", false)):
+		toast(str(res.get("error", "")))
+	gather_sig = ""
+	refresh_gather()
 
 func _spirit_picker() -> void:
 	spirit_picker = Panel.new()
@@ -820,6 +1073,7 @@ func refresh() -> void:
 	_layout_shelf_numbers()
 	_refresh_spirit_picker()
 	refresh_storage()
+	refresh_gather()
 
 func _refresh_build() -> void:
 	var show_build: bool = world.build_mode
