@@ -26,6 +26,9 @@ var catalog_blurb: Label
 var catalog_tab_buttons := {}
 var report_panel: Panel
 var seen_reports := 0
+var edit_button: Button
+var rotate_button: Button
+var edit_confirm: Panel
 
 func setup(owner) -> void:
 	world = owner
@@ -42,6 +45,7 @@ func setup(owner) -> void:
 	_map()
 	_combat()
 	_touch()
+	_edit_ui()
 	toast_label = Label.new()
 	toast_label.position = Vector2(24, 640)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -72,6 +76,8 @@ func _bar() -> void:
 	row.add_child(_small("Camera", func() -> void:
 		session.camera_mode = "iso" if session.camera_mode == "third" else "third"
 	))
+	edit_button = _small("Edit", func() -> void: world.toggle_edit())
+	row.add_child(edit_button)
 
 func _clock() -> void:
 	var panel := Panel.new()
@@ -232,6 +238,65 @@ func _caption(text: String) -> Label:
 	l.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	return l
 
+func _edit_ui() -> void:
+	rotate_button = Button.new()
+	rotate_button.text = "Rotate"
+	rotate_button.custom_minimum_size = Vector2(96, 44)
+	rotate_button.visible = false
+	rotate_button.pressed.connect(func() -> void: world.rotate_selected_shelf())
+	add_child(rotate_button)
+	edit_confirm = Panel.new()
+	edit_confirm.position = Vector2(390, 240)
+	edit_confirm.size = Vector2(460, 188)
+	edit_confirm.visible = false
+	add_child(edit_confirm)
+	var box := VBoxContainer.new()
+	box.position = Vector2(18, 16)
+	box.custom_minimum_size = Vector2(424, 156)
+	edit_confirm.add_child(box)
+	var ask := _caption("Keep these shelf changes?")
+	ask.add_theme_font_size_override("font_size", 22)
+	box.add_child(ask)
+	var note := Label.new()
+	note.text = "Yes leaves the shelves where you moved them. No puts them back."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(420, 48)
+	note.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	box.add_child(note)
+	var choices := HBoxContainer.new()
+	choices.add_theme_constant_override("separation", 8)
+	box.add_child(choices)
+	var yes := _small("Yes", func() -> void: world.finish_edit(true))
+	yes.custom_minimum_size = Vector2(120, 44)
+	var no := _small("No", func() -> void: world.finish_edit(false))
+	no.custom_minimum_size = Vector2(120, 44)
+	choices.add_child(yes)
+	choices.add_child(no)
+
+func place_rotate(screen: Vector2, show: bool) -> void:
+	if rotate_button == null:
+		return
+	if not show or screen.x < -100.0:
+		rotate_button.visible = false
+		return
+	rotate_button.visible = true
+	var sz := rotate_button.size
+	if sz.x < 8.0:
+		sz = rotate_button.custom_minimum_size
+	var view := get_viewport().get_visible_rect().size
+	var x := clampf(screen.x - sz.x * 0.5, 8.0, maxf(8.0, view.x - sz.x - 8.0))
+	var y := clampf(screen.y - sz.y - 12.0, 92.0, maxf(92.0, view.y - sz.y - 8.0))
+	rotate_button.position = Vector2(x, y)
+
+func edit_confirm_open() -> bool:
+	return edit_confirm != null and edit_confirm.visible
+
+func show_edit_confirm(on: bool) -> void:
+	if edit_confirm != null:
+		edit_confirm.visible = on
+	if on and rotate_button != null:
+		rotate_button.visible = false
+
 func show_pause(on: bool) -> void:
 	world.paused = on
 	pause_panel.visible = on
@@ -270,6 +335,10 @@ func refresh() -> void:
 	var lines: Array = []
 	for row in session.problems.slice(0, 4):
 		lines.append(str(row))
+	if world.edit_mode:
+		lines.append("Editing the shop. The shop is paused. Hold a shelf to drag it.")
+	if edit_button != null:
+		edit_button.modulate = Color(1.0, 0.78, 0.28) if world.edit_mode else Color(1, 1, 1)
 	if session.carried_box != "":
 		var carried: Dictionary = session.get_delivery(session.carried_box)
 		if str(carried.get("kind")) == "stock":

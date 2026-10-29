@@ -24,6 +24,21 @@ var near_box := false
 var stock_shelf := ""
 var stock_gap := 0.0
 var stock_flights: Array = []
+var edit_mode := false
+var edit_selected := ""
+var edit_hold := false
+var edit_dragging := false
+var edit_press := Vector2(-9999, -9999)
+var edit_press_id := ""
+var edit_press_ui := false
+var edit_drag_id := ""
+var edit_drag_origin := Vector3.ZERO
+var edit_drag_rot := 0
+var edit_drag_point := Vector3.ZERO
+var edit_drag_open := false
+var edit_return_area := ""
+var edit_return_pos := Vector3.ZERO
+var drag_ring: Node3D
 var shop_bulb: OmniLight3D
 var switch_button: MeshInstance3D
 var switch_glow: StandardMaterial3D
@@ -147,6 +162,7 @@ func _ready() -> void:
 	add_child(route)
 	hud = HudScript.new()
 	add_child(hud)
+	_make_drag_ring()
 	hud.setup(self)
 	perf = Label.new()
 	perf.position = Vector2(12, 220)
@@ -157,8 +173,14 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if Game.just("pause"):
-		paused = not paused
-		hud.show_pause(paused)
+		if edit_mode:
+			toggle_edit()
+		else:
+			paused = not paused
+			hud.show_pause(paused)
+	if edit_mode:
+		_edit_frame(delta)
+		return
 	if paused:
 		return
 	if Game.just("camera") and not _typing():
@@ -288,6 +310,8 @@ func _look(_delta: float) -> void:
 	look_delta = Vector2.ZERO
 
 func _unhandled_input(event: InputEvent) -> void:
+	if edit_mode and _edit_pointer(event):
+		return
 	if event is InputEventScreenDrag:
 		look_delta += event.relative
 		screen_look = true
@@ -2077,6 +2101,281 @@ func _build_area() -> String:
 	if session.view_area == "expedition":
 		return "meadow"
 	return session.view_area
+
+func _edit_frame(_delta: float) -> void:
+	_look(_delta)
+	_camera()
+	_sync_area()
+	_sync_pieces()
+	_sync_switch()
+	_sync_deliveries()
+	_sync_actors()
+	if edit_dragging:
+		_apply_drag_visual()
+	_pose_drag_ring()
+	var show_rotate: bool = edit_selected != "" and not edit_dragging and not hud.edit_confirm_open()
+	hud.place_rotate(_rotate_screen(), show_rotate)
+	hud.refresh()
+
+func toggle_edit() -> void:
+	if hud.edit_confirm_open():
+		return
+	if edit_mode:
+		if session.shop_edit_dirty():
+			hud.show_edit_confirm(true)
+		else:
+			_end_edit(true)
+	else:
+		_start_edit()
+
+func finish_edit(keep: bool) -> void:
+	_end_edit(keep)
+
+func _start_edit() -> void:
+	if bool(session.combat.get("active", false)):
+		hud.toast("Finish the fight before editing the shop.")
+		return
+	edit_mode = true
+	build_mode = false
+	stock_shelf = ""
+	paused = false
+	hud.show_pause(false)
+	edit_selected = ""
+	edit_dragging = false
+	edit_hold = false
+	edit_drag_id = ""
+	session.begin_shop_edit()
+	edit_return_area = ""
+	if str(session.view_area) != "shop":
+		edit_return_area = str(session.view_area)
+		edit_return_pos = session.player_pos
+		session.view_area = "shop"
+		session.player_pos = Vector3(0, 0, 0.4)
+	hud.toast("Editing the shop. Hold a shelf and drag it. The shop is paused.")
+
+func _end_edit(keep: bool) -> void:
+	var dirty: bool = session.shop_edit_dirty()
+	if keep:
+		session.keep_shop_edit()
+	else:
+		session.discard_shop_edit()
+	edit_mode = false
+	edit_selected = ""
+	edit_dragging = false
+	edit_hold = false
+	edit_drag_id = ""
+	if drag_ring != null:
+		drag_ring.visible = false
+	if edit_return_area != "":
+		session.view_area = edit_return_area
+		session.player_pos = edit_return_pos
+		edit_return_area = ""
+	hud.show_edit_confirm(false)
+	hud.place_rotate(Vector2.ZERO, false)
+	if not dirty:
+		hud.toast("Back to the shop.")
+	elif keep:
+		hud.toast("Shelf changes kept.")
+	else:
+		hud.toast("Shelf changes undone.")
+
+func rotate_selected_shelf() -> void:
+	if not edit_mode or edit_selected == "":
+		return
+	var res: Dictionary = session.edit_rotate_shelf(edit_selected)
+	if not bool(res.get("ok", false)):
+		hud.toast(_edit_reason(str(res.get("error", ""))))
+
+func _edit_reason(err: String) -> String:
+	if err == "outside the store":
+		return "Shelves stay inside the store."
+	if err == "blocked":
+		return "That spot is taken."
+	if err == "not a shelf":
+		return "Only shelves can be moved here."
+	return err
+
+func _edit_pointer(event: InputEvent) -> bool:
+	if hud.edit_confirm_open():
+		return event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventScreenDrag
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_edit_press(event.position)
+		else:
+			_edit_release(event.position)
+		return true
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_edit_press(event.position)
+		else:
+			_edit_release(event.position)
+		return true
+	if edit_hold and (event is InputEventMouseMotion or event is InputEventScreenDrag):
+		_edit_slide(event.position)
+		return true
+	return false
+
+func _edit_press(screen: Vector2) -> void:
+	edit_press = screen
+	edit_press_ui = _over_ui()
+	edit_hold = false
+	edit_press_id = ""
+	if edit_press_ui:
+		return
+	var from := cam.project_ray_origin(screen)
+	var dir := cam.project_ray_normal(screen)
+	var pick: Dictionary = _pick_along(from, dir)
+	if str(pick.get("kind", "")) != "shelf":
+		return
+	var piece: Dictionary = pick["piece"]
+	if str(piece.get("area", "")) != "shop" or not piece.has("display"):
+		return
+	edit_hold = true
+	edit_press_id = str(piece["id"])
+
+func _edit_slide(screen: Vector2) -> void:
+	if not edit_hold or edit_press_id == "":
+		return
+	if not edit_dragging and screen.distance_to(edit_press) < 18.0:
+		return
+	if not edit_dragging:
+		var piece: Dictionary = session.get_piece(edit_press_id)
+		if piece.is_empty():
+			edit_hold = false
+			return
+		edit_dragging = true
+		edit_drag_id = edit_press_id
+		edit_drag_origin = piece["pos"]
+		edit_drag_rot = int(piece["rot"])
+		edit_drag_point = edit_drag_origin
+		edit_drag_open = true
+	var from := cam.project_ray_origin(screen)
+	var dir := cam.project_ray_normal(screen)
+	var hit := _ground_from(from, dir)
+	edit_drag_point = hit
+	edit_drag_open = session.shelf_spot_open(edit_drag_id, hit, edit_drag_rot)
+
+func _edit_release(screen: Vector2) -> void:
+	var dragged := edit_dragging
+	var held := edit_press_id
+	var from_ui := edit_press_ui
+	var tap := screen.distance_to(edit_press) < 18.0
+	var piece_id := edit_drag_id
+	var open := edit_drag_open
+	var point := edit_drag_point
+	edit_hold = false
+	edit_press_ui = false
+	edit_dragging = false
+	edit_drag_id = ""
+	if drag_ring != null:
+		drag_ring.visible = false
+	if from_ui:
+		return
+	if dragged:
+		if open:
+			var res: Dictionary = session.edit_place_shelf(piece_id, point)
+			if bool(res.get("ok", false)):
+				edit_selected = piece_id
+			else:
+				_drop_drag_visual(piece_id)
+				hud.toast(_edit_reason(str(res.get("error", ""))))
+		else:
+			_drop_drag_visual(piece_id)
+			hud.toast("That spot is taken.")
+		return
+	if tap and held != "":
+		edit_selected = held
+	elif tap:
+		edit_selected = ""
+
+func _drop_drag_visual(id: String) -> void:
+	var node := _piece_visual(id)
+	if node != null:
+		node.position = edit_drag_origin
+
+func _apply_drag_visual() -> void:
+	var node := _piece_visual(edit_drag_id)
+	if node == null:
+		return
+	node.position = Vector3(edit_drag_point.x, 0.22, edit_drag_point.z)
+
+func _pose_drag_ring() -> void:
+	if drag_ring == null:
+		return
+	if not edit_dragging or edit_drag_id == "":
+		drag_ring.visible = false
+		return
+	var piece: Dictionary = session.get_piece(edit_drag_id)
+	if piece.is_empty():
+		drag_ring.visible = false
+		return
+	drag_ring.visible = true
+	# Floor tiles are 0.2 tall, so the outline sits on their top face.
+	drag_ring.position = Vector3(edit_drag_point.x, 0.24, edit_drag_point.z)
+	drag_ring.rotation.y = float(edit_drag_rot) * PI * 0.5
+	_size_ring(float(piece["w"]) + 0.7, float(piece["d"]) + 0.7)
+	var col := Color(1.0, 0.82, 0.15, 1.0) if edit_drag_open else Color(0.92, 0.16, 0.12, 1.0)
+	for child in drag_ring.get_children():
+		if child is MeshInstance3D:
+			var mat := (child as MeshInstance3D).material_override as StandardMaterial3D
+			if mat != null:
+				mat.albedo_color = col
+
+func _make_drag_ring() -> void:
+	drag_ring = Node3D.new()
+	drag_ring.name = "drag_ring"
+	drag_ring.visible = false
+	for i in 4:
+		var edge := MeshInstance3D.new()
+		edge.name = "edge_%d" % i
+		var box := BoxMesh.new()
+		box.size = Vector3(1, 0.08, 0.1)
+		edge.mesh = box
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(1.0, 0.82, 0.15, 1.0)
+		edge.material_override = mat
+		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		drag_ring.add_child(edge)
+	add_child(drag_ring)
+
+func _size_ring(w: float, d: float) -> void:
+	var edges := drag_ring.get_children()
+	if edges.size() < 4:
+		return
+	var thick := 0.1
+	var mesh0 := (edges[0] as MeshInstance3D).mesh as BoxMesh
+	var mesh1 := (edges[1] as MeshInstance3D).mesh as BoxMesh
+	var mesh2 := (edges[2] as MeshInstance3D).mesh as BoxMesh
+	var mesh3 := (edges[3] as MeshInstance3D).mesh as BoxMesh
+	mesh0.size = Vector3(w, 0.08, thick)
+	mesh1.size = Vector3(w, 0.08, thick)
+	mesh2.size = Vector3(thick, 0.08, d)
+	mesh3.size = Vector3(thick, 0.08, d)
+	(edges[0] as MeshInstance3D).position = Vector3(0, 0, d * 0.5)
+	(edges[1] as MeshInstance3D).position = Vector3(0, 0, -d * 0.5)
+	(edges[2] as MeshInstance3D).position = Vector3(w * 0.5, 0, 0)
+	(edges[3] as MeshInstance3D).position = Vector3(-w * 0.5, 0, 0)
+
+func _rotate_screen() -> Vector2:
+	if edit_selected == "" or cam == null:
+		return Vector2(-9999, -9999)
+	var piece: Dictionary = session.get_piece(edit_selected)
+	if piece.is_empty():
+		return Vector2(-9999, -9999)
+	var at: Vector3 = piece["pos"] + Vector3(0, float(piece["h"]) + 0.55, 0)
+	if cam.is_position_behind(at):
+		return Vector2(-9999, -9999)
+	return cam.unproject_position(at)
+
+func _piece_visual(id: String) -> Node3D:
+	var shop: Node3D = areas.get("shop", null)
+	if shop == null:
+		return null
+	var node := shop.get_node_or_null("piece_%s" % id)
+	if node is Node3D:
+		return node
+	return null
 
 func _over_ui() -> bool:
 	return get_viewport().gui_get_hovered_control() != null

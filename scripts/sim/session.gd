@@ -53,6 +53,8 @@ var gold_spent := 0
 var deliveries: Array = []
 var carried_box := ""
 var air_stock: Array = []
+var edit_active := false
+var edit_snapshot: Array = []
 const BOARD_LIMIT := 12
 const BOX_LIMIT := 12
 var day_reports: Array = []
@@ -239,6 +241,8 @@ func _reset() -> void:
 	deliveries.clear()
 	carried_box = ""
 	air_stock.clear()
+	edit_active = false
+	edit_snapshot.clear()
 	day_reports.clear()
 
 func _build_starter() -> void:
@@ -291,7 +295,7 @@ func _build_starter() -> void:
 	view_area = "shop"
 
 func tick(dt: float) -> void:
-	if not started:
+	if not started or edit_active:
 		return
 	var start_us := Time.get_ticks_usec()
 	var left := dt
@@ -486,6 +490,179 @@ func move_piece(id: String, pos: Vector3, rot: int = -1, floor: int = -1) -> Dic
 	undo_stack.append({"op": "move", "id": id, "before": before, "after": {"pos": pos, "rot": rot_use, "floor": floor_use}})
 	redo_stack.clear()
 	return {"ok": true, "error": ""}
+
+func begin_shop_edit() -> void:
+	edit_active = true
+	edit_snapshot.clear()
+	for piece in pieces:
+		if str(piece.get("area", "")) != "shop" or not piece.has("display"):
+			continue
+		var at: Vector3 = piece["pos"]
+		edit_snapshot.append({
+			"id": str(piece["id"]),
+			"pos": Vector3(at.x, at.y, at.z),
+			"rot": int(piece["rot"]),
+			"floor": int(piece["floor"]),
+		})
+
+func shop_edit_dirty() -> bool:
+	for row in edit_snapshot:
+		var piece := get_piece(str(row["id"]))
+		if piece.is_empty():
+			return true
+		var at: Vector3 = piece["pos"]
+		var was: Vector3 = row["pos"]
+		if at.distance_to(was) > 0.02:
+			return true
+		if int(piece["rot"]) != int(row["rot"]) or int(piece["floor"]) != int(row["floor"]):
+			return true
+	return false
+
+func keep_shop_edit() -> void:
+	edit_active = false
+	edit_snapshot.clear()
+
+func discard_shop_edit() -> void:
+	for row in edit_snapshot:
+		var piece := get_piece(str(row["id"]))
+		if piece.is_empty():
+			continue
+		piece["pos"] = row["pos"]
+		piece["rot"] = int(row["rot"])
+		piece["floor"] = int(row["floor"])
+		_retarget_display(str(row["id"]))
+	edit_active = false
+	edit_snapshot.clear()
+	_rebuild_nav()
+
+func edit_place_shelf(id: String, pos: Vector3) -> Dictionary:
+	if not edit_active:
+		return {"ok": false, "error": "not editing"}
+	var piece := get_piece(id)
+	if piece.is_empty() or not piece.has("display") or str(piece.get("area", "")) != "shop":
+		return {"ok": false, "error": "not a shelf"}
+	if snap:
+		pos = Vector3(round(pos.x), 0.0, round(pos.z))
+	else:
+		pos = Vector3(pos.x, 0.0, pos.z)
+	var ghost := _shelf_ghost(piece, pos, int(piece["rot"]))
+	if not _inside_store(ghost):
+		return {"ok": false, "error": "outside the store"}
+	if _hits_piece(_for_hit(ghost), id):
+		return {"ok": false, "error": "blocked"}
+	piece["pos"] = pos
+	_retarget_display(id)
+	_rebuild_nav()
+	return {"ok": true, "error": "", "pos": pos}
+
+func edit_rotate_shelf(id: String) -> Dictionary:
+	if not edit_active:
+		return {"ok": false, "error": "not editing"}
+	var piece := get_piece(id)
+	if piece.is_empty() or not piece.has("display") or str(piece.get("area", "")) != "shop":
+		return {"ok": false, "error": "not a shelf"}
+	var turned := (int(piece["rot"]) + 1) % 4
+	var ghost := _shelf_ghost(piece, piece["pos"], turned)
+	if not _inside_store(ghost):
+		return {"ok": false, "error": "outside the store"}
+	if _hits_piece(_for_hit(ghost), id):
+		return {"ok": false, "error": "blocked"}
+	piece["rot"] = turned
+	_retarget_display(id)
+	_rebuild_nav()
+	return {"ok": true, "error": "", "rot": turned}
+
+func shelf_spot_open(id: String, pos: Vector3, rot: int) -> bool:
+	var piece := get_piece(id)
+	if piece.is_empty() or not piece.has("display"):
+		return false
+	var ghost := _shelf_ghost(piece, pos, rot)
+	return _inside_store(ghost) and not _hits_piece(_for_hit(ghost), id)
+
+func _for_hit(ghost: Dictionary) -> Dictionary:
+	var copy: Dictionary = ghost.duplicate()
+	if int(copy.get("rot", 0)) % 2 == 1:
+		var w: float = float(copy["w"])
+		copy["w"] = copy["d"]
+		copy["d"] = w
+	return copy
+
+func _shelf_ghost(piece: Dictionary, pos: Vector3, rot: int) -> Dictionary:
+	return {
+		"pos": pos,
+		"w": float(piece["w"]),
+		"d": float(piece["d"]),
+		"floor": int(piece["floor"]),
+		"kind": str(piece["kind"]),
+		"rot": rot,
+		"area": "shop",
+	}
+
+func _footprint(ghost: Dictionary) -> Vector2:
+	var hw := float(ghost["w"]) * 0.5
+	var hd := float(ghost["d"]) * 0.5
+	if int(ghost.get("rot", 0)) % 2 == 1:
+		hw = float(ghost["d"]) * 0.5
+		hd = float(ghost["w"]) * 0.5
+	return Vector2(hw, hd)
+
+func _inside_store(ghost: Dictionary) -> bool:
+	var pos: Vector3 = ghost["pos"]
+	if not _in_bounds("shop", pos):
+		return false
+	var half := _footprint(ghost)
+	var hw := half.x
+	var hd := half.y
+	var corners: Array = [
+		Vector2(pos.x - hw, pos.z - hd),
+		Vector2(pos.x + hw, pos.z - hd),
+		Vector2(pos.x - hw, pos.z + hd),
+		Vector2(pos.x + hw, pos.z + hd),
+	]
+	for corner in corners:
+		var at: Vector2 = corner
+		if not _on_interior_floor(at.x, at.y):
+			return false
+	return true
+
+func _on_interior_floor(x: float, z: float) -> bool:
+	for piece in pieces:
+		if str(piece.get("kind", "")) != "floor" or str(piece.get("area", "")) != "shop":
+			continue
+		var at: Vector3 = piece["pos"]
+		# The porch and the street sit south of the shop walls. Shelves stay in the room.
+		if at.z < -5.0:
+			continue
+		if absf(x - at.x) <= float(piece["w"]) * 0.5 + 0.04 and absf(z - at.z) <= float(piece["d"]) * 0.5 + 0.04:
+			return true
+	return false
+
+func _retarget_display(id: String) -> void:
+	var piece := get_piece(id)
+	if piece.is_empty():
+		return
+	var yaw := float(piece["rot"]) * PI * 0.5
+	var front: Vector3 = piece["pos"] + Basis(Vector3.UP, yaw) * Vector3(0, 0, 1.2)
+	for c in customers:
+		if str(c.get("display_id", "")) != id:
+			continue
+		if str(c.get("phase", "")) == "to_shelf":
+			c["dest"] = front
+			c["path"] = []
+			c["path_i"] = 0
+	for w in workers:
+		var task: Dictionary = w.get("task", {})
+		if not task.has("shelf_pos"):
+			continue
+		if str(task.get("dst", "")) != "loc:" + id and str(task.get("loc", "")) != "loc:" + id:
+			continue
+		var old: Vector3 = task["shelf_pos"]
+		task["shelf_pos"] = piece["pos"]
+		w["task"] = task
+		var dest: Vector3 = w.get("dest", Vector3.ZERO)
+		if dest.distance_to(old) < 0.75:
+			w["dest"] = piece["pos"]
+			w["path"] = []
 
 func undo() -> bool:
 	if undo_stack.is_empty():

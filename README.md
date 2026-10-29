@@ -25,7 +25,7 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 
 The shop starts dark. Walk to the light switch beside the front door and press E (or click the switch). That opens the day at 8:00 AM. The clock in the upper right runs until 9:00 PM, then the light goes out and customers leave. Press the switch again to close early, or the next morning to start another day. Customers do not come in while the light is off. While the shop is open, customers appear on the south rim of the white shop floor and walk up to the front door, even when the shelves are still empty. They come in through the front door, several at a time. Each one walks to a stocked shelf, picks up one or more of that item, and may walk to another shelf for a different item. They then wait at the register until you or a spirit is there. Checking out takes a few seconds. When they pay, a gold coin spins above their head, and then they walk back out the front door. The meadow keeps working either way.
 
-Order opens the supplier with three tabs. Restock buys goods at half of fair price. Shelves buys every piece that can hold those goods: the tall shelf, the short shelf, and the display plinth. Furniture buys counters, storage, lights, and the other shop fittings. Every one of those goods and fittings is a textured Meshy model. Either purchase arrives in a cardboard box inside the front door, with a picture of the contents lying on the lid. The side of the carton reads how many items are in it over the twelve it can hold, and that count drops while goods leave the box. Buying more of the same thing fills that box up to twelve, then starts another. With empty hands, tap one box to pick it up. You can carry only that one box. A restock box stocks a shelf when you tap the shelf: the tall shelf has three boards, and each board holds one kind of item, twelve of them. The goods arc out of the box and land on the board. A furniture box places one copy where you tap the floor. Walls and stations are placed from Build. The Door button still opens doors while you are carrying a box.
+Order opens the supplier with three tabs. Restock buys goods at half of fair price. Shelves buys every piece that can hold those goods: the tall shelf, the short shelf, and the display plinth. Furniture buys counters, storage, lights, and the other shop fittings. Every one of those goods and fittings is a textured Meshy model. Either purchase arrives in a cardboard box inside the front door, with a picture of the contents lying on the lid. The side of the carton reads how many items are in it over the twelve it can hold, and that count drops while goods leave the box. Buying more of the same thing fills that box up to twelve, then starts another. With empty hands, tap one box to pick it up. You can carry only that one box. Edit, next to Camera, pauses the shop. Hold a shelf, a short shelf, or a display and drag it to another spot inside the store. A square outline shows around it only while you are dragging, and it will not land on another shelf, a wall, or a door. Anything that shelf is carrying moves with it. Tap a shelf and Rotate turns it 90 degrees to the right. Edit again asks whether to keep those changes. A restock box stocks a shelf when you tap the shelf: the tall shelf has three boards, and each board holds one kind of item, twelve of them. The goods arc out of the box and land on the board. A furniture box places one copy where you tap the floor. Walls and stations are placed from Build. The Door button still opens doors while you are carrying a box.
 
 A villager who finds a charm on the shelf walks to the register and pays. The sale shows on the right, and the gold counter goes up.
 
@@ -33,18 +33,18 @@ Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 sp
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.22 (code 25). It targets Android 10 and newer, landscape, and does not request network permission. Code 25 installs over the 1.2.21 build.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.23 (code 26). It targets Android 10 and newer, landscape, and does not request network permission. Code 26 installs over the 1.2.22 build.
 
-Download: [ShamanShop-1.2.22.apk](https://gofile.io/d/RMeUBTOc)
+Download: [ShamanShop-1.2.23.apk](https://gofile.io/d/guRE1vkV)
 
-On the phone, open that page, tap **ShamanShop-1.2.22.apk**, then **Download**. The file name has to be the one with 1.2.22 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.22`. If it still says an older version, the old install is the one running.
+On the phone, open that page, tap **ShamanShop-1.2.23.apk**, then **Download**. The file name has to be the one with 1.2.23 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.23`. If it still says an older version, the old install is the one running.
 
-The file is 332,823,474 bytes. SHA-256 `72b05091c97f5a9d81124416152127e45d7cdc6da5863b3842ae3a361a724c5b`. Gofile's MD5 of the stored file is `72cb5cf73b3c7862ec2b12a5678bc651`, which matches this export.
+The file is 332,839,542 bytes. SHA-256 `b8f8b5cf1ed657354ce3e12739d7435f86efb092b70ec66e4f1eb5d33d9f00c9`. Gofile's MD5 of the stored file is `af4bea23fbd6a8022ef4fe2958a23854`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.22.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.23.apk
 ```
 
 ## Tests

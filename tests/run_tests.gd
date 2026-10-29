@@ -21,6 +21,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_storefront(session_script)
 	_shoppers(session_script)
 	_stick()
+	_edit_shelves(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -788,3 +789,60 @@ func _stick() -> void:
 	expect(not game.touch_down("move_left"), "release clears left")
 	expect(not game.touch_down("move_right"), "release clears right")
 	stick.queue_free()
+
+func _edit_shelves(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.grant("loc:" + shop.shelf_id, "wooden_charm", 4)
+	shop._ensure_boards(shop.get_piece(shop.shelf_id))
+	var before: Vector3 = shop.get_piece(shop.shelf_id)["pos"]
+	var clock: float = shop.sim_time
+	shop.begin_shop_edit()
+	shop.tick(3.0)
+	expect(shop.sim_time == clock, "edit mode pauses the shop")
+	expect(not shop.shop_edit_dirty(), "opening edit mode has not moved a shelf yet")
+	var moved: Dictionary = shop.edit_place_shelf(shop.shelf_id, Vector3(0, 0, 2))
+	expect(bool(moved.get("ok", false)), "a shelf can be dragged to an open spot in the store (%s)" % str(moved.get("error", "")))
+	var at: Vector3 = shop.get_piece(shop.shelf_id)["pos"]
+	expect(absf(at.x - 0.0) < 0.01 and absf(at.z - 2.0) < 0.01, "the shelf lands on the dragged spot")
+	expect(shop.ledger.count("loc:" + shop.shelf_id, "wooden_charm") == 4, "charms stay on the shelf when it moves")
+	expect(int(shop.get_piece(shop.shelf_id)["display"]["boards"][0]["qty"]) == 4, "the boards carry their goods to the new spot")
+	expect(shop.shop_edit_dirty(), "moving a shelf is a change")
+	var blocked: Dictionary = shop.edit_place_shelf(shop.shelf_id, Vector3(2, 0, -2))
+	expect(not bool(blocked.get("ok", false)), "a shelf cannot sit on the counter")
+	var wall: Dictionary = shop.edit_place_shelf(shop.shelf_id, Vector3(-6, 0, -6))
+	expect(not bool(wall.get("ok", false)), "a shelf cannot sit on a wall")
+	var street: Dictionary = shop.edit_place_shelf(shop.shelf_id, Vector3(0, 0, -12))
+	expect(str(street.get("error", "")) == "outside the store", "a shelf stays inside the store")
+	expect(absf(shop.get_piece(shop.shelf_id)["pos"].x) < 0.01, "a refused drop leaves the shelf where it was")
+	var counter := ""
+	for piece in shop.pieces:
+		if str(piece["kind"]) == "counter":
+			counter = str(piece["id"])
+	expect(not bool(shop.edit_place_shelf(counter, Vector3(0, 0, 0)).get("ok", false)), "edit mode only picks up shelves")
+	shop.customers.append({"id": "browser", "display_id": shop.shelf_id, "phase": "to_shelf", "dest": Vector3.ZERO, "path": [], "path_i": 0})
+	shop.edit_place_shelf(shop.shelf_id, Vector3(-2, 0, 2))
+	var dest: Vector3 = shop.customers[0]["dest"]
+	expect(dest.distance_to(Vector3(-2, 0, 3.2)) < 0.05, "a customer walking to the shelf follows it")
+	var turned: Dictionary = shop.edit_rotate_shelf(shop.shelf_id)
+	expect(bool(turned.get("ok", false)) and int(turned.get("rot", -1)) == 1, "rotate turns the shelf one quarter to the right")
+	expect(int(shop.get_piece(shop.shelf_id)["display"]["boards"][0]["qty"]) == 4, "rotating keeps the goods on the shelf")
+	shop.snap = false
+	var neighbor: Dictionary = shop.place_piece("short_shelf", "shop", Vector3(-3.4, 0, 2), 0, 0, false)
+	expect(bool(neighbor.get("ok", false)), "a second shelf can stand beside it (%s)" % str(neighbor.get("error", "")))
+	var jammed: Dictionary = shop.edit_rotate_shelf(shop.shelf_id)
+	expect(not bool(jammed.get("ok", false)), "rotate refuses when the shelf would cover another shelf")
+	expect(int(shop.get_piece(shop.shelf_id)["rot"]) == 1, "a refused rotate leaves the facing alone")
+	var undo_n: int = shop.undo_stack.size()
+	shop.discard_shop_edit()
+	var back: Vector3 = shop.get_piece(shop.shelf_id)["pos"]
+	expect(back.distance_to(before) < 0.01 and int(shop.get_piece(shop.shelf_id)["rot"]) == 0, "saying no puts every shelf back")
+	expect(shop.undo_stack.size() == undo_n, "edit mode does not fill the undo stack")
+	expect(not shop.edit_active, "leaving edit mode lets the shop run again")
+	shop.tick(0.2)
+	expect(shop.sim_time > clock, "time moves again after edit mode")
+	shop.begin_shop_edit()
+	expect(bool(shop.edit_place_shelf(shop.shelf_id, Vector3(0, 0, 4)).get("ok", false)), "a kept move starts from the restored shelf")
+	shop.keep_shop_edit()
+	expect(shop.get_piece(shop.shelf_id)["pos"].distance_to(Vector3(0, 0, 4)) < 0.01, "saying yes keeps the new shelf spot")
+	expect(not shop.edit_active and not shop.shop_edit_dirty(), "yes closes edit mode")
