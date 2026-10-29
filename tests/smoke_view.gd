@@ -429,7 +429,7 @@ func _go() -> void:
 		return
 	world.hud.refresh()
 	var profile_text := str(_label_texts(world.hud.profile_panel))
-	for want in ["Gathering", "Climbing", "Chopping", "Digging", "Cooking", "Farming", "Dancing", "/ 99", "Total level"]:
+	for want in ["Gathering", "Climbing", "Chopping", "Digging", "Cooking", "Farming", "Dancing", "Health", "Strength", "Magic", "/ 99", "Total level"]:
 		if not profile_text.contains(want):
 			print("SMOKE_FAIL profile is missing ", want, " ", profile_text.substr(0, 300))
 			quit(1)

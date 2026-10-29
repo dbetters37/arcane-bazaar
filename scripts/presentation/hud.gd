@@ -919,7 +919,7 @@ func refresh_profiles() -> void:
 			(parts["xp"] as Label).text = "%s xp · mastered" % _thousands(int(row["xp"]))
 		else:
 			(parts["xp"] as Label).text = "%s xp · %s to level %d" % [_thousands(int(row["xp"])), _thousands(int(row["next"]) - int(row["xp"])), int(row["level"]) + 1]
-		(parts["speed"] as Label).text = "×%.2f speed" % float(row["speed"])
+		(parts["speed"] as Label).text = "×%.2f %s" % [float(row["speed"]), str(row.get("effect", "speed"))]
 
 func _toggle_job_menu() -> void:
 	job_menu_open = not job_menu_open
@@ -1096,7 +1096,7 @@ func _build_profiles() -> void:
 		speed.custom_minimum_size = Vector2(110, 0)
 		grid.add_child(speed)
 		profile_live[str(row["id"])] = {"level": level, "bar": bar, "xp": xp, "speed": speed}
-	var note := _caption("Every spirit has the same skills, each from 1 to 99. Working a skill earns experience, and each level makes that work faster. Press and hold any spirit in the world to open its profile.")
+	var note := _caption("Every spirit has the same skills, each from 1 to 99. Working a skill earns experience, and each level makes that work faster. Health, Strength and Magic grow in battle and make the spirit tougher there. Press and hold any spirit in the world to open its profile.")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size = Vector2(600, 0)
 	profile_box.add_child(note)

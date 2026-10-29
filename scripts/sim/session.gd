@@ -20,6 +20,7 @@ var pieces: Array = []
 var sigils: Array = []
 var plants: Array = []
 var kitchen_built := false
+var _hit_kind := "magic"
 var cook_hints := {}
 var workers: Array = []
 var customers: Array = []
@@ -1653,6 +1654,21 @@ func skill_factor(w: Dictionary, skill: String) -> float:
 	# Level 1 works at base speed and level 99 at two and a half times it.
 	return 1.0 + float(skill_level(w, skill) - 1) * 0.015
 
+const SKILL_XP_HIT := 10
+const BATTLE_SKILLS := {"health": "health", "strength": "damage", "magic": "damage"}
+
+func fighter_factor(spirit_id: String, skill: String) -> float:
+	# Battle skills add 1 percent a level, so level 99 nearly doubles the base.
+	var w := get_worker_by_spirit(spirit_id)
+	if w.is_empty():
+		return 1.0
+	return 1.0 + float(skill_level(w, skill) - 1) * 0.01
+
+func _train_fighter(spirit_id: String, skill: String, xp: int) -> void:
+	var w := get_worker_by_spirit(spirit_id)
+	if not w.is_empty() and xp > 0:
+		add_skill_xp(w, skill, xp)
+
 func skill_for_item(item: String) -> String:
 	for key in content.get("plants", {}).keys():
 		var spec: Dictionary = content["plants"][key]
@@ -1685,6 +1701,12 @@ func start_levels(spirit_id: String) -> Dictionary:
 				lv += roundi(float(bonus.get("herb_speed", 0.0)) * 18.0 + float(bonus.get("harvest_speed", 0.0)) * 25.0 + float(bonus.get("carry_bonus", 0)) * 0.6)
 			"dancing":
 				lv += roundi(float(bonus.get("shop_charm", 0.0)) * 30.0 + float(bonus.get("shop_speed", 0.0)) * 10.0)
+			"health":
+				lv += roundi(maxf(0.0, float(defn.get("max_health", 100)) - 80.0) / 6.0)
+			"strength":
+				lv += roundi(float(bonus.get("combat_damage", 0.0)) * 40.0 + float(bonus.get("carry_bonus", 0)) * 0.8)
+			"magic":
+				lv += roundi(float(bonus.get("research_speed", 0.0)) * 20.0 + float(bonus.get("alchemy_speed", 0.0)) * 10.0 + float(bonus.get("craft_quality", 0.0)) * 10.0)
 		out[str(skill)] = clampi(lv, 1, 20)
 	return out
 
@@ -1727,7 +1749,8 @@ func skill_profile(w: Dictionary) -> Array:
 			"floor": floor_xp,
 			"next": next_xp,
 			"progress": 1.0 if lv >= SKILL_MAX else clampf(float(xp - floor_xp) / float(maxi(1, next_xp - floor_xp)), 0.0, 1.0),
-			"speed": skill_factor(w, str(skill)),
+			"speed": 1.0 + float(lv - 1) * 0.01 if BATTLE_SKILLS.has(skill) else skill_factor(w, str(skill)),
+			"effect": str(BATTLE_SKILLS.get(skill, "speed")),
 		})
 	return rows
 
@@ -5451,10 +5474,11 @@ func start_expedition(region_id: String, party_ids: Array, tuning: Dictionary = 
 	var party: Array = []
 	for sid in party_ids:
 		var defn: Dictionary = spirits[str(sid)]
+		var top_hp := int(round(float(defn["max_health"]) * fighter_factor(str(sid), "health")))
 		party.append({
 			"spirit_id": str(sid),
-			"hp": int(defn["max_health"]),
-			"max_hp": int(defn["max_health"]),
+			"hp": top_hp,
+			"max_hp": top_hp,
 			"shield": 0,
 			"cds": {},
 			"statuses": [],
@@ -5547,7 +5571,9 @@ func _tick_combat(dt: float) -> void:
 			if bool(combat_input.get("attack", false)) and float(combat["basic_cd"]) <= 0.0:
 				var foe: Variant = _nearest_enemy(player_pos, float(spirits[str(user["spirit_id"])]["attack_range"]))
 				if foe != null:
+					_hit_kind = "strength"
 					_hurt_enemy(foe, 8 + int(float(spirits[str(user["spirit_id"])]["bonuses"].get("combat_damage", 0.0)) * 20.0), user)
+					_hit_kind = "magic"
 					combat["basic_cd"] = 0.45
 					combat["hitstop"] = 0.05
 			var pressed: Array = combat_input.get("abilities", [false, false, false])
@@ -5788,6 +5814,8 @@ func _hurt_enemy(foe: Dictionary, amount: int, user) -> void:
 	if user != null:
 		dmg += _stack_of(user, "buff_damage")
 		dmg = int(round(float(dmg) * (1.0 + float(spirits[str(user["spirit_id"])]["bonuses"].get("combat_damage", 0.0)))))
+		dmg = int(round(float(dmg) * fighter_factor(str(user["spirit_id"]), _hit_kind)))
+		_train_fighter(str(user["spirit_id"]), _hit_kind, SKILL_XP_HIT)
 	var shield := int(foe.get("shield", 0))
 	if shield > 0:
 		var used := mini(shield, dmg)
@@ -5829,6 +5857,7 @@ func _hurt_party(foe: Dictionary) -> void:
 			user["shield"] = int(user.get("shield", 0)) + 15
 	if dmg > 0:
 		user["hp"] = int(user["hp"]) - dmg
+		_train_fighter(str(user["spirit_id"]), "health", dmg * 2)
 		_apply_hooks(user, "take_damage", foe)
 		var thorns := _stack_of(user, "thorns")
 		if thorns > 0:

@@ -2120,6 +2120,21 @@
       "name": "Dancing",
       "blurb": "Dancing to charm a crowd. Dance work is coming.",
       "base": 1.0
+    },
+    "health": {
+      "name": "Health",
+      "blurb": "Raises maximum health in battle by 1 percent a level. Trained by taking hits.",
+      "base": 1.0
+    },
+    "strength": {
+      "name": "Strength",
+      "blurb": "Raises basic attack damage by 1 percent a level. Trained by landing basic attacks.",
+      "base": 1.0
+    },
+    "magic": {
+      "name": "Magic",
+      "blurb": "Raises ability damage by 1 percent a level. Trained by landing abilities.",
+      "base": 1.0
     }
   },
   "skill_bias": {
@@ -2142,21 +2157,25 @@
       "farming": 3
     },
     "black_dog": {
-      "digging": 6
+      "digging": 6,
+      "strength": 4
     },
     "kitsune": {
       "gathering": 3,
       "cooking": 2,
-      "dancing": 4
+      "dancing": 4,
+      "magic": 4
     },
     "owl": {
       "climbing": 3
     },
     "phoenix": {
-      "cooking": 4
+      "cooking": 4,
+      "magic": 3
     },
     "hoo": {
-      "cooking": 3
+      "cooking": 3,
+      "magic": 3
     },
     "rokurokubi": {
       "climbing": 5
@@ -2166,7 +2185,9 @@
       "dancing": 6
     },
     "gashadokuro": {
-      "digging": 4
+      "digging": 4,
+      "strength": 5,
+      "health": 3
     },
     "ittan_momen": {
       "dancing": 5
@@ -2176,6 +2197,24 @@
     },
     "kappa": {
       "farming": 4
+    },
+    "yuki_onna": {
+      "magic": 4
+    },
+    "thunderbird": {
+      "magic": 3
+    },
+    "oni": {
+      "strength": 6
+    },
+    "nurikabe": {
+      "health": 4
+    },
+    "basilisk": {
+      "strength": 3
+    },
+    "umibozu": {
+      "health": 3
     }
   }
 }
