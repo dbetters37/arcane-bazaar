@@ -1579,7 +1579,7 @@ func _tick_stocking(delta: float) -> void:
 			var launched: Dictionary = session.stock_one(session.carried_box, stock_shelf)
 			if bool(launched.get("ok", false)):
 				_launch_stock(launched)
-				stock_gap = 0.16
+				stock_gap = 0.176
 			else:
 				var err := str(launched.get("error", ""))
 				if err != "" and err != "empty":
@@ -1590,13 +1590,13 @@ func _tick_stocking(delta: float) -> void:
 	for i in range(stock_flights.size() - 1, -1, -1):
 		var flight: Dictionary = stock_flights[i]
 		flight["t"] = float(flight["t"]) + delta
-		var u := clampf(float(flight["t"]) / 0.45, 0.0, 1.0)
+		var u := clampf(float(flight["t"]) / 0.495, 0.0, 1.0)
 		var hop := sin(u * PI) * 0.85
 		var node := flight["node"] as Node3D
 		var origin: Vector3 = flight["from"]
 		var dest: Vector3 = flight["to"]
 		node.position = origin.lerp(dest, u) + Vector3(0, hop, 0)
-		node.rotation.y += delta * 5.0
+		node.rotation.y += delta * 4.5
 		if u >= 1.0:
 			session.land_stock(str(flight["token"]))
 			node.queue_free()
