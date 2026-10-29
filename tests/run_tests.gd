@@ -25,6 +25,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_full_boxes(session_script)
 	_customer_gait(session_script)
 	_shaman_gait()
+	_shelf_inventory(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -903,6 +904,65 @@ func _customer_gait(session_script) -> void:
 	expect(anim != null and anim.current_animation == "Idle", "a customer standing still returns to idle")
 	holder.queue_free()
 	shop.free()
+
+func _board_qty(shop, item: String) -> int:
+	var n := 0
+	var boards: Array = shop.get_piece(shop.shelf_id)["display"]["boards"]
+	for board in boards:
+		if str(board.get("item", "")) == item:
+			n += int(board.get("qty", 0))
+	return n
+
+func _shelf_inventory(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var loc: String = "loc:" + shop.shelf_id
+	shop.grant(loc, "wooden_charm", 5)
+	shop._ensure_boards(shop.get_piece(shop.shelf_id))
+	expect(_board_qty(shop, "wooden_charm") == 5, "a shelf shows each charm it holds")
+	shop.start_day()
+	shop.player_pos = Vector3(-20, 0, 20)
+	shop.view_area = "shop"
+	for w in shop.workers:
+		w["suspended"] = true
+	shop.spawn_test_customer()
+	shop._ensure_boards(shop.get_piece(shop.shelf_id))
+	expect(_board_qty(shop, "wooden_charm") == 5, "a charm stays on the shelf until it is picked up")
+	var took := false
+	for i in range(90):
+		shop.tick(0.4)
+		if shop.customers.is_empty():
+			break
+		var basket: Array = shop.customers[0].get("basket", [])
+		if not basket.is_empty():
+			took = true
+			break
+	expect(took, "the customer takes a charm off the shelf")
+	var taken := 0
+	if not shop.customers.is_empty():
+		for line in shop.customers[0].get("basket", []):
+			if str(line.get("item", "")) == "wooden_charm" and str(line.get("display_id", "")) == shop.shelf_id:
+				taken += int(line.get("qty", 0))
+	shop._ensure_boards(shop.get_piece(shop.shelf_id))
+	var left: int = _board_qty(shop, "wooden_charm")
+	expect(taken > 0 and left == 5 - taken, "the shelf shows one less charm for each one taken (left %d, taken %d)" % [left, taken])
+	var face: String = shop.shelf_face(shop.get_piece(shop.shelf_id))
+	expect(face.find("wooden_charm:%d:" % left) >= 0, "the drawn shelf matches the charms still sitting there")
+	var reg: Dictionary = shop._first_kind("register")
+	shop.player_pos = reg["pos"]
+	for i in range(50):
+		shop.tick(0.4)
+		if int(shop.stats["sold"].get("wooden_charm", 0)) >= taken:
+			break
+	shop._ensure_boards(shop.get_piece(shop.shelf_id))
+	var owned: int = shop.ledger.count(loc, "wooden_charm")
+	var carried := 0
+	for c in shop.customers:
+		for line in c.get("basket", []):
+			if str(line.get("item", "")) == "wooden_charm" and str(line.get("display_id", "")) == shop.shelf_id:
+				carried += int(line.get("qty", 0))
+	var shown: int = _board_qty(shop, "wooden_charm")
+	expect(shown == owned - carried, "the shelf matches the stock that is not in someone's hands (shown %d, owned %d, carried %d)" % [shown, owned, carried])
 
 func _shaman_gait() -> void:
 	var world_script = load("res://scripts/presentation/world.gd")

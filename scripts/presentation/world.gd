@@ -562,6 +562,7 @@ func _sync_pieces() -> void:
 		sig += "|" + str(piece["id"]) + ":" + str(piece["pos"]) + ":" + str(piece["rot"]) + ":" + str(piece.get("open", false)) + ":" + str(piece.get("district", ""))
 		if piece.has("display"):
 			sig += ":" + _stock_bits("loc:" + str(piece["id"]))
+			sig += ":" + session.shelf_face(piece)
 	sig += "|" + str(session.selection)
 	if sig == piece_sig:
 		_pulse_door()

@@ -2700,26 +2700,74 @@ func _ensure_boards(piece: Dictionary) -> void:
 	var loc := "loc:" + str(piece["id"])
 	ledger.set_capacity(loc, n * BOARD_LIMIT)
 	var bag: Dictionary = ledger.locations.get(loc, {})
+	var seen := {}
 	for item_key in bag.keys():
-		var item := str(item_key)
-		var on_boards := 0
-		for board in fresh:
-			if str(board.get("item", "")) == item:
-				on_boards += int(board.get("qty", 0)) + int(board.get("pending", 0))
-		var extra := int(bag[item_key]) - on_boards
-		while extra > 0:
-			var spot := _open_slot(piece, item)
-			if spot.is_empty():
+		seen[str(item_key)] = true
+		_match_board_stock(piece, fresh, str(item_key), int(bag[item_key]))
+	for board in fresh:
+		var listed := str(board.get("item", ""))
+		if listed != "" and not seen.has(listed):
+			_match_board_stock(piece, fresh, listed, 0)
+
+func _in_hand(piece_id: String, item: String) -> int:
+	var n := 0
+	for c in customers:
+		if typeof(c) != TYPE_DICTIONARY:
+			continue
+		var who: Dictionary = c
+		for line in who.get("basket", []):
+			if typeof(line) != TYPE_DICTIONARY:
+				continue
+			var row: Dictionary = line
+			if str(row.get("display_id", "")) != piece_id or str(row.get("item", "")) != item:
+				continue
+			n += int(row.get("qty", 0))
+	return n
+
+func _match_board_stock(piece: Dictionary, fresh: Array, item: String, owned: int) -> void:
+	# What is drawn is what is still on the wood. A charm in a customer's hands is already gone.
+	var should := maxi(0, owned - _in_hand(str(piece.get("id", "")), item))
+	var shown := 0
+	for board in fresh:
+		if str(board.get("item", "")) == item:
+			shown += int(board.get("qty", 0))
+	if shown > should:
+		var drop := shown - should
+		for i in range(fresh.size() - 1, -1, -1):
+			if drop <= 0:
 				break
-			var board: Dictionary = fresh[int(spot["board"])]
-			var room := BOARD_LIMIT - int(board.get("qty", 0)) - int(board.get("pending", 0))
-			var take := mini(extra, room)
-			if take <= 0:
-				break
-			if str(board.get("item", "")) == "":
-				board["item"] = item
-			board["qty"] = int(board.get("qty", 0)) + take
-			extra -= take
+			var board: Dictionary = fresh[i]
+			if str(board.get("item", "")) != item:
+				continue
+			var take := mini(drop, int(board.get("qty", 0)))
+			board["qty"] = int(board.get("qty", 0)) - take
+			drop -= take
+			if int(board.get("qty", 0)) <= 0 and int(board.get("pending", 0)) <= 0:
+				board["item"] = ""
+				board["qty"] = 0
+		return
+	var extra := should - shown
+	while extra > 0:
+		var spot := _open_slot(piece, item)
+		if spot.is_empty():
+			break
+		var board: Dictionary = fresh[int(spot["board"])]
+		var room := BOARD_LIMIT - int(board.get("qty", 0)) - int(board.get("pending", 0))
+		var take := mini(extra, room)
+		if take <= 0:
+			break
+		if str(board.get("item", "")) == "":
+			board["item"] = item
+		board["qty"] = int(board.get("qty", 0)) + take
+		extra -= take
+
+func shelf_face(piece: Dictionary) -> String:
+	_ensure_boards(piece)
+	var bits: PackedStringArray = []
+	var boards: Array = piece.get("display", {}).get("boards", [])
+	for board in boards:
+		bits.append("%s:%d:%d" % [str(board.get("item", "")), int(board.get("qty", 0)), int(board.get("pending", 0))])
+	return ",".join(bits)
 
 func _open_slot(piece: Dictionary, item: String) -> Dictionary:
 	if not piece.has("display"):
