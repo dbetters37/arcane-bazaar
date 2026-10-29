@@ -29,6 +29,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_shelf_inventory(session_script)
 	_shelf_solidity(session_script)
 	_remember_shelf(session_script)
+	_restock_crew(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1092,6 +1093,63 @@ func _remember_shelf(session_script) -> void:
 	var back: Dictionary = shop.restock_shelf(str(again["id"]), shop.shelf_id)
 	boards = shelf["display"]["boards"]
 	expect(int(back.get("moved", 0)) == 3 and int(boards[0]["qty"]) == 3 and str(boards[0]["item"]) == "wooden_charm", "charms return to the board that remembers them")
+
+func _restock_crew(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	expect(shop.shop_level == 1 and shop.raise_level() == 2, "the level button raises the shop by one")
+	expect(shop.grants_pending == 1, "level 2 offers a second spirit")
+	expect(shop.choose_spirit("oni") == "ok", "the second spirit can be hired")
+	var clerk: Dictionary = shop.get_worker_by_spirit("kitsune")
+	var hand: Dictionary = shop.get_worker_by_spirit("oni")
+	clerk["suspended"] = true
+	expect(str(hand["job"]) == "restock" and str(hand["role"]) == "restock" and str(hand["area"]) == "shop", "the second spirit restocks in the shop")
+	var blank: Dictionary = shop.place_piece("shelf", "shop", Vector3(4, 0, 2))
+	expect(bool(blank.get("ok", false)), "an unassigned shelf can stand in the shop")
+	var potions_shelf: Dictionary = shop.place_piece("shelf", "shop", Vector3(0, 0, 3))
+	expect(bool(potions_shelf.get("ok", false)), "a second shelf can be assigned potions")
+	expect(shop.set_display(str(potions_shelf["id"]), "healing_potion", 3) == "ok", "the potion shelf is assigned")
+	var charms: Dictionary = shop.order_stock_boxes("wooden_charm", 1)
+	var pots: Dictionary = shop.order_stock_boxes("healing_potion", 1)
+	shop.tick(2.0)
+	var charm_id := str(charms["id"])
+	var pot_id := str(pots["id"])
+	var prev_held := ""
+	var switched_holding := false
+	var carried_charms := false
+	var carried_pots := false
+	var stocked := false
+	for _i in 240:
+		shop.tick(0.2)
+		hand = shop.get_worker_by_spirit("oni")
+		var held := str(hand.get("box_id", ""))
+		if held != "" and prev_held != "" and held != prev_held:
+			switched_holding = true
+		prev_held = held
+		var charm_box: Dictionary = shop.get_delivery(charm_id)
+		var pot_box: Dictionary = shop.get_delivery(pot_id)
+		if not charm_box.is_empty() and bool(charm_box.get("carried", false)):
+			carried_charms = true
+		if not pot_box.is_empty() and bool(pot_box.get("carried", false)):
+			carried_pots = true
+		var charm_n: int = shop._count_at("loc:" + shop.shelf_id, "wooden_charm")
+		var pot_n: int = shop._count_at("loc:" + str(potions_shelf["id"]), "healing_potion")
+		if charm_n >= 2 and pot_n >= 3:
+			stocked = true
+			break
+	expect(not switched_holding, "a restocker sets a box down before carrying the next item")
+	expect(carried_charms and carried_pots, "the restocker carries each box")
+	expect(stocked, "assigned shelves are filled from the boxes (charms %d, potions %d, %s)" % [shop._count_at("loc:" + shop.shelf_id, "wooden_charm"), shop._count_at("loc:" + str(potions_shelf["id"]), "healing_potion"), str(hand.get("error", hand.get("phase", "")))])
+	expect(shop._count_at("loc:" + shop.shelf_id, "wooden_charm") == 2, "the charm shelf stops at its assigned amount")
+	expect(shop._count_at("loc:" + str(potions_shelf["id"]), "healing_potion") == 3, "the potion shelf stops at its assigned amount")
+	expect(shop._count_at("loc:" + shop.shelf_id, "healing_potion") == 0, "potions stay off the charm shelf")
+	expect(shop._count_at("loc:" + str(potions_shelf["id"]), "wooden_charm") == 0, "charms stay off the potion shelf")
+	var blank_id := str(blank["id"])
+	expect(shop._count_at("loc:" + blank_id, "wooden_charm") == 0 and shop._count_at("loc:" + blank_id, "healing_potion") == 0, "an unassigned shelf is left empty")
+	var charm_left: Dictionary = shop.get_delivery(charm_id)
+	var pot_left: Dictionary = shop.get_delivery(pot_id)
+	expect(not charm_left.is_empty() and not bool(charm_left.get("carried", false)) and int(charm_left.get("qty", 0)) == 10, "the charm box is set down with what it could not stock")
+	expect(not pot_left.is_empty() and not bool(pot_left.get("carried", false)) and int(pot_left.get("qty", 0)) == 9, "the potion box is set down with what it could not stock")
 
 func _shelf_inventory(session_script) -> void:
 	var shop = session_script.new()

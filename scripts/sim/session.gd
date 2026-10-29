@@ -175,6 +175,7 @@ func new_game(spirit_id: String) -> String:
 	var post := _shop_post()
 	var helper := _add_worker(spirit_id, "shop", post)
 	helper["job"] = "shopkeep"
+	helper["role"] = "shopkeep"
 	helper["phase"] = "mind"
 	helper["label"] = "helping"
 	helper["dest"] = post
@@ -1074,6 +1075,8 @@ func _add_worker(spirit_id: String, area: String, pos: Vector3) -> Dictionary:
 		"floor": 0,
 		"pos": pos,
 		"job": "harvest",
+		"role": "",
+		"box_id": "",
 		"priorities": ["restock", "haul", "craft", "research", "shopkeep", "assist", "harvest", "mine", "follow", "roam"],
 		"phase": "idle",
 		"task": {},
@@ -1120,6 +1123,7 @@ func assign_job(worker_id: String, job: String, target_id: String = "") -> Dicti
 		return {"ok": false, "error": "unknown job"}
 	_release_worker(w)
 	w["job"] = job
+	w["role"] = job
 	var prios: Array = w["priorities"]
 	prios.erase(job)
 	prios.push_front(job)
@@ -1178,6 +1182,7 @@ func _tick_workers(dt: float) -> void:
 			w["label"] = "on expedition"
 			continue
 		_step_worker(w, dt)
+		_carry_box_along(w)
 
 func _step_worker(w: Dictionary, dt: float) -> void:
 	var phase := str(w["phase"])
@@ -1250,6 +1255,19 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 	if str(w["area"]) != str(w["dest_area"]):
 		_begin_portal(w)
 		return
+	if phase == "goto" and str(w.get("task", {}).get("kind", "")) == "fetch_box":
+		var chased := get_delivery(str(w["task"].get("box_id", "")))
+		if chased.is_empty() or (bool(chased.get("carried", false)) and str(chased.get("carrier", "")) != str(w["id"])):
+			if not chased.is_empty() and str(chased.get("reserved_by", "")) == str(w["id"]):
+				chased["reserved_by"] = ""
+			w["phase"] = "idle"
+			w["task"] = {}
+			return
+		var chased_at: Vector3 = chased["pos"]
+		var feet: Vector3 = w["pos"]
+		w["dest"] = Vector3(chased_at.x, feet.y, chased_at.z)
+		w["dest_area"] = "shop"
+		w["dest_floor"] = 0
 	var arrived := _move_toward(w, w["dest"], int(w["dest_floor"]), dt)
 	if not arrived:
 		w["label"] = "walking"
@@ -1260,6 +1278,10 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		if kind == "harvest":
 			w["phase"] = "work"
 			w["work_t"] = 0.0
+		elif kind == "fetch_box":
+			_arrive_fetch_box(w)
+		elif kind == "stock_box":
+			_arrive_stock_box(w)
 		elif kind == "pickup":
 			_do_pickup(w)
 		elif kind == "deposit":
@@ -1291,6 +1313,10 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		w["progress_t"] = 0.0
 
 func _assign_task(w: Dictionary) -> void:
+	if str(w.get("box_id", "")) != "":
+		if _try_box_restock(w):
+			return
+		_release_box(w)
 	if ledger.total("carry:" + str(w["id"])) > 0:
 		if _try_deposit(w):
 			return
@@ -1298,6 +1324,8 @@ func _assign_task(w: Dictionary) -> void:
 		return
 	for job in w["priorities"]:
 		var j := str(job)
+		if j == "restock" and str(w.get("role", "")) == "restock" and _try_box_restock(w):
+			return
 		if j == "restock" and _try_restock(w):
 			return
 		if j == "haul" and _try_haul(w):
@@ -1478,6 +1506,240 @@ func _try_restock(w: Dictionary) -> bool:
 		w["label"] = "restocking"
 		return true
 	return false
+
+func _restock_room(piece: Dictionary, item: String) -> int:
+	# How many of this item still belong on the piece. An unassigned shelf takes none.
+	if not piece.has("display") or item == "":
+		return 0
+	_ensure_boards(piece)
+	var display: Dictionary = piece["display"]
+	var boards: Array = display.get("boards", [])
+	var have := _count_at("loc:" + str(piece["id"]), item)
+	var match_room := 0
+	var empty_room := 0
+	var remembered := false
+	for board in boards:
+		var listed := str(board.get("item", ""))
+		var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
+		if listed == item:
+			remembered = true
+			have += int(board.get("pending", 0))
+			match_room += maxi(0, BOARD_LIMIT - used)
+		elif listed == "" and used == 0:
+			empty_room += BOARD_LIMIT
+	if str(display.get("item", "")) == item and int(display.get("target", 0)) > 0:
+		var gap := maxi(0, int(display.get("target", 0)) - have)
+		return mini(gap, match_room + empty_room)
+	if remembered:
+		return match_room
+	return 0
+
+func _next_shelf_for_box(w: Dictionary, box: Dictionary) -> Dictionary:
+	var item := str(box.get("item", ""))
+	var best: Dictionary = {}
+	var best_d := 100000.0
+	var from: Vector3 = w["pos"]
+	for piece in pieces:
+		if not piece.has("display") or str(piece.get("area", "")) != "shop":
+			continue
+		if _restock_room(piece, item) <= 0:
+			continue
+		var d: float = from.distance_to(piece["pos"])
+		if d < best_d:
+			best_d = d
+			best = piece
+	return best
+
+func _next_free_stock_box(w: Dictionary) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 100000.0
+	var from: Vector3 = w["pos"]
+	for box in deliveries:
+		if str(box.get("kind", "")) != "stock" or int(box.get("qty", 0)) <= 0:
+			continue
+		if bool(box.get("carried", false)):
+			continue
+		var holder := str(box.get("reserved_by", ""))
+		if holder != "" and holder != str(w["id"]):
+			continue
+		if _next_shelf_for_box(w, box).is_empty():
+			continue
+		var at: Vector3 = box["pos"]
+		var d: float = from.distance_to(Vector3(at.x, from.y, at.z))
+		if d < best_d:
+			best_d = d
+			best = box
+	return best
+
+func _try_box_restock(w: Dictionary) -> bool:
+	var holding := str(w.get("box_id", "")) != ""
+	if not holding and str(w.get("role", "")) != "restock":
+		return false
+	if holding:
+		var box := get_delivery(str(w["box_id"]))
+		if box.is_empty() or int(box.get("qty", 0)) <= 0:
+			w["box_id"] = ""
+			if not box.is_empty():
+				_remove_delivery(str(box.get("id", "")))
+		else:
+			var shelf := _next_shelf_for_box(w, box)
+			w["job"] = "restock"
+			w["label"] = "restocking"
+			if shelf.is_empty():
+				_put_box_down(w)
+			else:
+				_walk_box_to_shelf(w, box, shelf)
+			return true
+	var found := _next_free_stock_box(w)
+	if found.is_empty():
+		return false
+	found["reserved_by"] = str(w["id"])
+	var at: Vector3 = found["pos"]
+	w["job"] = "restock"
+	w["phase"] = "goto"
+	w["task"] = {"kind": "fetch_box", "box_id": str(found["id"])}
+	w["dest"] = Vector3(at.x, (w["pos"] as Vector3).y, at.z)
+	w["dest_area"] = "shop"
+	w["dest_floor"] = 0
+	w["path"] = []
+	w["label"] = "restocking"
+	return true
+
+func _walk_box_to_shelf(w: Dictionary, box: Dictionary, piece: Dictionary) -> void:
+	w["phase"] = "goto"
+	w["job"] = "restock"
+	w["task"] = {
+		"kind": "stock_box",
+		"box_id": str(box["id"]),
+		"shelf_id": str(piece["id"]),
+		"shelf_pos": piece["pos"],
+		"dst": "loc:" + str(piece["id"]),
+	}
+	w["dest"] = piece["pos"]
+	w["dest_area"] = str(piece["area"])
+	w["dest_floor"] = int(piece["floor"])
+	w["path"] = []
+	w["label"] = "restocking"
+
+func _arrive_fetch_box(w: Dictionary) -> void:
+	var box := get_delivery(str(w["task"].get("box_id", "")))
+	if box.is_empty() or not _worker_take_box(w, box):
+		w["phase"] = "idle"
+		w["task"] = {}
+		return
+	var shelf := _next_shelf_for_box(w, box)
+	if shelf.is_empty():
+		_put_box_down(w)
+		return
+	_walk_box_to_shelf(w, box, shelf)
+
+func _arrive_stock_box(w: Dictionary) -> void:
+	var piece := get_piece(str(w["task"].get("shelf_id", "")))
+	var box := get_delivery(str(w.get("box_id", "")))
+	if piece.is_empty() or box.is_empty():
+		_put_box_down(w)
+		return
+	var name := str(box.get("name", "goods"))
+	var moved := _unload_carried_box(w, piece)
+	if moved > 0:
+		_post("%s stocked %d %s onto the shelf." % [str(w["name"]), moved, name])
+	if str(w.get("box_id", "")) == "":
+		w["phase"] = "idle"
+		w["task"] = {}
+		w["label"] = "restocking"
+		return
+	box = get_delivery(str(w["box_id"]))
+	if box.is_empty():
+		w["box_id"] = ""
+		w["phase"] = "idle"
+		w["task"] = {}
+		return
+	var nxt := _next_shelf_for_box(w, box)
+	if nxt.is_empty():
+		_put_box_down(w)
+		return
+	_walk_box_to_shelf(w, box, nxt)
+
+func _unload_carried_box(w: Dictionary, piece: Dictionary) -> int:
+	var box := get_delivery(str(w.get("box_id", "")))
+	if box.is_empty() or str(box.get("kind", "")) != "stock":
+		return 0
+	var item := str(box.get("item", ""))
+	var moved := 0
+	while int(box.get("qty", 0)) > 0 and _restock_room(piece, item) > 0:
+		if not _commit_shelf_item(piece, item):
+			break
+		box["qty"] = int(box["qty"]) - 1
+		moved += 1
+	if int(box.get("qty", 0)) <= 0:
+		var id := str(box["id"])
+		w["box_id"] = ""
+		_remove_delivery(id)
+	return moved
+
+func _worker_take_box(w: Dictionary, box: Dictionary) -> bool:
+	if bool(box.get("carried", false)) and str(box.get("carrier", "")) != str(w["id"]):
+		return false
+	var holder := str(box.get("reserved_by", ""))
+	if holder != "" and holder != str(w["id"]):
+		return false
+	if str(box.get("kind", "")) != "stock" or int(box.get("qty", 0)) <= 0:
+		return false
+	var left: Vector3 = box["rest"] if box.has("rest") else box["pos"]
+	box["carried"] = true
+	box["carrier"] = str(w["id"])
+	box["reserved_by"] = ""
+	box["fall_delay"] = 0.0
+	w["box_id"] = str(box["id"])
+	_resettle_column(left.x, left.z)
+	return true
+
+func _put_box_down(w: Dictionary) -> void:
+	_release_box(w)
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["label"] = "restocking"
+
+func _release_box(w: Dictionary) -> void:
+	var task: Dictionary = w.get("task", {})
+	var reserved_id := str(task.get("box_id", ""))
+	if reserved_id != "" and reserved_id != str(w.get("box_id", "")):
+		var waiting := get_delivery(reserved_id)
+		if not waiting.is_empty() and str(waiting.get("reserved_by", "")) == str(w["id"]) and not bool(waiting.get("carried", false)):
+			waiting["reserved_by"] = ""
+	var id := str(w.get("box_id", ""))
+	if id == "":
+		return
+	w["box_id"] = ""
+	var box := get_delivery(id)
+	if box.is_empty():
+		return
+	var mine := str(box.get("carrier", "")) == str(w["id"]) or str(box.get("carrier", "")) == ""
+	if str(box.get("reserved_by", "")) == str(w["id"]):
+		box["reserved_by"] = ""
+	if not mine:
+		return
+	box["carrier"] = ""
+	box["carried"] = false
+	var at: Vector3 = w["pos"]
+	var land := _land_at(at.x + 0.85, at.z + 0.35, id)
+	box["rest"] = land
+	box["vy"] = 0.0
+	box["fall_delay"] = 0.0
+	box["pos"] = land
+
+func _carry_box_along(w: Dictionary) -> void:
+	var id := str(w.get("box_id", ""))
+	if id == "":
+		return
+	var box := get_delivery(id)
+	if box.is_empty():
+		w["box_id"] = ""
+		return
+	var at: Vector3 = w["pos"]
+	box["pos"] = Vector3(at.x + 0.5, at.y + 0.9, at.z + 0.15)
+	box["carried"] = true
+	box["carrier"] = str(w["id"])
 
 func _do_pickup(w: Dictionary) -> void:
 	var task: Dictionary = w["task"]
@@ -1758,6 +2020,7 @@ func _release_worker(w: Dictionary) -> void:
 		var node := _find_node(str(task["node_id"]))
 		if not node.is_empty() and str(node.get("reserved_by", "")) == str(w["id"]):
 			node["reserved_by"] = ""
+	_release_box(w)
 
 func _clear_stuck() -> void:
 	for w in workers:
@@ -3088,6 +3351,8 @@ func grab_box(id: String) -> String:
 	var box := get_delivery(id)
 	if box.is_empty() or bool(box.get("carried", false)):
 		return "no box"
+	if str(box.get("reserved_by", "")) != "":
+		box["reserved_by"] = ""
 	# A fixture stack is several cartons. Lift one. A stock box is one carton of goods.
 	if str(box.get("kind")) != "stock" and int(box.get("qty", 1)) > 1:
 		box["qty"] = int(box["qty"]) - 1
@@ -4530,9 +4795,30 @@ func choose_spirit(spirit_id: String) -> String:
 		return "no grant"
 	owned.append(spirit_id)
 	grants_pending -= 1
-	_add_worker(spirit_id, "meadow", Vector3(-8, 0, -4))
-	_post("%s joins the meadow." % spirits[spirit_id]["name"])
+	var second := owned.size() == 2
+	var w: Dictionary = _add_worker(spirit_id, "shop" if second else "meadow", Vector3(-2.2, 0, 0.4) if second else Vector3(-8, 0, -4))
+	var name := str(spirits[spirit_id]["name"])
+	if second:
+		w["job"] = "restock"
+		w["role"] = "restock"
+		w["label"] = "restocking"
+		var prios: Array = w["priorities"]
+		prios.erase("restock")
+		prios.push_front("restock")
+		w["priorities"] = prios
+		_post("%s joins the shop and restocks the displays." % name)
+	else:
+		_post("%s joins the meadow." % name)
 	return "ok"
+
+func raise_level() -> int:
+	shop_level += 1
+	if owned.size() < spirits.size():
+		grants_pending += 1
+		_post("The shop reached level %d. Choose a spirit. The second one restocks the displays." % shop_level)
+	else:
+		_post("The shop reached level %d." % shop_level)
+	return shop_level
 
 func grant(loc: String, item: String, qty: int) -> void:
 	ledger.set_capacity(loc, -1)

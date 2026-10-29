@@ -29,6 +29,7 @@ var seen_reports := 0
 var edit_button: Button
 var rotate_button: Button
 var edit_confirm: Panel
+var level_button: Button
 
 func setup(owner) -> void:
 	world = owner
@@ -36,6 +37,7 @@ func setup(owner) -> void:
 	layer = 10
 	_bar()
 	_clock()
+	_level_button()
 	_alerts()
 	_notebook()
 	_catalog()
@@ -100,6 +102,24 @@ func _clock() -> void:
 	clock_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	clock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(clock_label)
+
+func _level_button() -> void:
+	level_button = Button.new()
+	level_button.text = "Level"
+	level_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	level_button.offset_left = -132
+	level_button.offset_top = -28
+	level_button.offset_right = -16
+	level_button.offset_bottom = 28
+	level_button.custom_minimum_size = Vector2(116, 56)
+	level_button.pressed.connect(func() -> void:
+		var level := session.raise_level()
+		if session.grants_pending > 0 and level == 2:
+			toast("Shop level 2. Choose a second spirit. They restock the displays.")
+		else:
+			toast("Shop level %d." % level)
+	)
+	add_child(level_button)
 
 func _alerts() -> void:
 	alerts = Label.new()
