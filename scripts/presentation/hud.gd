@@ -293,7 +293,7 @@ func _take_from_chest(item: String) -> void:
 func _gather_panel() -> void:
 	gather_panel = Panel.new()
 	gather_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	gather_panel.offset_left = 24 + MoveStick.PAD + 16
+	gather_panel.offset_left = 24 + MoveStick.WIDE + 16
 	gather_panel.offset_top = 92
 	gather_panel.offset_right = -16
 	gather_panel.offset_bottom = -116
@@ -536,7 +536,7 @@ func _recall_gatherer(wid: String) -> void:
 func _stove_panel() -> void:
 	stove_panel = Panel.new()
 	stove_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	stove_panel.offset_left = 24 + MoveStick.PAD + 16
+	stove_panel.offset_left = 24 + MoveStick.WIDE + 16
 	stove_panel.offset_top = 92
 	stove_panel.offset_right = -16
 	stove_panel.offset_bottom = -116
@@ -742,7 +742,7 @@ func _dismiss_stove_cook(wid: String) -> void:
 func _spirit_picker() -> void:
 	spirit_picker = Panel.new()
 	spirit_picker.set_anchors_preset(Control.PRESET_FULL_RECT)
-	spirit_picker.offset_left = 24 + MoveStick.PAD + 16
+	spirit_picker.offset_left = 24 + MoveStick.WIDE + 16
 	spirit_picker.offset_top = 92
 	spirit_picker.offset_right = -16
 	spirit_picker.offset_bottom = -116
@@ -844,7 +844,7 @@ func best_skills_text(levels: Dictionary, count: int) -> String:
 func _profile_panel() -> void:
 	profile_panel = Panel.new()
 	profile_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	profile_panel.offset_left = 24 + MoveStick.PAD + 16
+	profile_panel.offset_left = 24 + MoveStick.WIDE + 16
 	profile_panel.offset_top = 92
 	profile_panel.offset_right = -16
 	profile_panel.offset_bottom = -116
@@ -1331,7 +1331,7 @@ func _touch() -> void:
 	stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	stick.offset_left = 24
 	stick.offset_bottom = -50
-	stick.offset_right = 24 + MoveStick.PAD
+	stick.offset_right = 24 + MoveStick.WIDE
 	stick.offset_top = -50 - MoveStick.REACH
 	add_child(stick)
 	var pad := VBoxContainer.new()
@@ -1792,7 +1792,7 @@ func _line(text: String) -> Label:
 func _catalog() -> void:
 	catalog = Panel.new()
 	catalog.set_anchors_preset(Control.PRESET_FULL_RECT)
-	catalog.offset_left = 24 + MoveStick.PAD + 16
+	catalog.offset_left = 24 + MoveStick.WIDE + 16
 	catalog.offset_top = 92
 	catalog.offset_right = -16
 	catalog.offset_bottom = -116
@@ -2110,6 +2110,8 @@ class MoveStick extends Control:
 	const PAD := 193.6 # 176 grown by 10 percent
 	# The finger can start the stick this much higher than the pad is wide.
 	const REACH := 232.32 # PAD grown by 20 percent in height
+	# The finger can also start the stick this much further toward the middle of the screen.
+	const WIDE := 251.68 # PAD grown by 30 percent in width
 	const TRAVEL := 67.76
 	const RING := 82.28
 	const KNOB := 31.46
@@ -2120,19 +2122,16 @@ class MoveStick extends Control:
 	var mouse_held := false
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(PAD, REACH)
+		custom_minimum_size = Vector2(WIDE, REACH)
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		resized.connect(_park)
 
 	func _rest_home() -> Vector2:
-		var w := PAD
 		var h := REACH
-		if size.x > 1.0:
-			w = size.x
 		if size.y > 1.0:
 			h = size.y
-		# Keep the idle knob on the original pad, and let presses start above it.
-		return Vector2(w * 0.5, h - PAD * 0.5)
+		# Keep the idle knob on the original pad, and let presses start above and beside it.
+		return Vector2(PAD * 0.5, h - PAD * 0.5)
 
 	func _park() -> void:
 		home = _rest_home()
