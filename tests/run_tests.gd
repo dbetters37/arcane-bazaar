@@ -23,6 +23,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_stick()
 	_edit_shelves(session_script)
 	_full_boxes(session_script)
+	_falling_boxes(session_script)
 	_customer_gait(session_script)
 	_shaman_gait()
 	_shelf_inventory(session_script)
@@ -439,20 +440,21 @@ func _storefront(session_script) -> void:
 	var gold: int = int(shop.ledger.gold)
 	var first: Dictionary = shop.order_box("shelf", 1)
 	var second: Dictionary = shop.order_box("shelf", 2)
-	expect(bool(first.get("ok", false)) and bool(second.get("stacked", false)), "buying more of a fixture stacks the box")
-	expect(shop.deliveries.size() == 1 and int(shop.deliveries[0]["qty"]) == 3, "the door box holds every copy")
+	expect(bool(first.get("ok", false)) and bool(second.get("stacked", false)), "buying more of a fixture stacks the boxes")
+	expect(shop.deliveries.size() == 3, "every ordered shelf stays as its own box")
+	expect(_one_column(shop), "the shelves share one column and sit one carton apart")
 	expect(shop.ledger.gold == gold - 30, "the order spends the shelf price once per copy")
-	expect(shop.grab_box(str(first["id"])) == "ok", "the box can be picked up")
-	expect(int(shop.get_delivery(str(first["id"]))["qty"]) == 2, "picking up takes one box and leaves the stack")
-	expect(shop.carried_box != str(first["id"]) and int(shop.get_delivery(shop.carried_box)["qty"]) == 1, "the carried box is a single carton")
+	var top_id := _top_box_id(shop)
+	expect(shop.grab_box(top_id) == "ok", "the top box can be picked up")
+	expect(shop.carried_box == top_id and int(shop.get_delivery(top_id)["qty"]) == 1, "the carried box is a single carton")
 	expect(shop.grab_box(str(first["id"])) == "You can only carry one box.", "a second box stays on the ground")
 	var placed: Dictionary = shop.place_from_box(shop.carried_box, "shop", Vector3(0, 0, 1), 0, 0)
 	expect(bool(placed.get("ok", false)), "unpacking places the fixture (%s)" % str(placed.get("error", "")))
 	expect(shop.ledger.gold == gold - 30, "placing from the box does not charge again")
 	expect(int(placed.get("left", -1)) == 0, "the carried carton is used up")
-	expect(int(shop.get_delivery(str(first["id"]))["qty"]) == 2, "the stack keeps the rest of the order")
+	expect(shop.deliveries.size() == 2, "the stack keeps the rest of the order")
 	var other: Dictionary = shop.order_box("decor", 1)
-	expect(shop.deliveries.size() == 2, "a different item gets its own box")
+	expect(shop.deliveries.size() == 3, "a different item gets its own box")
 	expect(bool(other.get("ok", false)), "decor can be ordered")
 	shop.start_day()
 	expect(bool(shop.get_piece(shop.front_door_id).get("open", false)), "opening the shop swings the front door open")
@@ -565,15 +567,17 @@ func _storefront(session_script) -> void:
 		if str(box["id"]) != str(eight["id"]):
 			leftover = int(box["qty"])
 	expect(leftover == 4, "four charms are left in the new box")
+	var before_fit: int = marked.deliveries.size()
 	var fittings: Dictionary = marked.order_box("shelf", 14)
-	expect(int(fittings.get("qty", 0)) == 12 and marked.deliveries.size() == 4, "a fixture order also stops at twelve per box")
+	expect(bool(fittings.get("ok", false)) and marked.deliveries.size() == before_fit + 14, "ordering fourteen shelves keeps every box")
+	expect(_rests_unique(marked), "no two boxes land in the same space")
 	marked.deliveries[0]["qty"] = 15
 	marked.deliveries[0].erase("max")
 	var path := "/tmp/shaman-shop-box.json"
 	expect(marked.save_to(path), "the overfull box can be saved")
 	var restored = session_script.new()
 	expect(restored.load_from(path) == "ok", "the overfull box loads")
-	expect(restored.deliveries.size() == 5, "a saved box above twelve splits on load")
+	expect(restored.deliveries.size() == before_fit + 15, "a saved box above twelve splits on load")
 	expect(restored.box_mark(restored.deliveries[0]) == "12/12", "the loaded box reads 12/12")
 	var pots: Dictionary = boards.order_stock("healing_potion", 3)
 	expect(boards.grab_box(str(pots["id"])) == "ok", "the next box is picked up only after the hands are empty")
@@ -861,6 +865,99 @@ func _edit_shelves(session_script) -> void:
 	shop.keep_shop_edit()
 	expect(shop.get_piece(shop.shelf_id)["pos"].distance_to(Vector3(0, 0, 4)) < 0.01, "saying yes keeps the new shelf spot")
 	expect(not shop.edit_active and not shop.shop_edit_dirty(), "yes closes edit mode")
+
+func _one_column(shop) -> bool:
+	if shop.deliveries.is_empty():
+		return false
+	var rests: Array = []
+	for box in shop.deliveries:
+		if bool(box.get("carried", false)):
+			continue
+		rests.append(box["rest"])
+	if rests.is_empty():
+		return false
+	rests.sort_custom(func(a, b): return (a as Vector3).y < (b as Vector3).y)
+	var origin: Vector3 = rests[0]
+	for i in rests.size():
+		var rest: Vector3 = rests[i]
+		if absf(rest.x - origin.x) > 0.01 or absf(rest.z - origin.z) > 0.01:
+			return false
+		if absf(rest.y - (origin.y + float(i) * shop.CARTON_H)) > 0.01:
+			return false
+	return true
+
+func _rests_unique(shop) -> bool:
+	var seen := {}
+	for box in shop.deliveries:
+		if bool(box.get("carried", false)):
+			continue
+		var rest: Vector3 = box["rest"]
+		var key := "%.2f|%.2f|%.2f" % [rest.x, rest.y, rest.z]
+		if seen.has(key):
+			return false
+		seen[key] = true
+	return true
+
+func _top_box_id(shop) -> String:
+	var best := ""
+	var y := -999.0
+	for box in shop.deliveries:
+		if bool(box.get("carried", false)):
+			continue
+		var rest: Vector3 = box["rest"]
+		if rest.y > y:
+			y = rest.y
+			best = str(box["id"])
+	return best
+
+func _falling_boxes(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.gold = 20000
+	var bought: Dictionary = shop.order_stock_boxes("healing_potion", 6)
+	expect(bool(bought.get("ok", false)) and shop.deliveries.size() == 6, "six bought boxes all stay")
+	var high := true
+	for box in shop.deliveries:
+		var rest: Vector3 = box["rest"]
+		var pos: Vector3 = box["pos"]
+		if pos.y < rest.y + 1.5:
+			high = false
+	expect(high, "new boxes appear above the stack")
+	expect(_one_column(shop), "six boxes form one stack")
+	expect(_rests_unique(shop), "the six boxes take different spaces")
+	shop.tick(2.0)
+	var landed := true
+	for box in shop.deliveries:
+		var rest: Vector3 = box["rest"]
+		var pos: Vector3 = box["pos"]
+		if pos.distance_to(rest) > 0.05:
+			landed = false
+	expect(landed, "the stack finishes falling onto the floor")
+	var bottom := ""
+	var low := 999.0
+	for box in shop.deliveries:
+		var rest: Vector3 = box["rest"]
+		if rest.y < low:
+			low = rest.y
+			bottom = str(box["id"])
+	expect(shop.grab_box(bottom) == "ok", "a box can be lifted out of the stack")
+	shop.tick(1.5)
+	var floor_n := 0
+	var settled := true
+	for box in shop.deliveries:
+		if bool(box.get("carried", false)):
+			continue
+		var rest: Vector3 = box["rest"]
+		var pos: Vector3 = box["pos"]
+		if absf(rest.y - shop.DOCK_FLOOR) < 0.02:
+			floor_n += 1
+		if pos.distance_to(rest) > 0.05:
+			settled = false
+	expect(floor_n == 1 and shop.deliveries.size() == 6, "the pile settles and nothing is deleted")
+	expect(settled and _rests_unique(shop), "settled boxes land without overlapping")
+	var more: Dictionary = shop.order_stock_boxes("healing_potion", 4)
+	expect(bool(more.get("ok", false)) and shop.deliveries.size() == 10, "another order keeps the boxes already on the floor")
+	expect(_rests_unique(shop), "the new boxes stack beside the first pile instead of replacing it")
 
 func _full_boxes(session_script) -> void:
 	var shop = session_script.new()

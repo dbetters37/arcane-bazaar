@@ -1873,9 +1873,8 @@ func _pick_along(origin: Vector3, dir: Vector3) -> Dictionary:
 	for box in session.deliveries:
 		if bool(box["carried"]) or session.view_area != "shop":
 			continue
-		var stack_n := mini(maxi(int(box["qty"]), 1), 5)
-		var half := Vector3(0.42, 0.24 + float(stack_n) * 0.2, 0.42)
-		var center: Vector3 = box["pos"] + Vector3(0, half.y, 0)
+		var half := Vector3(0.30, session.CARTON_H * 0.5, 0.24)
+		var center: Vector3 = box["pos"] + Vector3(0, session.CARTON_H * 0.5, 0)
 		var t := _ray_aabb(origin, dir, center, half)
 		if t >= 0.0 and t < best_t:
 			best_t = t
@@ -2060,7 +2059,7 @@ func _delivery_node(box: Dictionary) -> Node3D:
 	var tag := Label3D.new()
 	tag.name = "tag"
 	tag.font_size = 28
-	tag.position = Vector3(0, 1.15, 0)
+	tag.position = Vector3(0, 0.55, 0)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
 	tag.pixel_size = 0.004
@@ -2069,7 +2068,8 @@ func _delivery_node(box: Dictionary) -> Node3D:
 	return root
 
 func _paint_stack(stack: Node, box: Dictionary) -> void:
-	var want := 1 if str(box.get("kind")) == "stock" else mini(maxi(int(box["qty"]), 1), 5)
+	# One delivery is one carton. A purchase of several boxes is several of these, stacked in the room.
+	var want := 1
 	if stack.get_meta("painted", -1) == want:
 		return
 	stack.set_meta("painted", want)

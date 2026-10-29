@@ -822,8 +822,13 @@ func _buy_fixture(kind: String, qty: SpinBox) -> void:
 	var res: Dictionary = session.order_box(kind, int(qty.value))
 	var spec: Dictionary = session.content["pieces"][kind]
 	if bool(res.get("ok", false)):
-		var where := "stacked on the box by the door" if bool(res.get("stacked", false)) else "in a box by the front door"
-		toast("Bought %s. It is %s." % [spec["name"], where])
+		var n := int(qty.value)
+		if n > 1:
+			toast("Bought %d boxes of %s. They drop into a stack by the front door." % [n, spec["name"]])
+		elif bool(res.get("stacked", false)):
+			toast("Bought %s. It drops onto the stack by the front door." % spec["name"])
+		else:
+			toast("Bought %s. It drops in a box by the front door." % spec["name"])
 		catalog_sig = ""
 	else:
 		toast(str(res.get("error", "cannot buy")))
@@ -833,8 +838,10 @@ func _buy_stock(item: String, qty: SpinBox) -> void:
 	var res: Dictionary = session.order_stock_boxes(item, boxes)
 	var spec: Dictionary = session.content["items"][item]
 	if bool(res.get("ok", false)):
-		var noun := "box" if boxes == 1 else "boxes"
-		toast("Bought %d %s of %s. Each box is full, %d/%d." % [boxes, noun, spec["name"], session.BOX_LIMIT, session.BOX_LIMIT])
+		if boxes == 1:
+			toast("Bought a box of %s. It drops by the front door, %d/%d." % [spec["name"], session.BOX_LIMIT, session.BOX_LIMIT])
+		else:
+			toast("Bought %d boxes of %s. They drop into a stack, each %d/%d." % [boxes, spec["name"], session.BOX_LIMIT, session.BOX_LIMIT])
 		catalog_sig = ""
 	else:
 		toast(str(res.get("error", "cannot buy")))

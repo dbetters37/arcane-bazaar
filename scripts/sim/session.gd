@@ -57,6 +57,13 @@ var edit_active := false
 var edit_snapshot: Array = []
 const BOARD_LIMIT := 12
 const BOX_LIMIT := 12
+# One carton is 0.40 tall and rests on the shop floor (the floor tile tops out at 0.20).
+# A column holds six, which fills the wall height, then the next column starts beside it.
+const CARTON_H := 0.40
+const CARTON_DROP := 2.4
+const DOCK_FLOOR := 0.20
+const STACK_MAX := 6
+const FALL_GAP := 0.08
 var day_reports: Array = []
 var switch_pos := Vector3(1.55, 0, -5.45)
 var price_overrides: Dictionary = {}
@@ -322,6 +329,7 @@ func _substep(dt: float) -> void:
 		_plan()
 	_tick_customers(dt)
 	_tick_chute(dt)
+	_tick_boxes(dt)
 	if bool(combat.get("active", false)):
 		_tick_combat(dt)
 	access_cd -= dt
@@ -2420,12 +2428,13 @@ func _receive_cartons(kind: String, label: String, qty: int, item: String = "") 
 			"name": label,
 			"qty": put,
 			"max": BOX_LIMIT,
-			"pos": _dock_pos(),
+			"pos": Vector3.ZERO,
 			"carried": false,
 		}
 		if item != "":
 			made["item"] = item
 		deliveries.append(made)
+		_claim_dock(made, true)
 		left -= put
 		touched += 1
 		if first_id == "":
@@ -2450,8 +2459,6 @@ func _cap_loaded_box(box: Dictionary) -> void:
 	if overflow <= 0:
 		return
 	box["qty"] = cap
-	var spot: Vector3 = box["pos"]
-	var n := 1
 	while overflow > 0:
 		var put := mini(BOX_LIMIT, overflow)
 		overflow -= put
@@ -2460,9 +2467,8 @@ func _cap_loaded_box(box: Dictionary) -> void:
 		extra["qty"] = put
 		extra["max"] = BOX_LIMIT
 		extra["carried"] = false
-		extra["pos"] = Vector3(spot.x + float(n) * 1.15, 0, spot.z)
 		deliveries.append(extra)
-		n += 1
+		_claim_dock(extra, false)
 
 func order_box(kind: String, qty: int = 1) -> Dictionary:
 	if qty < 1:
@@ -2482,9 +2488,32 @@ func order_box(kind: String, qty: int = 1) -> Dictionary:
 	gold_spent += cost
 	if day_running:
 		day_spent += cost
-	var received := _receive_cartons(kind, str(spec["name"]), qty)
-	_post_cartons(str(spec["name"]), qty, received)
-	return {"ok": true, "id": str(received["id"]), "stacked": bool(received["stacked"]), "qty": int(received["qty"]), "error": ""}
+	# Each copy is its own carton. They drop onto one pile instead of hiding inside a single box.
+	var stacked := false
+	var first_id := ""
+	for _i in qty:
+		var made := {
+			"id": _nid("box"),
+			"kind": kind,
+			"name": str(spec["name"]),
+			"qty": 1,
+			"max": 1,
+			"pos": Vector3.ZERO,
+			"carried": false,
+		}
+		deliveries.append(made)
+		_claim_dock(made, true)
+		if first_id == "":
+			first_id = str(made["id"])
+		if float((made["rest"] as Vector3).y) > DOCK_FLOOR + 0.01:
+			stacked = true
+	if qty > 1:
+		_post("%d boxes of %s drop into a stack by the front door." % [qty, spec["name"]])
+	elif stacked:
+		_post("%s drops onto the stack by the front door." % str(spec["name"]))
+	else:
+		_post("%s arrived in a box by the front door." % str(spec["name"]))
+	return {"ok": true, "id": first_id, "stacked": stacked, "qty": qty, "error": ""}
 
 func stock_kinds() -> Array:
 	var out: Array = []
@@ -2547,10 +2576,11 @@ func order_stock_boxes(item: String, boxes: int = 1) -> Dictionary:
 			"name": str(spec["name"]),
 			"qty": BOX_LIMIT,
 			"max": BOX_LIMIT,
-			"pos": _dock_pos(),
+			"pos": Vector3.ZERO,
 			"carried": false,
 		}
 		deliveries.append(made)
+		_claim_dock(made, true)
 		if first_id == "":
 			first_id = str(made["id"])
 	if boxes == 1:
@@ -2823,12 +2853,143 @@ func _unboard(piece: Dictionary, item: String, qty: int) -> void:
 		if left <= 0:
 			return
 
-func _dock_pos() -> Vector3:
+func _dock_columns() -> Array:
+	# Just inside the front wall, left and right of the door, clear of the sign at the middle.
+	var spots: Array = []
+	var xs := [-2.3, 2.3, -3.5, 3.5, -4.7, 4.7]
+	var zs := [-4.15, -3.25]
+	for z in zs:
+		for x in xs:
+			spots.append(Vector2(float(x), float(z)))
+	return spots
+
+func _stack_count_at(x: float, z: float, ignore_id: String) -> int:
 	var n := 0
 	for box in deliveries:
-		if not bool(box["carried"]):
+		if str(box.get("id", "")) == ignore_id or bool(box.get("carried", false)) or not box.has("rest"):
+			continue
+		var rest: Vector3 = box["rest"]
+		if absf(rest.x - x) < 0.25 and absf(rest.z - z) < 0.25:
 			n += 1
-	return Vector3(-2.2 + float(n % 4) * 1.15, 0, -4.55 - float(n / 4) * 0.85)
+	return n
+
+func _claim_dock(box: Dictionary, drop: bool) -> void:
+	var columns: Array = _dock_columns()
+	var spot: Vector2 = columns[0]
+	var level := 0
+	var placed := false
+	for col in columns:
+		var at: Vector2 = col
+		var n := _stack_count_at(at.x, at.y, str(box.get("id", "")))
+		if n < STACK_MAX:
+			spot = at
+			level = n
+			placed = true
+			break
+	if not placed:
+		var last: Vector2 = columns[columns.size() - 1]
+		spot = last
+		level = _stack_count_at(last.x, last.y, str(box.get("id", "")))
+	var rest := Vector3(spot.x, DOCK_FLOOR + float(level) * CARTON_H, spot.y)
+	box["rest"] = rest
+	box["vy"] = 0.0
+	if drop:
+		box["pos"] = rest + Vector3(0, CARTON_DROP, 0)
+		box["fall_delay"] = float(level) * FALL_GAP
+	else:
+		box["pos"] = rest
+		box["fall_delay"] = 0.0
+
+func _surface_y(x: float, z: float) -> float:
+	if _on_interior_floor(x, z):
+		return DOCK_FLOOR
+	return 0.0
+
+func _land_at(x: float, z: float, ignore_id: String) -> Vector3:
+	var best_x := x
+	var best_z := z
+	var best_n := -1
+	for other in deliveries:
+		if str(other.get("id", "")) == ignore_id or bool(other.get("carried", false)) or not other.has("rest"):
+			continue
+		var rest: Vector3 = other["rest"]
+		if absf(rest.x - x) < 0.55 and absf(rest.z - z) < 0.42:
+			var n := _stack_count_at(rest.x, rest.z, ignore_id)
+			if n > best_n:
+				best_n = n
+				best_x = rest.x
+				best_z = rest.z
+	if best_n >= 0:
+		return Vector3(best_x, _surface_y(best_x, best_z) + float(best_n) * CARTON_H, best_z)
+	var ground := _surface_y(x, z)
+	return Vector3(x, ground, z)
+
+func _resettle_column(x: float, z: float) -> void:
+	var pile: Array = []
+	for box in deliveries:
+		if bool(box.get("carried", false)) or not box.has("rest"):
+			continue
+		var rest: Vector3 = box["rest"]
+		if absf(rest.x - x) > 0.25 or absf(rest.z - z) > 0.25:
+			continue
+		pile.append(box)
+	pile.sort_custom(func(a, b):
+		return float((a["rest"] as Vector3).y) < float((b["rest"] as Vector3).y)
+	)
+	var base := _surface_y(x, z)
+	for i in pile.size():
+		var box: Dictionary = pile[i]
+		var rest := Vector3(x, base + float(i) * CARTON_H, z)
+		var pos: Vector3 = box["pos"]
+		box["rest"] = rest
+		pos.x = x
+		pos.z = z
+		if pos.y < rest.y:
+			pos.y = rest.y
+			box["vy"] = 0.0
+		box["pos"] = pos
+
+func _tick_boxes(dt: float) -> void:
+	for box in deliveries:
+		if bool(box.get("carried", false)) or not box.has("rest"):
+			continue
+		var delay := float(box.get("fall_delay", 0.0))
+		if delay > 0.0:
+			box["fall_delay"] = maxf(0.0, delay - dt)
+			continue
+		var rest: Vector3 = box["rest"]
+		var pos: Vector3 = box["pos"]
+		var vy := float(box.get("vy", 0.0))
+		if pos.y <= rest.y + 0.001 and absf(vy) < 0.001:
+			box["pos"] = rest
+			box["vy"] = 0.0
+			continue
+		vy -= 22.0 * dt
+		pos.x = rest.x
+		pos.z = rest.z
+		pos.y += vy * dt
+		if pos.y <= rest.y:
+			pos.y = rest.y
+			vy = 0.0
+		box["vy"] = vy
+		box["pos"] = pos
+
+func _explode_fixture(box: Dictionary) -> void:
+	if str(box.get("kind", "")) == "stock":
+		return
+	var extra := int(box.get("qty", 1)) - 1
+	box["qty"] = 1
+	box["max"] = 1
+	if extra <= 0:
+		return
+	for _i in extra:
+		var one: Dictionary = box.duplicate(true)
+		one["id"] = _nid("box")
+		one["qty"] = 1
+		one["max"] = 1
+		one["carried"] = false
+		deliveries.append(one)
+		_claim_dock(one, false)
 
 func get_delivery(id: String) -> Dictionary:
 	for box in deliveries:
@@ -2871,17 +3032,29 @@ func grab_box(id: String) -> String:
 		deliveries.append(one)
 		carried_box = str(one["id"])
 		return "ok"
+	var left: Vector3 = box["rest"] if box.has("rest") else box["pos"]
 	box["carried"] = true
+	box["fall_delay"] = 0.0
 	carried_box = id
+	_resettle_column(left.x, left.z)
 	return "ok"
 
 func drop_carried(at: Vector3) -> void:
 	var box := get_delivery(carried_box)
+	var id := carried_box
 	carried_box = ""
 	if box.is_empty():
 		return
 	box["carried"] = false
-	box["pos"] = Vector3(at.x, 0, at.z)
+	var land := _land_at(at.x, at.z, id)
+	var pos: Vector3 = box["pos"]
+	box["rest"] = land
+	box["vy"] = 0.0
+	box["fall_delay"] = 0.0
+	var start_y := pos.y
+	if start_y < land.y:
+		start_y = land.y
+	box["pos"] = Vector3(land.x, start_y, land.z)
 
 func follow_carried(at: Vector3) -> void:
 	var box := get_delivery(carried_box)
@@ -2912,9 +3085,19 @@ func place_from_box(id: String, area: String, pos: Vector3, rot: int = 0, floor:
 func _remove_delivery(id: String) -> void:
 	if carried_box == id:
 		carried_box = ""
+	var x := 0.0
+	var z := 0.0
+	var had := false
 	for i in range(deliveries.size() - 1, -1, -1):
 		if str(deliveries[i]["id"]) == id:
+			if deliveries[i].has("rest") and not bool(deliveries[i].get("carried", false)):
+				var rest: Vector3 = deliveries[i]["rest"]
+				x = rest.x
+				z = rest.z
+				had = true
 			deliveries.remove_at(i)
+	if had:
+		_resettle_column(x, z)
 
 func shop_open() -> bool:
 	if not day_running or not light_on:
@@ -4518,6 +4701,8 @@ func _pack_deliveries() -> Array:
 	for box in deliveries:
 		var row: Dictionary = (box as Dictionary).duplicate(true)
 		row["pos"] = _v3_to(box["pos"])
+		if box.has("rest"):
+			row["rest"] = _v3_to(box["rest"])
 		rows.append(row)
 	return rows
 
@@ -4660,8 +4845,25 @@ func _apply_save(data: Dictionary) -> void:
 	for row in data.get("deliveries", []):
 		var box: Dictionary = row.duplicate(true)
 		box["pos"] = _v3(row["pos"])
+		if row.has("rest"):
+			box["rest"] = _v3(row["rest"])
+		else:
+			var parked: Vector3 = box["pos"]
+			var ground := _surface_y(parked.x, parked.z)
+			if parked.y < ground:
+				parked.y = ground
+			box["rest"] = parked
+			box["pos"] = parked
+		box["vy"] = float(row.get("vy", 0.0))
+		box["fall_delay"] = float(row.get("fall_delay", 0.0))
 		deliveries.append(box)
 		_cap_loaded_box(box)
+	var stacked: Array = []
+	for box in deliveries:
+		if str(box.get("kind", "")) != "stock" and int(box.get("qty", 1)) > 1:
+			stacked.append(box)
+	for box in stacked:
+		_explode_fixture(box)
 	price_overrides = data.get("price_overrides", {})
 	markups = data.get("markups", {})
 	perks = data.get("perks", {})
