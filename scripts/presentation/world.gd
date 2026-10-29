@@ -22,6 +22,7 @@ var near_door := false
 var near_switch := false
 var near_box := false
 var stock_shelf := ""
+var stock_board := -1
 var stock_gap := 0.0
 var stock_flights: Array = []
 var edit_mode := false
@@ -1673,9 +1674,10 @@ func _use_interact() -> void:
 		if str(carried.get("kind")) == "stock":
 			var shelf: Dictionary = session.nearest_display(here, session.view_area, 2.4)
 			if not shelf.is_empty():
-				_begin_stocking(str(shelf["id"]))
+				_open_shelf_numbers(shelf)
 				return
 		stock_shelf = ""
+		stock_board = -1
 		session.drop_carried(here)
 		hud.toast("Box set down.")
 		return
@@ -1706,26 +1708,34 @@ func _take_box(box: Dictionary) -> void:
 		return
 	build_mode = false
 	if str(box.get("kind")) == "stock":
-		hud.toast("Carrying one box of %s, %s. Tap a shelf to stock it." % [box["name"], session.box_mark(box)])
+		hud.toast("Carrying one box of %s, %s. Tap a shelf, then a number." % [box["name"], session.box_mark(box)])
 	else:
 		hud.toast("Carrying one box. Tap the floor to place it. E sets it down.")
 
-func _begin_stocking(shelf_id: String) -> void:
+func _open_shelf_numbers(piece: Dictionary) -> void:
+	if edit_mode or piece.is_empty():
+		return
+	if player.global_position.distance_to(piece["pos"]) > 4.5:
+		hud.toast("Move closer to the shelf.")
+		return
+	stock_shelf = ""
+	stock_board = -1
+	hud.open_shelf_numbers(str(piece["id"]))
+
+func stock_chosen_board(shelf_id: String, board_i: int) -> void:
 	if session.carried_box == "":
 		return
-	var carried: Dictionary = session.get_delivery(session.carried_box)
-	if str(carried.get("kind")) != "stock":
-		return
-	if stock_shelf != shelf_id:
-		hud.toast("Stocking the shelf.")
+	if stock_shelf != shelf_id or stock_board != board_i:
+		hud.toast("Stocking shelf %d." % (board_i + 1))
 	stock_shelf = shelf_id
+	stock_board = board_i
 	stock_gap = 0.0
 
 func _tick_stocking(delta: float) -> void:
-	if stock_shelf != "" and session.carried_box != "":
+	if stock_shelf != "" and stock_board >= 0 and session.carried_box != "":
 		stock_gap -= delta
 		if stock_gap <= 0.0:
-			var launched: Dictionary = session.stock_one(session.carried_box, stock_shelf)
+			var launched: Dictionary = session.stock_board(session.carried_box, stock_shelf, stock_board)
 			if bool(launched.get("ok", false)):
 				_launch_stock(launched)
 				stock_gap = 0.176
@@ -1734,8 +1744,10 @@ func _tick_stocking(delta: float) -> void:
 				if err != "" and err != "empty":
 					hud.toast(err)
 				stock_shelf = ""
+				stock_board = -1
 	else:
 		stock_shelf = ""
+		stock_board = -1
 	for i in range(stock_flights.size() - 1, -1, -1):
 		var flight: Dictionary = stock_flights[i]
 		flight["t"] = float(flight["t"]) + delta
@@ -1791,7 +1803,7 @@ func _attack_button() -> void:
 			if shelf.is_empty():
 				hud.toast("Carry the box up to a shelf.")
 			else:
-				_begin_stocking(str(shelf["id"]))
+				_open_shelf_numbers(shelf)
 			return
 		_place_carried(_ahead_point())
 		return
@@ -1810,6 +1822,17 @@ func _pointer_use(screen: Vector2) -> void:
 func _resolve_pick(pick: Dictionary, ground: Vector3) -> void:
 	var kind := str(pick.get("kind", ""))
 	var here: Vector3 = player.global_position
+	if kind == "shelf":
+		var shelf_piece: Dictionary = pick["piece"]
+		var holding_stock := false
+		if session.carried_box != "":
+			var held: Dictionary = session.get_delivery(session.carried_box)
+			holding_stock = str(held.get("kind", "")) == "stock"
+		if session.carried_box == "" or holding_stock:
+			_open_shelf_numbers(shelf_piece)
+			return
+	else:
+		hud.close_shelf_numbers()
 	if session.carried_box == "":
 		if kind == "box":
 			var box: Dictionary = pick["box"]
@@ -1835,12 +1858,6 @@ func _resolve_pick(pick: Dictionary, ground: Vector3) -> void:
 		hud.toast("You can only carry one box.")
 		return
 	if str(carried.get("kind")) == "stock":
-		if kind == "shelf":
-			if here.distance_to(pick["piece"]["pos"]) > 4.5:
-				hud.toast("Carry the box up to the shelf.")
-			else:
-				_begin_stocking(str(pick["piece"]["id"]))
-			return
 		if kind == "door":
 			_report_door(session.use_door_id(str(pick["piece"]["id"])))
 			return
@@ -2287,6 +2304,8 @@ func _start_edit() -> void:
 	edit_mode = true
 	build_mode = false
 	stock_shelf = ""
+	stock_board = -1
+	hud.close_shelf_numbers()
 	paused = false
 	hud.show_pause(false)
 	edit_selected = ""

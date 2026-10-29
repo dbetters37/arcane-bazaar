@@ -30,6 +30,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_shelf_solidity(session_script)
 	_remember_shelf(session_script)
 	_restock_crew(session_script)
+	_shelf_numbers(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1150,6 +1151,40 @@ func _restock_crew(session_script) -> void:
 	var pot_left: Dictionary = shop.get_delivery(pot_id)
 	expect(not charm_left.is_empty() and not bool(charm_left.get("carried", false)) and int(charm_left.get("qty", 0)) == 10, "the charm box is set down with what it could not stock")
 	expect(not pot_left.is_empty() and not bool(pot_left.get("carried", false)) and int(pot_left.get("qty", 0)) == 9, "the potion box is set down with what it could not stock")
+
+func _shelf_numbers(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.gold = 800
+	var charms: Dictionary = shop.order_stock("wooden_charm", 6)
+	expect(shop.grab_box(str(charms["id"])) == "ok", "a charm box is in hand for the shelf numbers")
+	var low: Dictionary = shop.stock_board(shop.carried_box, shop.shelf_id, 0)
+	expect(bool(low.get("ok", false)), "shelf 1 takes a charm from the box")
+	shop.land_stock(str(low["token"]))
+	var high: Dictionary = shop.stock_board(shop.carried_box, shop.shelf_id, 2)
+	expect(bool(high.get("ok", false)) and int(high.get("board", -1)) == 2, "shelf 3 is the one the number stocks")
+	shop.land_stock(str(high["token"]))
+	var again: Dictionary = shop.stock_board(shop.carried_box, shop.shelf_id, 2)
+	shop.land_stock(str(again["token"]))
+	var boards: Array = shop.get_piece(shop.shelf_id)["display"]["boards"]
+	expect(int(boards[0]["qty"]) == 1 and int(boards[1]["qty"]) == 0 and int(boards[2]["qty"]) == 2, "each number stocks only its own shelf")
+	shop.drop_carried(Vector3(1, 0, -3))
+	var boxed: Dictionary = shop.return_board(shop.shelf_id, 2)
+	expect(bool(boxed.get("ok", false)) and int(boxed.get("qty", 0)) == 2, "return boxes the items from that shelf")
+	var held: Dictionary = shop.get_delivery(shop.carried_box)
+	expect(str(held.get("item", "")) == "wooden_charm" and int(held.get("qty", 0)) == 2 and bool(held.get("carried", false)), "the returned items are a box in your hands")
+	boards = shop.get_piece(shop.shelf_id)["display"]["boards"]
+	expect(str(boards[2]["item"]) == "wooden_charm" and int(boards[2]["qty"]) == 0, "the emptied shelf still remembers what it held")
+	expect(int(boards[0]["qty"]) == 1, "return leaves the other shelves alone")
+	expect(not bool(shop.return_board(shop.shelf_id, 0).get("ok", false)), "return waits until your hands are empty")
+	expect(int(shop.get_piece(shop.shelf_id)["display"]["boards"][0]["qty"]) == 1, "a full pair of hands does not take the shelf")
+	shop.drop_carried(Vector3(1.8, 0, -3))
+	var pots: Dictionary = shop.order_stock_boxes("healing_potion", 1)
+	expect(shop.grab_box(str(pots["id"])) == "ok", "a potion box is in hand")
+	var refused: Dictionary = shop.stock_board(shop.carried_box, shop.shelf_id, 0)
+	expect(not bool(refused.get("ok", false)), "a number will not stock a shelf that already holds something else")
+	var mid: Dictionary = shop.stock_board(shop.carried_box, shop.shelf_id, 1)
+	expect(bool(mid.get("ok", false)) and int(mid.get("board", -1)) == 1, "an empty shelf number takes the box in hand")
 
 func _shelf_inventory(session_script) -> void:
 	var shop = session_script.new()

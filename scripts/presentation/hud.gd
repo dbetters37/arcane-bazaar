@@ -30,6 +30,10 @@ var edit_button: Button
 var rotate_button: Button
 var edit_confirm: Panel
 var level_button: Button
+var shelf_numbers: Control
+var shelf_number_id := ""
+var shelf_number_sig := ""
+var shelf_rows: Array = []
 
 func setup(owner) -> void:
 	world = owner
@@ -48,6 +52,7 @@ func setup(owner) -> void:
 	_combat()
 	_touch()
 	_edit_ui()
+	_shelf_numbers()
 	toast_label = Label.new()
 	toast_label.position = Vector2(24, 640)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -120,6 +125,104 @@ func _level_button() -> void:
 			toast("Shop level %d." % level)
 	)
 	add_child(level_button)
+
+func _shelf_numbers() -> void:
+	shelf_numbers = Control.new()
+	shelf_numbers.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shelf_numbers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shelf_numbers.visible = false
+	add_child(shelf_numbers)
+
+func open_shelf_numbers(piece_id: String) -> void:
+	shelf_number_id = piece_id
+	shelf_number_sig = ""
+	if shelf_numbers != null:
+		shelf_numbers.visible = true
+
+func close_shelf_numbers() -> void:
+	shelf_number_id = ""
+	shelf_number_sig = ""
+	if shelf_numbers != null:
+		shelf_numbers.visible = false
+
+func _layout_shelf_numbers() -> void:
+	if shelf_numbers == null:
+		return
+	if shelf_number_id == "" or world.edit_mode or world.cam == null:
+		shelf_numbers.visible = false
+		return
+	var piece: Dictionary = session.get_piece(shelf_number_id)
+	if piece.is_empty() or not piece.has("display") or str(piece.get("area", "")) != str(session.view_area):
+		close_shelf_numbers()
+		return
+	session._ensure_boards(piece)
+	var boards: Array = piece["display"].get("boards", [])
+	var carrying := false
+	if session.carried_box != "":
+		var box: Dictionary = session.get_delivery(session.carried_box)
+		carrying = str(box.get("kind", "")) == "stock"
+	var sig := "%s|%d|%s" % [shelf_number_id, boards.size(), "box" if carrying else "hand"]
+	for board in boards:
+		sig += "|%d|%s" % [int(board.get("qty", 0)), str(board.get("item", ""))]
+	if sig != shelf_number_sig:
+		shelf_number_sig = sig
+		_build_shelf_rows(boards, carrying)
+	shelf_numbers.visible = true
+	for row in shelf_rows:
+		var i := int(row["board"])
+		var number: Button = row["number"]
+		var back: Button = row["back"]
+		var at: Vector3 = session._good_world(piece, session.good_local(piece, i, 0))
+		at.y += 0.42
+		if world.cam.is_position_behind(at):
+			number.visible = false
+			back.visible = false
+			continue
+		var screen: Vector2 = world.cam.unproject_position(at)
+		number.visible = true
+		number.position = screen - Vector2(26, 26)
+		var show_back := not carrying and i < boards.size() and int(boards[i].get("qty", 0)) > 0
+		back.visible = show_back
+		if show_back:
+			back.position = number.position + Vector2(58, 0)
+
+func _build_shelf_rows(boards: Array, carrying: bool) -> void:
+	var old: Array = shelf_numbers.get_children()
+	for child in old:
+		shelf_numbers.remove_child(child)
+		child.queue_free()
+	shelf_rows = []
+	for i in boards.size():
+		var number := Button.new()
+		number.text = str(i + 1)
+		number.custom_minimum_size = Vector2(52, 52)
+		number.add_theme_font_size_override("font_size", 22)
+		number.pressed.connect(_press_shelf_number.bind(i))
+		shelf_numbers.add_child(number)
+		var back := Button.new()
+		back.text = "Return"
+		back.custom_minimum_size = Vector2(96, 52)
+		back.visible = not carrying and int(boards[i].get("qty", 0)) > 0
+		back.pressed.connect(_press_shelf_return.bind(i))
+		shelf_numbers.add_child(back)
+		shelf_rows.append({"board": i, "number": number, "back": back})
+
+func _press_shelf_number(board_i: int) -> void:
+	if shelf_number_id == "" or session.carried_box == "":
+		return
+	var box: Dictionary = session.get_delivery(session.carried_box)
+	if str(box.get("kind", "")) != "stock":
+		return
+	world.stock_chosen_board(shelf_number_id, board_i)
+
+func _press_shelf_return(board_i: int) -> void:
+	var res: Dictionary = session.return_board(shelf_number_id, board_i)
+	if bool(res.get("ok", false)):
+		var spec: Dictionary = session.content["items"].get(str(res.get("item", "")), {})
+		toast("Boxed %d %s." % [int(res.get("qty", 0)), str(spec.get("name", "items"))])
+	else:
+		toast(str(res.get("error", "cannot box that shelf")))
+	shelf_number_sig = ""
 
 func _alerts() -> void:
 	alerts = Label.new()
@@ -363,6 +466,7 @@ func refresh() -> void:
 		var carried: Dictionary = session.get_delivery(session.carried_box)
 		if str(carried.get("kind")) == "stock":
 			lines.append("Tap a shelf to stock it. One box at a time. E sets it down.")
+			lines.append("Numbers pop up for each shelf. Tap a number to stock that shelf.")
 		else:
 			lines.append("Tap the floor to place this box. One box at a time. E sets it down.")
 	elif world.near_box:
@@ -383,6 +487,7 @@ func refresh() -> void:
 	_refresh_combat()
 	_refresh_catalog()
 	_refresh_report()
+	_layout_shelf_numbers()
 
 func _refresh_build() -> void:
 	var show_build: bool = world.build_mode

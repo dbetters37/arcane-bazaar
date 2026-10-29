@@ -2986,6 +2986,80 @@ func stock_one(box_id: String, shelf_id: String) -> Dictionary:
 	})
 	return {"ok": true, "token": token, "item": item, "board": int(spot["board"]), "slot": int(spot["slot"]), "shelf_id": shelf_id, "error": ""}
 
+func stock_board(box_id: String, shelf_id: String, board_i: int) -> Dictionary:
+	var box := get_delivery(box_id)
+	var shelf := get_piece(shelf_id)
+	if box.is_empty() or str(box.get("kind")) != "stock":
+		return {"ok": false, "error": "that box is not shelf stock"}
+	if carried_box != box_id:
+		return {"ok": false, "error": "pick the box up first"}
+	if shelf.is_empty() or not shelf.has("display"):
+		return {"ok": false, "error": "that is not a shelf"}
+	if int(box.get("qty", 0)) <= 0:
+		return {"ok": false, "error": "empty"}
+	_ensure_boards(shelf)
+	var boards: Array = shelf["display"]["boards"]
+	if board_i < 0 or board_i >= boards.size():
+		return {"ok": false, "error": "no such shelf"}
+	var board: Dictionary = boards[board_i]
+	var item := str(box.get("item", ""))
+	var listed := str(board.get("item", ""))
+	if listed != "" and listed != item:
+		var other := str(content["items"].get(listed, {}).get("name", listed))
+		return {"ok": false, "error": "That shelf holds %s." % other}
+	var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
+	if used >= BOARD_LIMIT:
+		return {"ok": false, "error": "That shelf is full."}
+	box["qty"] = int(box["qty"]) - 1
+	if listed == "":
+		board["item"] = item
+	board["pending"] = int(board.get("pending", 0)) + 1
+	var token := _nid("air")
+	air_stock.append({
+		"id": token,
+		"box_id": box_id,
+		"shelf_id": shelf_id,
+		"item": item,
+		"board": board_i,
+		"slot": used,
+	})
+	return {"ok": true, "token": token, "item": item, "board": board_i, "slot": used, "shelf_id": shelf_id, "error": ""}
+
+func return_board(shelf_id: String, board_i: int) -> Dictionary:
+	if carried_box != "":
+		return {"ok": false, "error": "Your hands are full.", "qty": 0}
+	var shelf := get_piece(shelf_id)
+	if shelf.is_empty() or not shelf.has("display"):
+		return {"ok": false, "error": "that is not a shelf", "qty": 0}
+	_ensure_boards(shelf)
+	var boards: Array = shelf["display"]["boards"]
+	if board_i < 0 or board_i >= boards.size():
+		return {"ok": false, "error": "no such shelf", "qty": 0}
+	var board: Dictionary = boards[board_i]
+	var item := str(board.get("item", ""))
+	var qty := int(board.get("qty", 0))
+	if item == "" or qty <= 0:
+		return {"ok": false, "error": "That shelf is empty.", "qty": 0}
+	if not ledger.remove("loc:" + str(shelf["id"]), item, qty):
+		return {"ok": false, "error": "Those items are not on the shelf.", "qty": 0}
+	board["qty"] = 0
+	var spec: Dictionary = content["items"].get(item, {})
+	var name := str(spec.get("name", item))
+	var box := {
+		"id": _nid("box"),
+		"kind": "stock",
+		"item": item,
+		"name": name,
+		"qty": qty,
+		"max": BOX_LIMIT,
+		"pos": player_pos + Vector3(0.55, 0.9, 0.15),
+		"carried": true,
+	}
+	deliveries.append(box)
+	carried_box = str(box["id"])
+	_post("Boxed %d %s from shelf %d." % [qty, name, board_i + 1])
+	return {"ok": true, "id": str(box["id"]), "item": item, "qty": qty, "error": ""}
+
 func land_stock(token: String) -> void:
 	var row: Dictionary = {}
 	for entry in air_stock:
