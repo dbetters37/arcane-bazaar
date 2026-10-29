@@ -50,6 +50,8 @@ var piece_sig := ""
 var ghost: MeshInstance3D
 var actors := {}
 var walk_rates := {}
+
+const SHAMAN_SPEED := 5.4
 var route: MeshInstance3D
 var show_perf := false
 var perf: Label
@@ -220,7 +222,7 @@ func _process(delta: float) -> void:
 	_sync_deliveries()
 	_sync_actors(delta)
 	_sync_exhibits()
-	_pose_actor(player, delta)
+	_pose_actor(player, delta, false, true)
 	_routes()
 	_ghost()
 	if show_perf:
@@ -349,7 +351,7 @@ func _move_player(delta: float) -> void:
 		player.rotation.y = atan2(dir.x, dir.z)
 	else:
 		player.rotation.y = facing
-	var vel := dir * 5.4
+	var vel := dir * SHAMAN_SPEED
 	if player.is_on_floor():
 		velocity_y = 0.0
 		if Game.down("jump"):
@@ -1334,34 +1336,70 @@ func _warm_coin(node: Node) -> void:
 	for child in node.get_children():
 		_warm_coin(child)
 
-func _pose_actor(root: Node3D, delta: float, match_speed: bool = false) -> void:
+func _pose_actor(root: Node3D, delta: float, match_speed: bool = false, match_gait: bool = false) -> void:
 	var model := root.get_node_or_null("model")
 	if model == null:
 		return
 	var anim := _find_anim(model)
 	if anim == null:
 		return
-	var moved := 0.0
+	var flat := Vector3.ZERO
 	if root.has_meta("prev"):
 		var prev: Vector3 = root.get_meta("prev")
-		moved = root.position.distance_to(prev)
+		flat = root.position - prev
+		if match_gait:
+			flat.y = 0.0
 	root.set_meta("prev", root.position)
+	var moved := flat.length()
 	var speed := moved / delta if delta > 0.0 else 0.0
 	# A per-frame distance check misses a customer at 60fps, because one step
 	# of their walk is shorter than 3cm. Match the clip to meters per second.
-	var moving := speed > 0.12 if match_speed else moved > 0.03
-	var clip := _best_clip(anim, moving)
+	var moving := speed > 0.12 if (match_speed or match_gait) else moved > 0.03
+	var clip := ""
+	var authored := 0.0
+	if match_gait and moving:
+		var picked: Dictionary = _clip_for_speed(root, anim, speed)
+		clip = str(picked.get("clip", ""))
+		authored = float(picked.get("mps", 0.0))
+	else:
+		clip = _best_clip(anim, moving)
+		authored = float(root.get_meta("walk_mps", 0.0))
 	if clip == "":
 		return
-	if match_speed:
+	if match_speed or match_gait:
 		var playback := 1.0
-		if moving:
-			var authored := float(root.get_meta("walk_mps", 0.0))
-			if authored > 0.05:
-				playback = clampf(speed / authored, 0.35, 4.0)
+		if moving and authored > 0.05:
+			# A dodge is one long step. Keep that from turning the cycle into a blur.
+			var capped := minf(speed, 8.0)
+			playback = clampf(capped / authored, 0.45, 3.0)
 		anim.speed_scale = playback
 	if anim.current_animation != clip:
 		anim.play(clip)
+
+func _clip_for_speed(root: Node3D, anim: AnimationPlayer, speed: float) -> Dictionary:
+	var rates: Dictionary = {}
+	if root.has_meta("gait_mps"):
+		rates = root.get_meta("gait_mps")
+	var walk_clip := ""
+	var walk_rate := 0.0
+	for name in ["Walk", "Casual_Walk"]:
+		if rates.has(name) and float(rates[name]) > 0.05:
+			walk_clip = str(name)
+			walk_rate = float(rates[name])
+			break
+	var run_clip := ""
+	var run_rate := 0.0
+	for name in ["Run", "RunFast", "Gallop"]:
+		if rates.has(name) and float(rates[name]) > walk_rate + 0.15:
+			run_clip = str(name)
+			run_rate = float(rates[name])
+			break
+	if walk_clip == "":
+		return {"clip": _best_clip(anim, true), "mps": float(root.get_meta("walk_mps", 0.0))}
+	# The walk only stretches so far. Past that, the run cycle is the one that fits.
+	if run_clip != "" and speed > walk_rate * 1.65:
+		return {"clip": run_clip, "mps": run_rate}
+	return {"clip": walk_clip, "mps": walk_rate}
 
 func _cache_walk_rate(root: Node3D, path: String) -> void:
 	var model := root.get_node_or_null("model") as Node3D
@@ -1371,22 +1409,33 @@ func _cache_walk_rate(root: Node3D, path: String) -> void:
 	var skel := _find_skeleton(model)
 	if anim == null or skel == null:
 		return
-	var clip := ""
-	if anim.has_animation("Casual_Walk"):
-		clip = "Casual_Walk"
-	elif anim.has_animation("Walk"):
-		clip = "Walk"
-	if clip == "" or skel.find_bone("LeftFoot") < 0 or skel.find_bone("RightFoot") < 0:
+	if skel.find_bone("LeftFoot") < 0 or skel.find_bone("RightFoot") < 0:
+		return
+	var clips: Array = []
+	for name in ["Walk", "Casual_Walk", "Run", "RunFast", "Gallop"]:
+		if anim.has_animation(str(name)):
+			clips.append(str(name))
+	if clips.is_empty():
 		return
 	var key := "%s|%.4f" % [path, model.scale.y]
-	var rate := 0.0
+	var rates: Dictionary = {}
 	if walk_rates.has(key):
-		rate = float(walk_rates[key])
+		rates = walk_rates[key]
 	else:
-		rate = _measure_walk(root, anim, skel, clip)
-		walk_rates[key] = rate
-	if rate > 0.05:
-		root.set_meta("walk_mps", rate)
+		for clip in clips:
+			var measured := _measure_walk(root, anim, skel, str(clip))
+			if measured > 0.05:
+				rates[str(clip)] = measured
+		walk_rates[key] = rates
+	if not rates.is_empty():
+		root.set_meta("gait_mps", rates)
+	var walk_rate := 0.0
+	if rates.has("Casual_Walk"):
+		walk_rate = float(rates["Casual_Walk"])
+	elif rates.has("Walk"):
+		walk_rate = float(rates["Walk"])
+	if walk_rate > 0.05:
+		root.set_meta("walk_mps", walk_rate)
 
 func _measure_walk(root: Node3D, anim: AnimationPlayer, skel: Skeleton3D, clip: String) -> float:
 	var length := anim.get_animation(clip).length

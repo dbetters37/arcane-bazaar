@@ -24,6 +24,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_edit_shelves(session_script)
 	_full_boxes(session_script)
 	_customer_gait(session_script)
+	_shaman_gait()
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -893,5 +894,37 @@ func _customer_gait(session_script) -> void:
 	holder.position = Vector3(0, 0, speed / 60.0)
 	shop._pose_actor(holder, 1.0 / 60.0, true)
 	expect(anim != null and anim.current_animation == "Idle", "a customer standing still returns to idle")
+	holder.queue_free()
+	shop.free()
+
+func _shaman_gait() -> void:
+	var world_script = load("res://scripts/presentation/world.gd")
+	var shop = world_script.new()
+	var holder := Node3D.new()
+	root.add_child(holder)
+	var loaded: bool = shop._attach_glb(holder, "res://assets/impact/characters/shaman.glb", 1.7, "Idle")
+	expect(loaded, "the shaman model loads")
+	var rates: Dictionary = holder.get_meta("gait_mps", {})
+	expect(rates.has("Casual_Walk") and rates.has("RunFast"), "the shaman has a walk and a run")
+	var walk_r: float = float(rates.get("Casual_Walk", 0.0))
+	var run_r: float = float(rates.get("RunFast", 0.0))
+	expect(run_r > walk_r + 0.4, "the run covers more ground than the walk (walk %.2f, run %.2f)" % [walk_r, run_r])
+	var dt := 1.0 / 60.0
+	var anim: AnimationPlayer = shop._find_anim(holder.get_node("model"))
+	shop._pose_actor(holder, dt, false, true)
+	holder.position = Vector3(0, 0, shop.SHAMAN_SPEED * dt)
+	shop._pose_actor(holder, dt, false, true)
+	expect(anim != null and anim.current_animation == "RunFast", "full speed plays the run")
+	var covered: float = anim.speed_scale * run_r if anim != null else 0.0
+	expect(absf(covered - shop.SHAMAN_SPEED) < 0.35, "the run stride matches the shaman's speed (covers %.2f)" % covered)
+	shop._pose_actor(holder, dt, false, true)
+	var stroll: float = walk_r * 1.2
+	holder.position += Vector3(0, 0, stroll * dt)
+	shop._pose_actor(holder, dt, false, true)
+	expect(anim != null and anim.current_animation == "Casual_Walk", "a short step plays the walk")
+	var walked: float = anim.speed_scale * walk_r if anim != null else 0.0
+	expect(absf(walked - stroll) < 0.15, "the walk stride matches the short step (covers %.2f)" % walked)
+	shop._pose_actor(holder, dt, false, true)
+	expect(anim != null and anim.current_animation == "Idle", "the shaman stands idle when still")
 	holder.queue_free()
 	shop.free()

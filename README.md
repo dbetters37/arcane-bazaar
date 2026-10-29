@@ -29,22 +29,22 @@ Order opens the supplier with three tabs. Restock buys a full box of twelve, at 
 
 A villager who finds a charm on the shelf walks to the register and pays. The sale shows on the right, and the gold counter goes up.
 
-Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 spirit moves, F switch spirit, X delete, Ctrl+Z undo, Ctrl+Y redo. On a phone the stick sits at the bottom left, and a press up to 20 percent higher than the pad is wide still starts it. The action buttons sit at the bottom right, a tap picks up a box, and dragging the view orbits the camera.
+Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 spirit moves, F switch spirit, X delete, Ctrl+Z undo, Ctrl+Y redo. The shaman runs at full tilt, and that run cycle keeps pace with the movement. A slower step uses the walk, and standing still is idle. On a phone the stick sits at the bottom left, and a press up to 20 percent higher than the pad is wide still starts it. The action buttons sit at the bottom right, a tap picks up a box, and dragging the view orbits the camera.
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.27 (code 30). It targets Android 10 and newer, landscape, and does not request network permission. Code 30 installs over the 1.2.26 build.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.28 (code 31). It targets Android 10 and newer, landscape, and does not request network permission. Code 31 installs over the 1.2.27 build.
 
-Download: [ShamanShop-1.2.27.apk](https://gofile.io/d/BTQ2Sc4T)
+Download: [ShamanShop-1.2.28.apk](https://gofile.io/d/vC2YmaYv)
 
-On the phone, open that page, tap **ShamanShop-1.2.27.apk**, then **Download**. The file name has to be the one with 1.2.27 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.27`. If it still says an older version, the old install is the one running.
+On the phone, open that page, tap **ShamanShop-1.2.28.apk**, then **Download**. The file name has to be the one with 1.2.28 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.28`. If it still says an older version, the old install is the one running.
 
-The file is 332,840,134 bytes. SHA-256 `4e1ae6994de47eb39527869b0e67f2e9b8edf85b5523d4302a64d753fd28d666`. Gofile's MD5 of the stored file is `e82aec6f5bb1b7a39d777a3f90d42cce`, which matches this export.
+The file is 332,842,658 bytes. SHA-256 `2cc228f0c86fc0d67afa55483b3c9ff1d1a6c4ee9eae4f7a16f8d39c00929a52`. Gofile's MD5 of the stored file is `50d9f975551d50fe8c41e2c0ce04fbd9`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.27.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.28.apk
 ```
 
 ## Tests
