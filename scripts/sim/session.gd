@@ -8,6 +8,8 @@ const SAVE_VERSION := 2
 const SHOP_FLOOR_HALF := 22.0
 const DAY_OPEN_HOUR := 8.0
 const DAY_CLOSE_HOUR := 21.0
+const CHECKOUT_SECONDS := 3.2
+const COIN_SECONDS := 3.0
 
 var content: Dictionary = {}
 var spirits: Dictionary = {}
@@ -967,12 +969,14 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		return
 	if phase == "idle" or phase == "roam" or phase == "follow":
 		if phase == "follow":
+			if str(w["priorities"][0]) != "follow":
+				_assign_task(w)
+				if str(w["phase"]) != "follow":
+					return
 			var aim: Vector3 = player_pos
 			if str(view_area) == str(w["area"]):
 				_move_toward(w, aim, int(w["floor"]), dt)
 			w["label"] = "following"
-			if str(w["priorities"][0]) != "follow":
-				_assign_task(w)
 			return
 		if phase == "roam":
 			w["work_t"] = float(w["work_t"]) + dt
@@ -1049,6 +1053,8 @@ func _assign_task(w: Dictionary) -> void:
 		if j == "mine" and _try_gather(w, ["stone", "iron_ore", "gold_ore", "crystal", "ember_ore"]):
 			return
 		if j == "follow":
+			if _mind_counter(w):
+				return
 			w["job"] = "follow"
 			w["phase"] = "follow"
 			w["label"] = "following"
@@ -1348,10 +1354,22 @@ func _try_research_task(w: Dictionary) -> bool:
 	return true
 
 func _shop_post() -> Vector3:
+	# Customers stand on the register's near side. The clerk stands on the far side of the counter.
+	var counter := _first_kind("counter")
+	if not counter.is_empty():
+		var yaw := float(counter["rot"]) * PI * 0.5
+		var depth := float(counter["d"])
+		if int(counter["rot"]) % 2 == 1:
+			depth = float(counter["w"])
+		# Stand a full open cell past the counter so the clerk is behind it, not inside it.
+		var reach := depth * 0.5 + 1.15
+		var local_z := -reach
+		var back := Vector3(local_z * sin(yaw), 0, local_z * cos(yaw))
+		return (counter["pos"] as Vector3) + back
 	var reg := _first_kind("register")
 	if reg.is_empty():
-		return Vector3(0.95, 0, -0.85)
-	return (reg["pos"] as Vector3) + Vector3(-1.05, 0, 0.15)
+		return Vector3(2.0, 0, -3.1)
+	return (reg["pos"] as Vector3) + Vector3(0, 0, -2.1)
 
 func _mind_counter(w: Dictionary) -> bool:
 	var jobs: Array = spirits[str(w["spirit_id"])]["jobs"]
@@ -1381,7 +1399,7 @@ func _try_shop_task(w: Dictionary) -> bool:
 			w["job"] = "shopkeep"
 			w["phase"] = "goto"
 			w["task"] = {"kind": "shop"}
-			w["dest"] = reg["pos"]
+			w["dest"] = _shop_post()
 			w["dest_area"] = "shop"
 			w["dest_floor"] = int(reg["floor"])
 			w["path"] = []
@@ -2706,7 +2724,7 @@ func _move_customers(dt: float) -> void:
 				c["wait"] = 0.0
 				continue
 			c["wait"] = float(c["wait"]) + dt
-			var need := 0.7
+			var need := CHECKOUT_SECONDS
 			var keeper: Variant = _shopkeeper_near()
 			if keeper:
 				var wb: Dictionary = spirits[str(keeper["spirit_id"])]["bonuses"]
@@ -2838,7 +2856,7 @@ func _complete_sale(c: Dictionary) -> void:
 	elif not reg.is_empty() and _shopkeeper_near() != null:
 		who = "The counter"
 	_post("%s checked out a %s. They paid %d gold for %s." % [who, str(c["type"]), total, ", ".join(names)])
-	c["coin"] = 2.8
+	c["coin"] = COIN_SECONDS
 	c["phase"] = "leave"
 	c["dest"] = _map_edge()
 	c["path"] = []
@@ -2885,7 +2903,7 @@ func _send_cashier() -> void:
 	for w in workers:
 		if bool(w["suspended"]):
 			continue
-		if str(w.get("task", {}).get("kind", "")) == "shop" and str(w["area"]) == "shop":
+		if str(w.get("task", {}).get("kind", "")) == "shop":
 			return
 	var best: Dictionary = {}
 	var best_d := 100000.0
@@ -2903,7 +2921,7 @@ func _send_cashier() -> void:
 	best["job"] = "shopkeep"
 	best["phase"] = "goto"
 	best["task"] = {"kind": "shop"}
-	best["dest"] = reg["pos"]
+	best["dest"] = _shop_post()
 	best["dest_area"] = "shop"
 	best["dest_floor"] = int(reg["floor"])
 	best["path"] = []
@@ -2923,7 +2941,7 @@ func _shopkeeper_near():
 			continue
 		if str(w["job"]) != "shopkeep" and str(w["job"]) != "assist":
 			continue
-		if str(w["area"]) == "shop" and w["pos"].distance_to(reg["pos"]) < 3.5:
+		if str(w["area"]) == "shop" and w["pos"].distance_to(_shop_post()) < 1.35:
 			return w
 	return null
 

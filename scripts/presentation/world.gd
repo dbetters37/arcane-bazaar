@@ -1036,7 +1036,7 @@ func _sync_actors() -> void:
 			else:
 				node.position.y = _height(area, node.position.x, node.position.z)
 			_pose_actor(node)
-			_face_model(node, player.global_position)
+			_face_model(node, _worker_look(w))
 			_set_label(node, "%s\n%s" % [w["name"], w["label"]])
 		for c in session.customers:
 			if area != "shop":
@@ -1046,7 +1046,11 @@ func _sync_actors() -> void:
 			node2.position = c["pos"] + Vector3(0, 0.06, 0)
 			_pose_actor(node2)
 			var face_at: Vector3 = c["dest"]
-			if node2.position.distance_to(face_at) < 0.35:
+			if str(c["phase"]) == "checkout" or float(c.get("coin", 0.0)) > 0.0:
+				var reg: Dictionary = session._first_kind("register")
+				if not reg.is_empty():
+					face_at = reg["pos"]
+			elif node2.position.distance_to(face_at) < 0.35:
 				face_at = player.global_position
 			_face_model(node2, face_at)
 			_set_label(node2, session.customer_blurb(c))
@@ -1202,6 +1206,14 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String, center
 			anim.play(start)
 	return true
 
+func _worker_look(w: Dictionary) -> Vector3:
+	var tending := str(w["job"]) == "shopkeep" or str(w["label"]) == "helping" or str(w["label"]) == "shopkeeping"
+	if tending and str(w["area"]) == "shop":
+		var reg: Dictionary = session._first_kind("register")
+		if not reg.is_empty():
+			return reg["pos"]
+	return player.global_position
+
 func _face_model(node: Node3D, target: Vector3) -> void:
 	var flat := target - node.global_position
 	flat.y = 0.0
@@ -1240,10 +1252,10 @@ func _sync_pay_coin(actor: Node3D, c: Dictionary) -> void:
 	if not bool(coin.get_meta("warmed", false)):
 		_warm_coin(coin)
 		coin.set_meta("warmed", true)
-	var life := 2.8
+	var life := 3.0
 	var age := life - float(c["coin"])
-	var pop := clampf(age * 5.0, 0.2, 1.0)
-	coin.position = Vector3(0, 2.15 + sin(age * 6.0) * 0.1, 0)
+	var pop := 1.0 + sin(age * 5.0) * 0.08
+	coin.position = Vector3(0, 2.25 + sin(age * 6.0) * 0.12, 0)
 	var cam := get_viewport().get_camera_3d()
 	if cam != null:
 		coin.look_at(cam.global_position, Vector3.UP)

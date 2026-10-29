@@ -99,6 +99,10 @@ func _ledger_roundtrip(session_script) -> void:
 	expect(s.new_game("kitsune") == "ok", "new game")
 	expect(s.workers.size() == 1, "one starting spirit")
 	expect(str(s.workers[0]["area"]) == "shop" and str(s.workers[0]["label"]) == "helping", "the starting spirit waits in the shop to help")
+	var counter: Dictionary = s._first_kind("counter")
+	var spirit_at: Vector3 = s.workers[0]["pos"]
+	expect(spirit_at.distance_to(s.player_pos) > 2.0, "the starting spirit is not standing on the player")
+	expect(spirit_at.z < float(counter["pos"].z) - 0.4, "the starting spirit stands behind the counter")
 	expect(s.ledger.gold == 220, "starting gold")
 	expect(s.get_piece(s.portal_id)["kind"] == "impossible_door", "meadow door exists")
 	expect(str(s.get_piece(s.shelf_id)["display"]["item"]) == "wooden_charm", "starter shelf sells charms")
@@ -334,7 +338,7 @@ func _edges(session_script) -> void:
 	district.set_piece_district(str(a["id"]), "north")
 	district.set_worker_district(str(district.workers[0]["id"]), "north")
 	district.set_priorities(str(district.workers[0]["id"]), ["mine", "roam"])
-	district.tick(18.0)
+	district.tick(22.0)
 	expect(int(district.stats["harvested"].get("wood", 0)) == 0, "a north-district miner leaves the wood sigil alone")
 	expect(int(district.stats["harvested"].get("stone", 0)) > 0, "district miner takes stone")
 
