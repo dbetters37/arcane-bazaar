@@ -33,6 +33,8 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_shelf_numbers(session_script)
 	_return_holds(session_script)
 	_day_spending(session_script)
+	_storage_chest(session_script)
+	_chest_restocker(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1223,6 +1225,85 @@ func _return_holds(session_script) -> void:
 		if shop._count_at("loc:" + shop.shelf_id, "wooden_charm") >= 12:
 			break
 	expect(shop._count_at("loc:" + shop.shelf_id, "wooden_charm") == 12, "stocking the board by hand lets the restocker fill it again")
+
+func _shop_chest(shop) -> String:
+	for piece in shop.pieces:
+		if str(piece["area"]) == "shop" and piece.has("storage"):
+			return str(piece["id"])
+	return ""
+
+func _storage_chest(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.gold = 5000
+	var chest := _shop_chest(shop)
+	expect(chest != "", "the shop has a storage chest")
+	var loc := "loc:" + chest
+	var bought: Dictionary = shop.order_stock_boxes("wooden_charm", 1)
+	expect(not bool(shop.store_carried(chest).get("ok", false)), "empty hands store nothing")
+	shop.grab_box(str(bought["id"]))
+	var stored: Dictionary = shop.store_carried(chest)
+	expect(bool(stored.get("ok", false)) and int(stored["moved"]) == 12 and shop.carried_box == "", "a carried box goes into the chest")
+	expect(shop.ledger.count(loc, "wooden_charm") == 12 and shop.get_delivery(str(bought["id"])).is_empty(), "the chest holds the twelve charms and the carton is gone")
+	var rows: Array = shop.storage_rows(chest)
+	expect(rows.size() == 1 and str(rows[0]["item"]) == "wooden_charm" and int(rows[0]["qty"]) == 12 and bool(rows[0]["boxable"]), "the chest lists what is inside")
+	var taken: Dictionary = shop.take_from_storage(chest, "wooden_charm")
+	expect(bool(taken.get("ok", false)) and int(taken["qty"]) == 12 and shop.carried_box != "", "a box can be taken out of the chest")
+	var held: Dictionary = shop.get_delivery(shop.carried_box)
+	expect(str(held.get("item", "")) == "wooden_charm" and int(held.get("qty", 0)) == 12 and bool(held.get("carried", false)), "the box from the chest is in your hands")
+	expect(shop.ledger.count(loc, "wooden_charm") == 0, "taking a box empties the chest")
+	expect(not bool(shop.take_from_storage(chest, "wooden_charm").get("ok", false)), "you cannot take a second box with full hands")
+	shop.store_carried(chest)
+	for _i in 3:
+		var more: Dictionary = shop.order_stock_boxes("healing_potion", 1)
+		shop.grab_box(str(more["id"]))
+		shop.store_carried(chest)
+	expect(shop.storage_fill(chest) == Vector2i(48, 48), "four boxes fill the chest")
+	var extra: Dictionary = shop.order_stock_boxes("lantern", 1)
+	shop.grab_box(str(extra["id"]))
+	expect(not bool(shop.store_carried(chest).get("ok", false)) and shop.carried_box == str(extra["id"]), "a full chest leaves the box in your hands")
+	shop.drop_carried(Vector3(1, 0, -3))
+	var path := "user://chest_test.json"
+	expect(shop.save_to(path), "a game with a full chest saves")
+	var loaded = session_script.new()
+	loaded.load_from(path)
+	expect(loaded.ledger.count(loc, "wooden_charm") == 12 and loaded.ledger.count(loc, "healing_potion") == 36, "the chest keeps its goods through a save")
+
+func _chest_restocker(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.gold = 5000
+	var chest := _shop_chest(shop)
+	var loc := "loc:" + chest
+	shop.raise_level()
+	shop.choose_spirit("oni")
+	shop.get_worker_by_spirit("kitsune")["suspended"] = true
+	var bought: Dictionary = shop.order_stock_boxes("wooden_charm", 1)
+	shop.grab_box(str(bought["id"]))
+	shop.store_carried(chest)
+	for _i in 400:
+		shop.tick(0.2)
+		if shop._count_at("loc:" + shop.shelf_id, "wooden_charm") >= 12:
+			break
+	expect(shop._count_at("loc:" + shop.shelf_id, "wooden_charm") == 12, "the restocker stocks a shelf from the chest (%d on the shelf, %d in the chest)" % [shop._count_at("loc:" + shop.shelf_id, "wooden_charm"), shop.ledger.count(loc, "wooden_charm")])
+	expect(shop.ledger.count(loc, "wooden_charm") == 0, "the chest gave up its charms")
+	for _i in 400:
+		shop.tick(0.2)
+	var sold := 5
+	var board: Dictionary = shop.get_piece(shop.shelf_id)["display"]["boards"][0]
+	shop.ledger.remove("loc:" + shop.shelf_id, "wooden_charm", sold)
+	board["qty"] = int(board["qty"]) - sold
+	var second: Dictionary = shop.order_stock_boxes("wooden_charm", 1)
+	var stowed := false
+	for _i in 600:
+		shop.tick(0.2)
+		if shop.get_delivery(str(second["id"])).is_empty() and shop.ledger.count(loc, "wooden_charm") > 0:
+			stowed = true
+			break
+	expect(stowed, "the restocker puts leftovers back in the chest")
+	expect(shop._count_at("loc:" + shop.shelf_id, "wooden_charm") == 12 and shop.ledger.count(loc, "wooden_charm") == 12 - sold, "the shelf is topped up and the rest is stored (%d shelf, %d chest)" % [shop._count_at("loc:" + shop.shelf_id, "wooden_charm"), shop.ledger.count(loc, "wooden_charm")])
+	var oni: Dictionary = shop.get_worker_by_spirit("oni")
+	expect(str(oni.get("box_id", "")) == "" and str(oni.get("error", "")) == "", "the restocker ends with empty hands")
 
 func _day_spending(session_script) -> void:
 	var shop = session_script.new()

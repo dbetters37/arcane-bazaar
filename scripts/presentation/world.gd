@@ -21,6 +21,7 @@ var paused := false
 var near_door := false
 var near_switch := false
 var near_box := false
+var near_chest := false
 var stock_shelf := ""
 var stock_board := -1
 var stock_gap := 0.0
@@ -280,6 +281,7 @@ func _play(delta: float) -> void:
 	near_door = not session.nearest_door(player.global_position, session.view_area, 3.6).is_empty()
 	near_switch = session.view_area == "shop" and player.global_position.distance_to(session.switch_pos) < 1.55
 	near_box = session.view_area == "shop" and session.carried_box == "" and not session.nearest_delivery(player.global_position, 2.2).is_empty()
+	near_chest = not session.nearest_storage(player.global_position, session.view_area, 2.2).is_empty()
 
 func _combat(delta: float) -> void:
 	var move := Vector3.ZERO
@@ -1669,6 +1671,12 @@ func _report_door(result: String) -> void:
 
 func _use_interact() -> void:
 	var here: Vector3 = player.global_position
+	var chest: Dictionary = session.nearest_storage(here, session.view_area, 2.2)
+	if not chest.is_empty():
+		var rack: Dictionary = session.nearest_display(here, session.view_area, 2.4)
+		if rack.is_empty() or here.distance_to(chest["pos"]) < here.distance_to(rack["pos"]):
+			use_storage(chest)
+			return
 	if session.carried_box != "":
 		var carried: Dictionary = session.get_delivery(session.carried_box)
 		if str(carried.get("kind")) == "stock":
@@ -1696,6 +1704,30 @@ func _use_interact() -> void:
 		return
 	if switch_d < 1.55:
 		_toggle_light()
+
+func use_storage(chest: Dictionary) -> void:
+	if edit_mode or chest.is_empty():
+		return
+	if player.global_position.distance_to(chest["pos"]) > 4.5:
+		hud.toast("Move closer to the chest.")
+		return
+	if session.carried_box != "":
+		var held: Dictionary = session.get_delivery(session.carried_box)
+		if str(held.get("kind", "")) != "stock":
+			hud.toast("Only boxes of shop goods go in the chest.")
+			return
+		stock_shelf = ""
+		stock_board = -1
+		var res: Dictionary = session.store_carried(str(chest["id"]))
+		if not bool(res.get("ok", false)):
+			hud.toast(str(res.get("error", "The chest is full.")))
+		elif int(res.get("left", 0)) > 0:
+			hud.toast("Stored %d. The chest is full, so %d stay in the box." % [int(res["moved"]), int(res["left"])])
+		else:
+			hud.toast("Stored %d %s in the chest." % [int(res["moved"]), str(held.get("name", "goods"))])
+		hud.refresh_storage()
+		return
+	hud.open_storage(str(chest["id"]))
 
 func _toggle_light() -> void:
 	var state: String = session.toggle_shop_light()
@@ -1833,6 +1865,9 @@ func _resolve_pick(pick: Dictionary, ground: Vector3) -> void:
 			return
 	else:
 		hud.close_shelf_numbers()
+	if kind == "storage":
+		use_storage(pick["piece"])
+		return
 	if session.carried_box == "":
 		if kind == "box":
 			var box: Dictionary = pick["box"]
@@ -1900,6 +1935,8 @@ func _pick_along(origin: Vector3, dir: Vector3) -> Dictionary:
 			tag = "door"
 		elif piece.has("display"):
 			tag = "shelf"
+		elif piece.has("storage"):
+			tag = "storage"
 		else:
 			continue
 		var t2 := _ray_piece(origin, dir, piece)

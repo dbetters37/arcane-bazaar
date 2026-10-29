@@ -265,6 +265,45 @@ func _go() -> void:
 		print("SMOKE_FAIL stocked charms are not sitting on the shelf ", shown)
 		quit(1)
 		return
+	var chest: Dictionary = {}
+	for piece in game.session.pieces:
+		if str(piece["area"]) == "shop" and piece.has("storage"):
+			chest = piece
+	if game.session.carried_box != "":
+		game.session.drop_carried(shelf["pos"] + Vector3(1.6, 0, 1.6))
+	var crate: Dictionary = game.session.order_stock_boxes("healing_potion", 1)
+	game.session.grab_box(str(crate["id"]))
+	game.session.player_pos = chest["pos"] + Vector3(-1.4, 0, 0)
+	world._teleport_player()
+	var origin3: Vector3 = chest["pos"] + Vector3(-1.6, 1.8, 0)
+	var aim3: Vector3 = chest["pos"] + Vector3(0, 0.7, 0)
+	var pick3: Dictionary = world._pick_along(origin3, (aim3 - origin3).normalized())
+	if str(pick3.get("kind", "")) != "storage":
+		print("SMOKE_FAIL click did not hit the chest ", pick3)
+		quit(1)
+		return
+	world._resolve_pick(pick3, chest["pos"])
+	if game.session.carried_box != "" or game.session.ledger.count("loc:" + str(chest["id"]), "healing_potion") != 12:
+		print("SMOKE_FAIL tapping the chest did not store the box")
+		quit(1)
+		return
+	world._resolve_pick(pick3, chest["pos"])
+	await process_frame
+	if not world.hud.storage_panel.visible:
+		print("SMOKE_FAIL tapping the chest with empty hands did not open it")
+		quit(1)
+		return
+	if not await _press_in(world.hud.storage_panel, "Take a box"):
+		print("SMOKE_FAIL chest Take a box button")
+		quit(1)
+		return
+	var from_chest: Dictionary = game.session.get_delivery(game.session.carried_box)
+	if str(from_chest.get("item", "")) != "healing_potion" or int(from_chest.get("qty", 0)) != 12:
+		print("SMOKE_FAIL Take a box did not hand over the potions ", from_chest)
+		quit(1)
+		return
+	world.hud.close_storage()
+	game.session.drop_carried(chest["pos"] + Vector3(-1.6, 0, 1.4))
 	if not await _press(world, "Level"):
 		print("SMOKE_FAIL Level button")
 		quit(1)

@@ -41,6 +41,10 @@ var spirit_blurb: Label
 var spirit_sig := ""
 var spirit_later_level := -1
 var spirit_button: Button
+var storage_panel: Panel
+var storage_box: VBoxContainer
+var storage_id := ""
+var storage_sig := ""
 
 const PERK_WORDS := {
 	"shop_charm": "Charms customers",
@@ -76,6 +80,7 @@ func setup(owner) -> void:
 	_edit_ui()
 	_shelf_numbers()
 	_spirit_picker()
+	_storage_panel()
 	toast_label = Label.new()
 	toast_label.position = Vector2(24, 640)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -156,6 +161,105 @@ func _level_button() -> void:
 	spirit_button.modulate = Color(1.0, 0.86, 0.5)
 	spirit_button.pressed.connect(open_spirit_picker)
 	add_child(spirit_button)
+
+func _storage_panel() -> void:
+	storage_panel = Panel.new()
+	storage_panel.set_anchors_preset(Control.PRESET_CENTER)
+	storage_panel.offset_left = -230
+	storage_panel.offset_top = -170
+	storage_panel.offset_right = 230
+	storage_panel.offset_bottom = 170
+	storage_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 0.97)
+	style.set_corner_radius_all(8)
+	storage_panel.add_theme_stylebox_override("panel", style)
+	add_child(storage_panel)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 14
+	scroll.offset_top = 12
+	scroll.offset_right = -14
+	scroll.offset_bottom = -12
+	storage_panel.add_child(scroll)
+	storage_box = VBoxContainer.new()
+	storage_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	storage_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(storage_box)
+
+func open_storage(piece_id: String) -> void:
+	close_shelf_numbers()
+	storage_id = piece_id
+	storage_sig = ""
+	storage_panel.visible = true
+	refresh_storage()
+
+func close_storage() -> void:
+	storage_id = ""
+	storage_panel.visible = false
+
+func refresh_storage() -> void:
+	if storage_panel == null or not storage_panel.visible:
+		return
+	var chest: Dictionary = session.get_piece(storage_id)
+	if chest.is_empty() or str(chest.get("area", "")) != str(session.view_area) or world.player == null or world.player.global_position.distance_to(chest["pos"]) > 5.5:
+		close_storage()
+		return
+	var rows: Array = session.storage_rows(storage_id)
+	var fill: Vector2i = session.storage_fill(storage_id)
+	var sig := "%s|%s|%s" % [storage_id, session.carried_box, str(rows)]
+	if sig == storage_sig:
+		return
+	storage_sig = sig
+	for child in storage_box.get_children():
+		storage_box.remove_child(child)
+		child.queue_free()
+	var head := HBoxContainer.new()
+	var title := Label.new()
+	title.text = "%s  %d/%d" % [str(chest.get("name", "Storage")), fill.x, fill.y]
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	head.add_child(title)
+	head.add_child(_small("Close", close_storage))
+	storage_box.add_child(head)
+	var held: Dictionary = session.get_delivery(session.carried_box) if session.carried_box != "" else {}
+	if str(held.get("kind", "")) == "stock":
+		var put := _small("Put %s, %s, in the chest" % [str(held.get("name", "box")), session.box_mark(held)], func() -> void: world.use_storage(session.get_piece(storage_id)))
+		put.custom_minimum_size = Vector2(0, 44)
+		storage_box.add_child(put)
+	if rows.is_empty():
+		var empty := _line("The chest is empty. Carry a box of goods here and tap the chest to store it.")
+		empty.custom_minimum_size = Vector2(420, 0)
+		storage_box.add_child(empty)
+		return
+	for row in rows:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		var name_label := Label.new()
+		name_label.text = "%s  ×%d" % [str(row["name"]), int(row["qty"])]
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+		line.add_child(name_label)
+		if bool(row["boxable"]):
+			var take := _small("Take a box", _take_from_chest.bind(str(row["item"])))
+			take.custom_minimum_size = Vector2(124, 44)
+			take.disabled = session.carried_box != ""
+			line.add_child(take)
+		storage_box.add_child(line)
+	if session.carried_box != "" and str(held.get("kind", "")) != "stock":
+		storage_box.add_child(_line("Set the box you are carrying down to take something out."))
+
+func _take_from_chest(item: String) -> void:
+	var res: Dictionary = session.take_from_storage(storage_id, item)
+	if bool(res.get("ok", false)):
+		var spec: Dictionary = session.content["items"].get(item, {})
+		toast("Carrying %d %s from the chest. Tap a shelf, then a number." % [int(res["qty"]), str(spec.get("name", item))])
+		world.build_mode = false
+	else:
+		toast(str(res.get("error", "Nothing to take.")))
+	storage_sig = ""
+	refresh_storage()
 
 func _spirit_picker() -> void:
 	spirit_picker = Panel.new()
@@ -687,12 +791,16 @@ func refresh() -> void:
 		edit_button.modulate = Color(1.0, 0.78, 0.28) if world.edit_mode else Color(1, 1, 1)
 	if session.carried_box != "":
 		var carried: Dictionary = session.get_delivery(session.carried_box)
-		if str(carried.get("kind")) == "stock":
+		if str(carried.get("kind")) == "stock" and world.near_chest:
+			lines.append("Tap the chest to store this box.")
+		elif str(carried.get("kind")) == "stock":
 			lines.append("Tap a shelf, then a number to stock it. E sets the box down.")
 		else:
 			lines.append("Tap the floor to place the box. E sets it down.")
 	elif world.near_box:
 		lines.append("Tap a box to pick it up.")
+	elif world.near_chest:
+		lines.append("Tap the chest to see what is inside.")
 	elif world.near_switch:
 		lines.append("Tap the light switch or press E.")
 	elif world.near_door:
@@ -711,6 +819,7 @@ func refresh() -> void:
 	_refresh_report()
 	_layout_shelf_numbers()
 	_refresh_spirit_picker()
+	refresh_storage()
 
 func _refresh_build() -> void:
 	var show_build: bool = world.build_mode
