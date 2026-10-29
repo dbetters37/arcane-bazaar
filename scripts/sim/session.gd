@@ -2753,8 +2753,6 @@ func land_stock(token: String) -> void:
 		if str(piece["display"].get("item", "")) == "":
 			piece["display"]["item"] = item
 			piece["display"]["target"] = mini(BOARD_LIMIT, int(board["qty"]))
-	elif int(board.get("qty", 0)) <= 0 and int(board.get("pending", 0)) <= 0:
-		board["item"] = ""
 	_finish_box_if_done(str(row.get("box_id", "")))
 
 func _land_all_air() -> void:
@@ -2849,7 +2847,7 @@ func _match_board_stock(piece: Dictionary, fresh: Array, item: String, owned: in
 			board["qty"] = int(board.get("qty", 0)) - take
 			drop -= take
 			if int(board.get("qty", 0)) <= 0 and int(board.get("pending", 0)) <= 0:
-				board["item"] = ""
+				# The board is empty, but it still knows what it last held.
 				board["qty"] = 0
 		return
 	var extra := should - shown
@@ -2924,7 +2922,6 @@ func _unboard(piece: Dictionary, item: String, qty: int) -> void:
 		board["qty"] = int(board.get("qty", 0)) - take
 		left -= take
 		if int(board.get("qty", 0)) <= 0 and int(board.get("pending", 0)) <= 0:
-			board["item"] = ""
 			board["qty"] = 0
 		if left <= 0:
 			return

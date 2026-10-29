@@ -861,10 +861,28 @@ func _add_stock(root: Node3D, piece: Dictionary) -> void:
 		var item := str(board.get("item", ""))
 		var qty := int(board.get("qty", 0))
 		if item == "" or qty <= 0:
+			if item != "" and qty <= 0 and int(board.get("pending", 0)) <= 0:
+				_add_remembered(root, piece, item, i)
 			continue
 		for s in qty:
 			_add_good(root, piece, item, _board_slot_local(piece, i, s), n)
 			n += 1
+
+func _add_remembered(root: Node3D, piece: Dictionary, item: String, board_i: int) -> void:
+	var spec: Dictionary = session.content["items"].get(item, {})
+	var note := Label3D.new()
+	note.name = "remember_%d" % board_i
+	note.text = str(spec.get("name", item))
+	note.font_size = 32
+	note.pixel_size = 0.003
+	note.outline_size = 8
+	note.modulate = Color(0.62, 0.56, 0.48)
+	note.outline_modulate = Color(0.12, 0.08, 0.05)
+	note.position = _board_slot_local(piece, board_i, 0) + Vector3(0, 0.06, 0)
+	note.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	note.no_depth_test = true
+	note.shaded = false
+	root.add_child(note)
 
 func _board_slot_local(piece: Dictionary, board_i: int, slot_i: int) -> Vector3:
 	return session.good_local(piece, board_i, slot_i)

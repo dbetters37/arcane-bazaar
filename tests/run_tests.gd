@@ -28,6 +28,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_shaman_gait()
 	_shelf_inventory(session_script)
 	_shelf_solidity(session_script)
+	_remember_shelf(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1045,6 +1046,52 @@ func _shelf_solidity(session_script) -> void:
 		shop._walk_customer(walker, 0.1)
 	var end: Vector3 = walker["pos"]
 	expect(end.distance_to(at) > float(shelf["d"]) * 0.5, "a customer cannot walk through the shelf (stopped %.2f away)" % end.distance_to(at))
+
+func _remember_shelf(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.gold = 500
+	var charms: Dictionary = shop.order_stock("wooden_charm", 4)
+	expect(shop.grab_box(str(charms["id"])) == "ok", "the charm box is carried onto the shelf")
+	var loaded: Dictionary = shop.restock_shelf(str(charms["id"]), shop.shelf_id)
+	expect(int(loaded.get("moved", 0)) == 4, "four charms land on the first board")
+	var shelf: Dictionary = shop.get_piece(shop.shelf_id)
+	var loc: String = "loc:" + shop.shelf_id
+	expect(shop.ledger.remove(loc, "wooden_charm", 4), "the charms are sold off the shelf")
+	expect(shop.ledger.count(loc, "wooden_charm") == 0, "the shelf ledger is empty of charms")
+	shop._unboard(shelf, "wooden_charm", 4)
+	shop._ensure_boards(shelf)
+	var boards: Array = shelf["display"]["boards"]
+	expect(str(boards[0]["item"]) == "wooden_charm" and int(boards[0]["qty"]) == 0, "an empty board remembers the charms")
+	var world_script = load("res://scripts/presentation/world.gd")
+	var view = world_script.new()
+	view.session = shop
+	var shown := Node3D.new()
+	root.add_child(shown)
+	view._add_stock(shown, shelf)
+	var note := shown.get_node_or_null("remember_0")
+	expect(note is Label3D and str(note.text) == "Wooden Charm", "an empty board still shows the last item's name")
+	shown.queue_free()
+	view.free()
+	boards = shelf["display"]["boards"]
+	var path := "/tmp/shaman-shop-remember.json"
+	expect(shop.save_to(path), "the remembered board can be saved")
+	var restored = session_script.new()
+	expect(restored.load_from(path) == "ok", "the remembered board loads")
+	var kept: Array = restored.get_piece(restored.shelf_id)["display"]["boards"]
+	expect(str(kept[0]["item"]) == "wooden_charm" and int(kept[0]["qty"]) == 0, "a loaded empty board still remembers the charms")
+	var pots: Dictionary = shop.order_stock("healing_potion", 2)
+	expect(shop.grab_box(str(pots["id"])) == "ok", "the potion box is carried")
+	var poured: Dictionary = shop.restock_shelf(str(pots["id"]), shop.shelf_id)
+	boards = shelf["display"]["boards"]
+	expect(int(poured.get("moved", 0)) == 2, "potions stock a board that has never held anything")
+	expect(str(boards[0]["item"]) == "wooden_charm" and int(boards[0]["qty"]) == 0, "potions leave the remembered board alone")
+	expect(str(boards[1]["item"]) == "healing_potion" and int(boards[1]["qty"]) == 2, "potions take the next board")
+	var again: Dictionary = shop.order_stock("wooden_charm", 3)
+	expect(shop.grab_box(str(again["id"])) == "ok", "another charm box is carried")
+	var back: Dictionary = shop.restock_shelf(str(again["id"]), shop.shelf_id)
+	boards = shelf["display"]["boards"]
+	expect(int(back.get("moved", 0)) == 3 and int(boards[0]["qty"]) == 3 and str(boards[0]["item"]) == "wooden_charm", "charms return to the board that remembers them")
 
 func _shelf_inventory(session_script) -> void:
 	var shop = session_script.new()
