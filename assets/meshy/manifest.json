@@ -7,40 +7,94 @@
       "prompt": "A single round gold coin, face forward, thick rim, embossed sun in the center, shiny yellow metal, game asset, isolated, no text, no base plate"
     },
     "short_shelf": {
-      "preview_task": "01a184e4-ec6b-7623-bda0-2ddab3fa57d8",
-      "refine_task": "01a184e5-a9cd-71c8-8b2d-ee0a2f3a7e21",
+      "preview_task": "01a184fa-b55a-7344-8782-2688108639b8",
+      "refine_task": "01a184fb-7555-7663-9117-edeeeb4dea9a",
       "glb": "assets/meshy/downloads/short_shelf.glb",
-      "prompt": "A small low wooden shop bookcase with exactly two empty horizontal shelves, open front, light oak, simple rectangular sides, no objects on the shelves, no books, no bottles, no ground, no floor, no podium, game asset, single object, no text"
+      "prompt": "A short oak bookcase with exactly two empty horizontal shelves, open front, honey wood grain, worn polished edges, dark iron shelf pins, highly detailed PBR wood texture, no objects, no books, no ground, no podium, game asset, single object, no text"
     },
     "wooden_charm": {
-      "preview_task": "01a184e6-626e-74f4-99c4-45ff21ca5077",
-      "refine_task": "01a184e6-dede-76cb-84b2-c1de10d8c7e3",
+      "preview_task": "01a18506-17ca-75ff-9aa0-f23a64852ec9",
+      "refine_task": "01a18506-e9a9-71c7-a2b3-8544cb84d199",
       "glb": "assets/meshy/downloads/wooden_charm.glb",
-      "prompt": "A single small hand-carved wooden charm, round disc with a sun cut into the face, warm oak, short hanging loop on top, game asset, isolated, no text, no base plate, no ground"
+      "prompt": "A single hand-carved oak sun charm, visible wood grain, gold inlay rays, small leather cord, highly detailed PBR wood and metal texture, isolated, no text, no base, no ground"
     },
     "healing_potion": {
-      "preview_task": "01a184e7-6690-7136-b327-071562d7747b",
-      "refine_task": "01a184e7-f31a-724b-bbfb-2214b88363f5",
+      "preview_task": "01a18507-7135-72db-ae1c-3eec0c34646d",
+      "refine_task": "01a18508-3edc-756f-8cfb-94c1820ead13",
       "glb": "assets/meshy/downloads/healing_potion.glb",
-      "prompt": "A single small round glass potion bottle filled with bright red liquid, cork stopper, no label, game asset, isolated, no text, no base plate, no ground"
+      "prompt": "A single round glass potion bottle filled with luminous red liquid, thick cork, clear glass with a bright highlight, highly detailed PBR glass texture, isolated, no label, no text, no base, no ground"
     },
     "iron_blade": {
-      "preview_task": "01a184e8-79e5-7749-94f8-514819912161",
-      "refine_task": "01a184e8-e59e-71d2-b50d-3aca1faa570c",
+      "preview_task": "01a18509-1913-7657-bc75-bb455cf253e7",
+      "refine_task": "01a18509-c704-77a2-acbf-dea932096396",
       "glb": "assets/meshy/downloads/iron_blade.glb",
-      "prompt": "A single short iron sword standing upright, simple crossguard, leather grip, steel blade, game asset, isolated, no text, no base plate, no ground, no scabbard"
+      "prompt": "A single short sword standing upright, hammered steel blade, bronze crossguard, leather-wrapped grip, highly detailed PBR metal texture, isolated, no text, no base, no ground, no scabbard"
     },
     "lantern": {
-      "preview_task": "01a184e9-4b4b-7480-b013-9b6bfd06c2ce",
-      "refine_task": "01a184e9-f8ff-70f1-86d7-4ddd7b5ad78c",
+      "preview_task": "01a1850a-907e-74a9-8363-92382f816473",
+      "refine_task": "01a1850b-3db8-7648-8643-ad936fd48c72",
       "glb": "assets/meshy/downloads/lantern.glb",
-      "prompt": "A single small crystal lantern, brass frame, glass panes, warm candle glow inside, game asset, isolated, no text, no base plate, no ground"
+      "prompt": "A single small crystal lantern, cut glass panes, aged brass frame, warm candle inside, highly detailed PBR glass and metal textures, isolated, no text, no base, no ground"
     },
     "spirit_staff": {
       "preview_task": "01a184ea-7015-7375-a576-468fd046f6b4",
       "refine_task": "01a184ea-eca8-7309-b7c2-ad16166cb637",
       "glb": "assets/meshy/downloads/spirit_staff.glb",
       "prompt": "A single short wooden spirit staff, crooked branch shaft, pale blue crystal orb at the top, game asset, isolated, no text, no base plate, no ground"
+    },
+    "shelf": {
+      "preview_task": "01a184f8-4c49-7377-92f4-016ae2e45e8f",
+      "refine_task": "01a184f8-e956-7290-878e-e4dd11b002a9",
+      "glb": "assets/meshy/downloads/shelf.glb",
+      "prompt": "A tall oak shop bookcase with exactly three empty horizontal shelves, open front, rich wood grain, dark iron brackets, warm varnish, highly detailed PBR wood texture, no books, no objects, no ground, no podium, game asset, single object, no text"
+    },
+    "display": {
+      "preview_task": "01a184f9-701e-72d9-ae9c-5f826ad5363a",
+      "refine_task": "01a184fa-1dae-7087-aa3b-28692f80964d",
+      "glb": "assets/meshy/downloads/display.glb",
+      "prompt": "A square display plinth, pale marble top with grey veins, sandstone pedestal, empty flat top, highly detailed PBR stone texture, nothing standing on it, no ground, game asset, single object, no text"
+    },
+    "counter": {
+      "preview_task": "01a184fc-1e2b-77e2-896c-0f4440baa2d1",
+      "refine_task": "01a184fc-cb3a-73b7-bdb6-f2e34c2b0122",
+      "glb": "assets/meshy/downloads/counter.glb",
+      "prompt": "A rustic shop counter, thick oak top with strong wood grain, dark stained paneled base, small brass corner trim, highly detailed PBR wood texture, nothing on top, no ground, game asset, single object, no text"
+    },
+    "register": {
+      "preview_task": "01a184fd-525d-7462-9a78-8afeb25b0010",
+      "refine_task": "01a184fe-2054-7066-826e-447c343f361c",
+      "glb": "assets/meshy/downloads/register.glb",
+      "prompt": "An ornate brass cash register on a small dark wood stand, engraved metal, warm patina, round keys, highly detailed PBR metal and wood textures, no numbers, no letters, no ground, game asset, single object, no text"
+    },
+    "storage": {
+      "preview_task": "01a184fe-b852-77f8-b045-bc6964478f88",
+      "refine_task": "01a184ff-867f-708b-9d3f-96e8ee1abcba",
+      "glb": "assets/meshy/downloads/storage.glb",
+      "prompt": "A heavy walnut storage chest, carved lid, iron bands and a latch, rich wood grain, highly detailed PBR wood and metal textures, closed, no ground, game asset, single object, no text"
+    },
+    "light": {
+      "preview_task": "01a18500-1dc3-7313-ba45-e9c9bf8aaa65",
+      "refine_task": "01a18500-aac5-766a-bd5c-e4114485576c",
+      "glb": "assets/meshy/downloads/light.glb",
+      "prompt": "A tall iron lantern post with one hanging glass lantern and a warm flame inside, aged black metal, detailed PBR metal and glass textures, no ground, game asset, single object, no text"
+    },
+    "furniture": {
+      "preview_task": "01a18501-1055-753b-ab37-0ecf4c292442",
+      "refine_task": "01a18501-9dc1-7287-8d86-0464b92337cb",
+      "glb": "assets/meshy/downloads/furniture.glb",
+      "prompt": "A wooden bench seat, oak slats with visible grain, dark iron legs, highly detailed PBR wood texture, no cushion, no ground, game asset, single object, no text"
+    },
+    "decor": {
+      "preview_task": "01a18502-2417-7528-b8d2-6bad60b6899f",
+      "refine_task": "01a18503-6640-77bd-871b-409007597f11",
+      "glb": "assets/meshy/downloads/decor.glb",
+      "prompt": "A round glazed terracotta planter with a full green fern, wet clay texture and detailed leaves, highly detailed PBR textures, no ground, game asset, single object, no text"
+    },
+    "sign": {
+      "preview_task": "01a18504-80c4-71cd-b1ff-1852b44c07ef",
+      "refine_task": "01a18505-4eb0-7233-87f0-77474106abc3",
+      "glb": "assets/meshy/downloads/sign.glb",
+      "prompt": "A hanging wooden shop sign on an iron bracket, carved border, blank warm oak face with strong wood grain, highly detailed PBR wood texture, no letters, no symbols, no ground, game asset, single object, no text"
     }
   },
   "note": "Filled by tools/meshy_pipeline.py after a real Meshy run. Empty means the game is using procedural stand-ins."

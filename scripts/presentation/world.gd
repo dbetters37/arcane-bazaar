@@ -592,7 +592,7 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	mesh.material_override = mat
 	root.add_child(mesh)
 	var showed_holder := false
-	if kind == "short_shelf" and _attach_glb(root, _meshy_path("short_shelf"), float(piece["h"]), "", true):
+	if _attach_glb(root, _meshy_path(kind), float(piece["h"]), "", true, Vector3(float(piece["w"]), float(piece["h"]), float(piece["d"]))):
 		mesh.visible = false
 		_show_albedo(root.get_node("model"))
 		showed_holder = true
@@ -740,22 +740,31 @@ func _stock_bits(loc: String) -> String:
 
 func _board_tops(kind: String, h: float) -> Array:
 	# Height of each surface goods sit on, measured from the floor.
-	var fractions: Array = [0.92]
+	var fractions: Array = [0.96]
 	if kind == "short_shelf":
-		# The Meshy piece is a low case: an open lower board near 67% and a top near the rim.
-		fractions = [0.67, 1.01]
+		fractions = [0.30, 0.62]
 	elif kind == "shelf":
-		fractions = [0.30, 0.58, 0.86]
+		# The bookcase has a bottom, one middle board, and a solid top.
+		fractions = [0.15, 0.40, 1.0]
+	elif kind == "display":
+		fractions = [0.94]
 	var tops: Array = []
 	for fraction in fractions:
 		tops.append(h * float(fraction))
 	return tops
 
-func _stock_slots(piece: Dictionary) -> Array:
+func _stock_slots(piece: Dictionary, root: Node3D) -> Array:
 	var kind := str(piece["kind"])
 	var w := float(piece["w"])
 	var h := float(piece["h"])
 	var d := float(piece["d"])
+	if root.has_meta("fitted_size"):
+		var fitted: Vector3 = root.get_meta("fitted_size")
+		w = fitted.x
+		h = fitted.y
+		d = fitted.z
+	elif root.has_meta("fitted_height"):
+		h = float(root.get_meta("fitted_height"))
 	var layers: Array = _board_tops(kind, h)
 	var cap := int(piece.get("display", {}).get("capacity", 8))
 	if cap < 1:
@@ -825,7 +834,7 @@ func _build_plinth(root: Node3D, piece: Dictionary) -> void:
 func _add_stock(root: Node3D, piece: Dictionary) -> void:
 	var loc := "loc:" + str(piece["id"])
 	var bag: Dictionary = session.ledger.locations.get(loc, {})
-	var slots: Array = _stock_slots(piece)
+	var slots: Array = _stock_slots(piece, root)
 	var items: Array = bag.keys()
 	items.sort()
 	var n := 0
@@ -1145,7 +1154,7 @@ func _sync_exhibits() -> void:
 			hired = true
 	exhibit_dog.visible = not hired
 
-func _attach_glb(root: Node3D, path: String, height: float, clip: String, center_xz: bool = false) -> bool:
+func _attach_glb(root: Node3D, path: String, height: float, clip: String, center_xz: bool = false, fit_size: Vector3 = Vector3.ZERO) -> bool:
 	if path == "":
 		return false
 	# An exported pack keeps the imported scene, not the source .glb. On a phone
@@ -1163,14 +1172,28 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String, center
 	if bool(measured["found"]):
 		var box: AABB = measured["box"]
 		if box.size.y > 0.01:
-			var fitted := height / box.size.y
-			inst.scale = Vector3.ONE * fitted
+			var scale_v := Vector3.ONE * (height / box.size.y)
+			if fit_size != Vector3.ZERO and box.size.x > 0.01 and box.size.z > 0.01:
+				var uniform := minf(fit_size.x / box.size.x, minf(fit_size.y / box.size.y, fit_size.z / box.size.z))
+				scale_v = Vector3.ONE * uniform
+				# A square Meshy prop dropped into a shallow slot (counter, plinth,
+				# lantern post) would shrink into a floor mat. Stretch those into
+				# the piece footprint so they keep the height the shop expects.
+				# Skip props that are already a flat slab. Stretching those into a
+				# tall box hides the textured top and leaves blank sides.
+				var visual_h := uniform * box.size.y
+				if visual_h < fit_size.y * 0.75 and visual_h > fit_size.y * 0.38:
+					scale_v = Vector3(fit_size.x / box.size.x, fit_size.y / box.size.y, fit_size.z / box.size.z)
+			inst.scale = scale_v
 			var ox := 0.0
 			var oz := 0.0
 			if center_xz:
-				ox = -(box.position.x + box.size.x * 0.5) * fitted
-				oz = -(box.position.z + box.size.z * 0.5) * fitted
-			inst.position = Vector3(ox, -box.position.y * fitted, oz)
+				ox = -(box.position.x + box.size.x * 0.5) * scale_v.x
+				oz = -(box.position.z + box.size.z * 0.5) * scale_v.z
+			inst.position = Vector3(ox, -box.position.y * scale_v.y, oz)
+			var fitted_size := Vector3(box.size.x * scale_v.x, box.size.y * scale_v.y, box.size.z * scale_v.z)
+			root.set_meta("fitted_height", fitted_size.y)
+			root.set_meta("fitted_size", fitted_size)
 	var anim := _find_anim(inst)
 	if anim != null:
 		var start := clip if clip != "" and anim.has_animation(clip) else _best_clip(anim, false)

@@ -45,8 +45,18 @@ PROPS = [
     {"id": "kiln", "prompt": "Stylized low-poly stone kiln, warm bricks, game asset, single object"},
     {"id": "forge", "prompt": "Stylized low-poly magical forge with anvil, game asset, single object"},
     {"id": "alchemy_table", "prompt": "Stylized low-poly alchemy table with bottles, game asset, single object"},
-    {"id": "shelf", "prompt": "Stylized low-poly shop shelf, empty, game asset, single object"},
-    {"id": "counter", "prompt": "Stylized low-poly shop counter, game asset, single object"},
+    {
+        "id": "shelf",
+        "prompt": "A tall oak shop bookcase with exactly three empty horizontal shelves, open front, rich wood grain, dark iron brackets, warm varnish, highly detailed PBR wood texture, no books, no objects, no ground, no podium, game asset, single object, no text",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "counter",
+        "prompt": "A rustic shop counter, thick oak top with strong wood grain, dark stained paneled base, small brass corner trim, highly detailed PBR wood texture, nothing on top, no ground, game asset, single object, no text",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
     {"id": "impossible_door", "prompt": "Stylized low-poly ornate wooden door with a teal magical seam, game asset, single object"},
     {"id": "sigil_stone", "prompt": "Stylized low-poly circular stone sigil ring, glowing runes, game asset, single object"},
     {"id": "gateway", "prompt": "Stylized low-poly stone arch gateway, magical, game asset, single object"},
@@ -58,38 +68,80 @@ PROPS = [
     },
     {
         "id": "short_shelf",
-        "prompt": "A small low wooden shop bookcase with exactly two empty horizontal shelves, open front, light oak, simple rectangular sides, no objects on the shelves, no books, no bottles, no ground, no floor, no podium, game asset, single object, no text",
+        "prompt": "A short oak bookcase with exactly two empty horizontal shelves, open front, honey wood grain, worn polished edges, dark iron shelf pins, highly detailed PBR wood texture, no objects, no books, no ground, no podium, game asset, single object, no text",
         "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
         "refine": {"enable_pbr": True, "target_formats": ["glb"]},
     },
     {
         "id": "wooden_charm",
-        "prompt": "A single small hand-carved wooden charm, round disc with a sun cut into the face, warm oak, short hanging loop on top, game asset, isolated, no text, no base plate, no ground",
+        "prompt": "A single hand-carved oak sun charm, visible wood grain, gold inlay rays, small leather cord, highly detailed PBR wood and metal texture, isolated, no text, no base, no ground",
         "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
         "refine": {"enable_pbr": True, "target_formats": ["glb"]},
     },
     {
         "id": "healing_potion",
-        "prompt": "A single small round glass potion bottle filled with bright red liquid, cork stopper, no label, game asset, isolated, no text, no base plate, no ground",
+        "prompt": "A single round glass potion bottle filled with luminous red liquid, thick cork, clear glass with a bright highlight, highly detailed PBR glass texture, isolated, no label, no text, no base, no ground",
         "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
         "refine": {"enable_pbr": True, "target_formats": ["glb"]},
     },
     {
         "id": "iron_blade",
-        "prompt": "A single short iron sword standing upright, simple crossguard, leather grip, steel blade, game asset, isolated, no text, no base plate, no ground, no scabbard",
+        "prompt": "A single short sword standing upright, hammered steel blade, bronze crossguard, leather-wrapped grip, highly detailed PBR metal texture, isolated, no text, no base, no ground, no scabbard",
         "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
         "refine": {"enable_pbr": True, "target_formats": ["glb"]},
     },
     {
         "id": "lantern",
-        "prompt": "A single small crystal lantern, brass frame, glass panes, warm candle glow inside, game asset, isolated, no text, no base plate, no ground",
+        "prompt": "A single small crystal lantern, cut glass panes, aged brass frame, warm candle inside, highly detailed PBR glass and metal textures, isolated, no text, no base, no ground",
         "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
         "refine": {"enable_pbr": True, "target_formats": ["glb"]},
     },
     {
         "id": "spirit_staff",
-        "prompt": "A single short wooden spirit staff, crooked branch shaft, pale blue crystal orb at the top, game asset, isolated, no text, no base plate, no ground",
+        "prompt": "A single gnarled spirit staff, mossy bark, pale blue crystal orb bound in copper wire, highly detailed PBR wood and crystal textures, isolated, no text, no base, no ground",
         "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 8000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "display",
+        "prompt": "A square display plinth, pale marble top with grey veins, sandstone pedestal, empty flat top, highly detailed PBR stone texture, nothing standing on it, no ground, game asset, single object, no text",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "register",
+        "prompt": "An ornate brass cash register on a small dark wood stand, engraved metal, warm patina, round keys, highly detailed PBR metal and wood textures, no numbers, no letters, no ground, game asset, single object, no text",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "storage",
+        "prompt": "A heavy walnut storage chest, carved lid, iron bands and a latch, rich wood grain, highly detailed PBR wood and metal textures, closed, no ground, game asset, single object, no text",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "light",
+        "prompt": "A tall iron lantern post with one hanging glass lantern and a warm flame inside, aged black metal, detailed PBR metal and glass textures, no ground, game asset, single object, no text",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "furniture",
+        "prompt": "A wooden bench seat, oak slats with visible grain, dark iron legs, highly detailed PBR wood texture, no cushion, no ground, game asset, single object, no text",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "decor",
+        "prompt": "A round glazed terracotta planter with a full green fern, wet clay texture and detailed leaves, highly detailed PBR textures, no ground, game asset, single object, no text",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
+        "id": "sign",
+        "prompt": "A hanging wooden shop sign on an iron bracket, carved border, blank warm oak face with strong wood grain, highly detailed PBR wood texture, no letters, no symbols, no ground, game asset, single object, no text",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
         "refine": {"enable_pbr": True, "target_formats": ["glb"]},
     },
 ]
@@ -174,7 +226,7 @@ def _download(url: str, dest: Path) -> None:
     urllib.request.urlretrieve(url, dest)
 
 
-def execute(max_credits: int, key: str, only: str = "") -> int:
+def execute(max_credits: int, key: str, only: str = "", force: bool = False) -> int:
     if max_credits <= 0:
         raise SystemExit("--max-credits must be a positive integer.")
     if not key:
@@ -183,12 +235,13 @@ def execute(max_credits: int, key: str, only: str = "") -> int:
         raise SystemExit("Refusing a Meshy key stored inside the repository.")
     manifest = load_manifest()
     spent = 0
-    wanted = {part.strip() for part in only.split(",") if part.strip()}
-    for prop in PROPS:
-        if wanted and prop["id"] not in wanted:
-            continue
+    wanted_list = [part.strip() for part in only.split(",") if part.strip()]
+    wanted = set(wanted_list)
+    by_id = {prop["id"]: prop for prop in PROPS}
+    props = [by_id[item] for item in wanted_list if item in by_id] if wanted_list else list(PROPS)
+    for prop in props:
         entry = manifest.setdefault("assets", {}).setdefault(prop["id"], {})
-        if entry.get("glb"):
+        if entry.get("glb") and not force:
             print(f"cached {prop['id']}")
             continue
         if spent >= max_credits:
@@ -204,7 +257,9 @@ def execute(max_credits: int, key: str, only: str = "") -> int:
         preview = _request("POST", f"{API}/v2/text-to-3d", key, preview_body)
         preview_id = str(preview.get("result", ""))
         preview_task = _poll(preview_id, key)
-        spent += int(preview_task.get("consumed_credits", 0) or 0)
+        preview_cost = int(preview_task.get("consumed_credits", 0) or 0)
+        spent += preview_cost
+        print(f"preview {prop['id']} reported {preview_cost} credits")
         if preview_task.get("status") != "SUCCEEDED":
             print(f"preview failed for {prop['id']}: {preview_task.get('task_error')}")
             save_manifest(manifest)
@@ -224,7 +279,9 @@ def execute(max_credits: int, key: str, only: str = "") -> int:
         refine = _request("POST", f"{API}/v2/text-to-3d", key, refine_body)
         refine_id = str(refine.get("result", ""))
         refine_task = _poll(refine_id, key)
-        spent += int(refine_task.get("consumed_credits", 0) or 0)
+        refine_cost = int(refine_task.get("consumed_credits", 0) or 0)
+        spent += refine_cost
+        print(f"refine {prop['id']} reported {refine_cost} credits")
         if refine_task.get("status") != "SUCCEEDED":
             entry["preview_task"] = preview_id
             entry["refine_task"] = refine_id
@@ -252,7 +309,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Cache Meshy props for Shaman Shop")
     parser.add_argument("--execute", action="store_true", help="Actually call the API")
     parser.add_argument("--max-credits", type=int, default=0, help="Stop at this many reported credits")
-    parser.add_argument("--only", default="", help="Comma-separated prop ids to generate")
+    parser.add_argument("--only", default="", help="Comma-separated prop ids to generate, in that order")
+    parser.add_argument("--force", action="store_true", help="Regenerate even when a GLB is already cached")
     args = parser.parse_args(argv)
     rows = plan(load_manifest())
     if args.only:
@@ -263,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Dry run. No network calls were made.")
         return 0
     try:
-        execute(args.max_credits, load_key(), args.only)
+        execute(args.max_credits, load_key(), args.only, args.force)
     except urllib.error.URLError as exc:
         print(f"Meshy request failed: {exc}", file=sys.stderr)
         return 2
