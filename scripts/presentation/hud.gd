@@ -864,13 +864,13 @@ class FixtureSwatch extends Control:
 		draw_colored_polygon(PackedVector2Array([floor_b + top, floor_l + top, floor_t + top, floor_r + top]), tint.lightened(0.22))
 
 class MoveStick extends Control:
-	const PAD := 176.0 # 160 grown by 10 percent
-	const TRAVEL := 61.6
-	const RING := 74.8
-	const KNOB := 28.6
-	var home := Vector2(88, 88)
-	var base := Vector2(88, 88)
-	var knob := Vector2(88, 88)
+	const PAD := 193.6 # 176 grown by 10 percent
+	const TRAVEL := 67.76
+	const RING := 82.28
+	const KNOB := 31.46
+	var home := Vector2(96.8, 96.8)
+	var base := Vector2(96.8, 96.8)
+	var knob := Vector2(96.8, 96.8)
 	var touch_index := -1
 	var mouse_held := false
 

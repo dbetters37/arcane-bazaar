@@ -685,9 +685,9 @@ func _stick() -> void:
 	var hud_script = load("res://scripts/presentation/hud.gd")
 	var stick = hud_script.MoveStick.new()
 	root.add_child(stick)
-	expect(stick.custom_minimum_size == Vector2(176, 176), "the stick pad is 10 percent larger than 160")
+	expect(stick.custom_minimum_size == Vector2(193.6, 193.6), "the stick pad is 10 percent larger than 176")
 	stick.position = Vector2(24, 400)
-	stick.size = Vector2(176, 176)
+	stick.size = Vector2(193.6, 193.6)
 	var center: Vector2 = stick.size * 0.5
 	var game = root.get_node("Game")
 	stick._begin(center)

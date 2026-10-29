@@ -33,18 +33,18 @@ Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 sp
 
 ## Android
 
-The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.18 (code 21). It targets Android 10 and newer, landscape, and does not request network permission. Code 21 installs over the 1.2.17 build.
+The phone build is a debug-signed arm64 APK, package `com.shamanshop.meadow`, version 1.2.19 (code 22). It targets Android 10 and newer, landscape, and does not request network permission. Code 22 installs over the 1.2.18 build.
 
-Download: [ShamanShop-1.2.18.apk](https://gofile.io/d/pDeYsxg5)
+Download: [ShamanShop-1.2.19.apk](https://gofile.io/d/LCYvKVeG)
 
-On the phone, open that page, tap **ShamanShop-1.2.18.apk**, then **Download**. The file name has to be the one with 1.2.18 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.18`. If it still says an older version, the old install is the one running.
+On the phone, open that page, tap **ShamanShop-1.2.19.apk**, then **Download**. The file name has to be the one with 1.2.19 in it. Allow the browser to install unknown apps when Android asks, and open that new file. The package is signed with a debug key, so the system will warn that it is not from the Play Store. The gold line at the top left of the game starts with `v1.2.19`. If it still says an older version, the old install is the one running.
 
-The file is 332,805,798 bytes. SHA-256 `89d27d5595c4ba31507bb874611ca20a61b4e774740e24187e3b4c222d9e3db9`. Gofile's MD5 of the stored file is `385c2024247e7e5c968af7ccef100db9`, which matches this export.
+The file is 332,805,806 bytes. SHA-256 `2040d307cd65e35ba677c2f1d20648eb6d36c156c5a5c34e6b8c65077474d4b9`. Gofile's MD5 of the stored file is `9456aa8990760cc54973843c414b2220`, which matches this export.
 
 `export_presets.cfg` is the Godot 4.7.2 Android preset. The APK itself is not in git. Rebuilding needs the Android SDK, NDK, a JDK, the 4.7.2 export templates, and `android/.build_version` set to `4.7.2.stable`, then:
 
 ```bash
-godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.18.apk
+godot --headless --path . --export-debug "Android" export/ShamanShop-1.2.19.apk
 ```
 
 ## Tests
