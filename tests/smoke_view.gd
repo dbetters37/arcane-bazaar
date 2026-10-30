@@ -87,8 +87,8 @@ func _go() -> void:
 		print("SMOKE_FAIL furniture tab ", furniture_names)
 		quit(1)
 		return
-	if not await _press(world, "Restock"):
-		print("SMOKE_FAIL Restock tab")
+	if not await _press(world, "Goods"):
+		print("SMOKE_FAIL Goods tab")
 		quit(1)
 		return
 	restock_names = _label_texts(world.hud.catalog_grid)
