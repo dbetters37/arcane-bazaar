@@ -1550,6 +1550,45 @@ func _spirit_skills(session_script) -> void:
 	_walkouts(session_script)
 	_mining_skill(session_script)
 	_recipe_tiers(session_script)
+	_shelf_fronts(session_script)
+
+func _shelf_fronts(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.earn(100000)
+	var shelf: Dictionary = {}
+	for piece in shop.pieces:
+		if piece.has("display") and str(piece["area"]) == "shop":
+			shelf = piece
+			break
+	var front: Vector3 = shop.shop_front(shelf)
+	var res: Dictionary = shop.place_piece("shelf", "shop", Vector3(front.x, 0, front.z + 0.2))
+	expect(not bool(res["ok"]) and str(res["error"]).contains("block the front"), "a shelf can't be built over another shelf's shopping spot (%s)" % str(res))
+	var near := Vector3(round(front.x), 0, round(front.z) + 1.0)
+	var spec: Dictionary = shop.content["pieces"]["shelf"]
+	var gap_ok: bool = not shop._in_footprint({"pos": near, "w": float(spec["w"]), "d": float(spec["d"]), "rot": 0}, front)
+	res = shop.place_piece("shelf", "shop", near)
+	expect(gap_ok and not bool(res["ok"]), "a shelf that leaves no walkable cell in front of another is refused (%s)" % str(res))
+	var turned := {"pos": Vector3(1, 0, 1), "rot": 2}
+	expect(shop.shop_front(turned).distance_to(Vector3(1, 0, -0.2)) < 0.01, "a turned shelf is shopped from the side it faces")
+	shop.start_day()
+	shop.spawn_test_customer()
+	var c: Dictionary = shop.customers.back()
+	c["phase"] = "to_shelf"
+	c["pos"] = shelf["pos"]
+	c["dest"] = front
+	c["path"] = []
+	for _i in 40:
+		shop.spawn_cd = 999.0
+		shop.tick(0.25)
+	expect(not shop._customer_hit(c["pos"]), "a customer caught inside a shelf walks out of it")
+	c["phase"] = "to_shelf"
+	c["still_t"] = shop.STUCK_GIVE_UP_SECONDS
+	shop._watch_stuck(c, c["pos"], 0.25)
+	expect(str(c["phase"]) == "leave", "a customer who can't get anywhere gives up and leaves")
+	c["still_t"] = shop.STUCK_GONE_SECONDS
+	shop._watch_stuck(c, c["pos"], 0.25)
+	expect(bool(c.get("gone", false)), "a leaving customer who can't get out stops holding a spawn slot")
 
 func _battle_skills(session_script) -> void:
 	var shop = session_script.new()

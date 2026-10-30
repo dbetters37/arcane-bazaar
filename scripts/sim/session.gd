@@ -9,6 +9,8 @@ const SHOP_FLOOR_HALF := 22.0
 const DAY_OPEN_HOUR := 8.0
 const DAY_CLOSE_HOUR := 21.0
 const CHECKOUT_SECONDS := 3.2
+const STUCK_GIVE_UP_SECONDS := 30.0
+const STUCK_GONE_SECONDS := 20.0
 const COIN_SECONDS := 3.0
 
 var content: Dictionary = {}
@@ -451,6 +453,9 @@ func place_piece(kind: String, area: String, pos: Vector3, rot: int = 0, floor: 
 		ghost["d"] = float(spec["w"])
 	if _hits_piece(ghost, ""):
 		return {"ok": false, "error": "blocked"}
+	var buried := _front_blocker(kind, area, pos, rot, floor, "")
+	if buried != "":
+		return {"ok": false, "error": "that would block the front of the %s" % buried}
 	var cost := int(spec.get("cost", 0)) if charge else 0
 	if charge and ledger.gold < cost:
 		return {"ok": false, "error": "not enough gold"}
@@ -503,6 +508,9 @@ func move_piece(id: String, pos: Vector3, rot: int = -1, floor: int = -1) -> Dic
 		ghost["d"] = float(piece["w"])
 	if _hits_piece(ghost, id):
 		return {"ok": false, "error": "blocked"}
+	var buried := _front_blocker(str(piece["kind"]), str(piece["area"]), pos, rot_use, floor_use, id)
+	if buried != "":
+		return {"ok": false, "error": "that would block the front of the %s" % buried}
 	var delta: Vector3 = pos - piece["pos"]
 	piece["pos"] = pos
 	piece["rot"] = rot_use
@@ -672,8 +680,7 @@ func _retarget_display(id: String) -> void:
 	var piece := get_piece(id)
 	if piece.is_empty():
 		return
-	var yaw := float(piece["rot"]) * PI * 0.5
-	var front: Vector3 = piece["pos"] + Basis(Vector3.UP, yaw) * Vector3(0, 0, 1.2)
+	var front := shop_front(piece)
 	for c in customers:
 		if str(c.get("display_id", "")) != id:
 			continue
@@ -988,6 +995,48 @@ func _customer_hit(pos: Vector3) -> bool:
 			if Vector2(pos.x, pos.z).distance_to(Vector2(at.x, at.z)) < ITEM_RADIUS:
 				return true
 	return false
+
+func shop_front(piece: Dictionary) -> Vector3:
+	var yaw := float(piece.get("rot", 0)) * PI * 0.5
+	return (piece["pos"] as Vector3) + Basis(Vector3.UP, yaw) * Vector3(0, 0, 1.2)
+
+# Name of the display whose shopping spot this layout would bury, or "".
+func _front_blocker(kind: String, area: String, pos: Vector3, rot: int, floor: int, ignore_id: String) -> String:
+	if area != "shop" or _floorish(kind):
+		return ""
+	var spec: Dictionary = content["pieces"][kind]
+	var ghost := {"pos": pos, "w": float(spec["w"]), "d": float(spec["d"]), "rot": rot}
+	var ghost_display := bool(spec.get("display", false))
+	for piece in pieces:
+		if str(piece["id"]) == ignore_id or str(piece.get("area", "")) != "shop":
+			continue
+		if int(piece["floor"]) != floor:
+			continue
+		var name := str(content["pieces"][str(piece["kind"])].get("name", piece["kind"]))
+		if piece.has("display"):
+			var front := shop_front(piece)
+			if _in_footprint(ghost, front) or _nav_covers(ghost, front):
+				return name
+		if ghost_display and bool(_nav_stamp(piece).get("blocks", false)):
+			var own := shop_front(ghost)
+			if _in_footprint(piece, own) or (piece.has("display") and _nav_covers(piece, own)):
+				return name
+	return ""
+
+# Customers path on whole cells, so a front whose cell is stamped solid can
+# only be reached by walking through the shelf behind it.
+func _nav_covers(piece: Dictionary, at: Vector3) -> bool:
+	var pos: Vector3 = piece["pos"]
+	var w := float(piece["w"])
+	var d := float(piece["d"])
+	if int(piece.get("rot", 0)) % 2 == 1:
+		var tmp := w
+		w = d
+		d = tmp
+	var cx := int(round(at.x))
+	var cz := int(round(at.z))
+	return cx >= int(floor(pos.x - w * 0.5)) and cx <= int(ceil(pos.x + w * 0.5)) - 1 \
+		and cz >= int(floor(pos.z - d * 0.5)) and cz <= int(ceil(pos.z + d * 0.5)) - 1
 
 func _in_footprint(piece: Dictionary, pos: Vector3) -> bool:
 	var yaw := float(piece.get("rot", 0)) * PI * 0.5
@@ -4896,7 +4945,7 @@ func _aim_shelf(c: Dictionary) -> void:
 			_walk_out(c)
 		return
 	c["phase"] = "to_shelf"
-	c["dest"] = piece["pos"] + Vector3(0, 0, 1.2)
+	c["dest"] = shop_front(piece)
 	c["path"] = []
 	c["path_i"] = 0
 	c["wait"] = 0.0
@@ -5012,7 +5061,7 @@ func _assign_line(c: Dictionary, offer: Dictionary) -> void:
 	c["item"] = str(offer["item"])
 	c["price"] = price
 	c["qty"] = qty
-	c["dest"] = piece["pos"] + Vector3(0, 0, 1.2)
+	c["dest"] = shop_front(piece)
 	c["phase"] = "to_shelf"
 	c["path"] = []
 	c["path_i"] = 0
@@ -5061,8 +5110,11 @@ func _move_customers(dt: float) -> void:
 			c["patience"] = float(c["patience"]) - dt
 			if float(c["patience"]) <= 0.0:
 				_walk_out(c, true)
+		var was: Vector3 = c["pos"]
 		if _walk_customer(c, dt):
+			_watch_stuck(c, was, dt)
 			continue
+		c["still_t"] = 0.0
 		phase = str(c["phase"])
 		if phase == "approach":
 			var door := get_piece(front_door_id)
@@ -5107,6 +5159,20 @@ func _move_customers(dt: float) -> void:
 		elif phase == "leave":
 			c["gone"] = true
 
+# A customer who keeps trying to walk but goes nowhere would hold a spawn slot
+# forever, so they give up and, failing that, vanish.
+func _watch_stuck(c: Dictionary, was: Vector3, dt: float) -> void:
+	if (c["pos"] as Vector3).distance_to(was) > 0.001:
+		c["still_t"] = 0.0
+		return
+	c["still_t"] = float(c.get("still_t", 0.0)) + dt
+	if str(c["phase"]) == "leave":
+		if float(c["still_t"]) >= STUCK_GONE_SECONDS:
+			c["gone"] = true
+	elif float(c["still_t"]) >= STUCK_GIVE_UP_SECONDS:
+		c["still_t"] = 0.0
+		_walk_out(c)
+
 func _walk_customer(c: Dictionary, dt: float) -> bool:
 	var dest: Vector3 = c["dest"]
 	var pos: Vector3 = c["pos"]
@@ -5146,7 +5212,7 @@ func _step_customer(c: Dictionary, delta: Vector3, dt: float) -> bool:
 		return false
 	var pos: Vector3 = c["pos"]
 	var nxt := pos + Vector3(travel.x, 0, travel.z)
-	if _customer_hit(nxt):
+	if _customer_hit(nxt) and not _customer_hit(pos):
 		var along_x := Vector3(pos.x + travel.x, pos.y, pos.z)
 		var along_z := Vector3(pos.x, pos.y, pos.z + travel.z)
 		if not _customer_hit(along_x):
