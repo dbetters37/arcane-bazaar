@@ -341,8 +341,7 @@
       ],
       "ingredients": {
         "wood": 1,
-        "ivy_vine": 1,
-        "sweetgrass": 1
+        "willow_bark": 1
       }
     },
     "healing_potion": {
@@ -371,9 +370,8 @@
         "merchandise"
       ],
       "ingredients": {
-        "gnarled_root": 1,
-        "brambleberry": 1,
-        "fern_frond": 1
+        "wood": 1,
+        "iron_ore": 1
       }
     },
     "lantern": {
@@ -387,9 +385,8 @@
         "merchandise"
       ],
       "ingredients": {
-        "willow_bark": 1,
-        "log_moss": 1,
-        "cattail": 1
+        "stone": 1,
+        "crystal": 1
       }
     },
     "spirit_staff": {
@@ -399,14 +396,235 @@
       "xp": 24,
       "tags": [
         "staff",
-        "crystal",
+        "crystal"
+      ],
+      "ingredients": {
+        "ivy_vine": 1,
+        "crystal": 1
+      }
+    },
+    "orchard_basket": {
+      "name": "Orchard Basket",
+      "cat": "product",
+      "value": 24,
+      "xp": 14,
+      "tags": [
+        "food",
+        "fruit",
         "merchandise"
       ],
       "ingredients": {
-        "mushroom": 1,
         "orchard_apple": 1,
+        "ivy_vine": 1
+      },
+      "look": {
+        "shape": "basket",
+        "color": [
+          0.7,
+          0.5,
+          0.26
+        ]
+      }
+    },
+    "marsh_salve": {
+      "name": "Marsh Salve",
+      "cat": "product",
+      "value": 26,
+      "xp": 16,
+      "tags": [
+        "potion",
+        "herb",
+        "merchandise"
+      ],
+      "ingredients": {
+        "gnarled_root": 1,
+        "cattail": 1
+      },
+      "look": {
+        "shape": "jar",
+        "color": [
+          0.42,
+          0.6,
+          0.36
+        ]
+      }
+    },
+    "bramble_pie": {
+      "name": "Bramble Apple Pie",
+      "cat": "product",
+      "value": 30,
+      "xp": 18,
+      "tags": [
+        "food",
+        "fruit",
+        "merchandise"
+      ],
+      "ingredients": {
+        "brambleberry": 1,
+        "orchard_apple": 1
+      },
+      "look": {
+        "shape": "pie",
+        "color": [
+          0.78,
+          0.52,
+          0.26
+        ]
+      }
+    },
+    "blossom_wreath": {
+      "name": "Blossom Wreath",
+      "cat": "product",
+      "value": 26,
+      "xp": 16,
+      "tags": [
+        "decoration",
+        "charm"
+      ],
+      "ingredients": {
         "hedge_blossom": 1,
+        "log_moss": 1
+      },
+      "look": {
+        "shape": "wreath",
+        "color": [
+          0.36,
+          0.6,
+          0.32
+        ]
+      }
+    },
+    "forest_stew": {
+      "name": "Forest Stew",
+      "cat": "product",
+      "value": 30,
+      "xp": 18,
+      "tags": [
+        "food",
+        "herb"
+      ],
+      "ingredients": {
+        "mushroom": 1,
+        "gnarled_root": 1
+      },
+      "look": {
+        "shape": "bowl",
+        "color": [
+          0.55,
+          0.36,
+          0.2
+        ]
+      }
+    },
+    "starglass_incense": {
+      "name": "Starglass Incense",
+      "cat": "product",
+      "value": 42,
+      "xp": 25,
+      "tags": [
+        "spirit",
+        "crystal"
+      ],
+      "ingredients": {
+        "sweetgrass": 1,
+        "crystal": 1
+      },
+      "look": {
+        "shape": "incense",
+        "color": [
+          0.55,
+          0.72,
+          0.95
+        ]
+      }
+    },
+    "willow_bow": {
+      "name": "Willow Bow",
+      "cat": "product",
+      "value": 40,
+      "xp": 24,
+      "tags": [
+        "weapon",
+        "wood"
+      ],
+      "ingredients": {
+        "willow_bark": 1,
+        "ivy_vine": 1
+      },
+      "look": {
+        "shape": "bow",
+        "color": [
+          0.6,
+          0.42,
+          0.2
+        ]
+      }
+    },
+    "reed_flute": {
+      "name": "Reed Flute",
+      "cat": "product",
+      "value": 28,
+      "xp": 17,
+      "tags": [
+        "charm",
+        "merchandise"
+      ],
+      "ingredients": {
+        "cattail": 1,
         "trailing_leaf": 1
+      },
+      "look": {
+        "shape": "flute",
+        "color": [
+          0.72,
+          0.66,
+          0.38
+        ]
+      }
+    },
+    "spirit_totem": {
+      "name": "Spirit Totem",
+      "cat": "product",
+      "value": 34,
+      "xp": 20,
+      "tags": [
+        "spirit",
+        "charm",
+        "wood"
+      ],
+      "ingredients": {
+        "wood": 1,
+        "gnarled_root": 1
+      },
+      "look": {
+        "shape": "totem",
+        "color": [
+          0.5,
+          0.32,
+          0.18
+        ]
+      }
+    },
+    "river_charm": {
+      "name": "River Stone Charm",
+      "cat": "product",
+      "value": 32,
+      "xp": 19,
+      "tags": [
+        "charm",
+        "spirit"
+      ],
+      "ingredients": {
+        "cattail": 1,
+        "stone": 1
+      },
+      "look": {
+        "shape": "stone",
+        "color": [
+          0.62,
+          0.66,
+          0.7
+        ]
       }
     }
   },
@@ -1782,7 +2000,8 @@
         "charm",
         "wood",
         "herb",
-        "merchandise"
+        "merchandise",
+        "food"
       ],
       "patience": 28,
       "hours": [
@@ -1800,7 +2019,8 @@
       "tags": [
         "weapon",
         "potion",
-        "staff"
+        "staff",
+        "food"
       ],
       "patience": 22,
       "hours": [
@@ -2056,6 +2276,39 @@
       "regen": 18.0,
       "count": 4,
       "skill": "chopping"
+    },
+    "stone_outcrop": {
+      "name": "Stone outcrop",
+      "item": "stone",
+      "art": "rock",
+      "rock": "stone",
+      "height": 1.1,
+      "max": 3,
+      "regen": 24.0,
+      "count": 2,
+      "skill": "mining"
+    },
+    "iron_vein": {
+      "name": "Iron vein",
+      "item": "iron_ore",
+      "art": "rock",
+      "rock": "iron",
+      "height": 1.1,
+      "max": 3,
+      "regen": 24.0,
+      "count": 2,
+      "skill": "mining"
+    },
+    "crystal_cluster": {
+      "name": "Crystal cluster",
+      "item": "crystal",
+      "art": "rock",
+      "rock": "crystal",
+      "height": 1.1,
+      "max": 3,
+      "regen": 24.0,
+      "count": 2,
+      "skill": "mining"
     }
   },
   "cooking": {
@@ -2064,25 +2317,75 @@
       "ready": true,
       "blurb": "Simmer a Meadow Herb with a Wildflower."
     },
-    "wooden_charm": {
+    "orchard_basket": {
       "time": 5.0,
-      "ready": false,
-      "blurb": "Coming later."
+      "ready": true,
+      "blurb": "Weave Ivy Vine into a basket and fill it with Orchard Apples."
+    },
+    "wooden_charm": {
+      "time": 4.5,
+      "ready": true,
+      "blurb": "Carve Meadow Wood and bind it with Willow Bark."
+    },
+    "marsh_salve": {
+      "time": 5.5,
+      "ready": true,
+      "blurb": "Grind a Gnarled Root into Cattail fluff for a soothing salve."
     },
     "lantern": {
       "time": 6.0,
-      "ready": false,
-      "blurb": "Coming later."
+      "ready": true,
+      "blurb": "Set Raw Crystal in a cut Stone base so it glows."
     },
-    "iron_blade": {
-      "time": 7.0,
-      "ready": false,
-      "blurb": "Coming later."
+    "bramble_pie": {
+      "time": 6.0,
+      "ready": true,
+      "blurb": "Bake Brambleberries and an Orchard Apple into a pie."
+    },
+    "blossom_wreath": {
+      "time": 5.5,
+      "ready": true,
+      "blurb": "Tuck Hedge Blossoms into a ring of Log Moss."
+    },
+    "forest_stew": {
+      "time": 6.0,
+      "ready": true,
+      "blurb": "Stew a Mushroom with a Gnarled Root."
+    },
+    "starglass_incense": {
+      "time": 6.5,
+      "ready": true,
+      "blurb": "Roll Sweetgrass around ground Raw Crystal."
+    },
+    "willow_bow": {
+      "time": 6.5,
+      "ready": true,
+      "blurb": "Bend Willow Bark into a bow and string it with Ivy Vine."
+    },
+    "reed_flute": {
+      "time": 5.5,
+      "ready": true,
+      "blurb": "Hollow a Cattail stem and wrap it in a Trailing Leaf."
     },
     "spirit_staff": {
       "time": 8.0,
-      "ready": false,
-      "blurb": "Coming later."
+      "ready": true,
+      "blurb": "Lash Raw Crystal to a staff of living Ivy Vine."
+    },
+    "spirit_totem": {
+      "time": 6.5,
+      "ready": true,
+      "blurb": "Carve Meadow Wood into a totem with a Gnarled Root crown."
+    },
+    "iron_blade": {
+      "time": 7.0,
+      "ready": true,
+      "blurb": "Forge Iron Ore into a blade and fit it to a Meadow Wood hilt."
+    },
+    "river_charm": {
+      "time": 5.5,
+      "ready": true,
+      "blurb": "Polish a Stone and hang it on braided Cattail."
     }
   },
   "skills": {

@@ -1299,7 +1299,7 @@ func _foraging(session_script) -> void:
 		for item in shop.product_ingredients(str(product)).keys():
 			if not grown.has(str(item)):
 				uncovered.append(str(item))
-	expect(shop.forage_products().size() == 5 and uncovered.is_empty(), "every product's ingredients grow somewhere (%s)" % str(uncovered))
+	expect(shop.forage_products().size() == 15 and uncovered.is_empty(), "every product's ingredients grow somewhere (%s)" % str(uncovered))
 	expect(shop.product_ingredients("healing_potion").size() == 2, "a healing potion takes two ingredients")
 	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
 	var wid := str(w["id"])
@@ -1337,9 +1337,9 @@ func _foraging(session_script) -> void:
 	expect(back.plants.size() == shop.plants.size(), "the otherworld vegetation survives a save")
 	for _i in 2500:
 		back.tick(0.2)
-		if back.chest_count("cattail") >= 2 and back.chest_count("willow_bark") >= 2 and back.chest_count("log_moss") >= 2:
+		if back.chest_count("stone") >= 2 and back.chest_count("crystal") >= 2:
 			break
-	expect(back.chest_count("cattail") >= 2 and back.chest_count("willow_bark") >= 2 and back.chest_count("log_moss") >= 2, "lantern ingredients come home after loading")
+	expect(back.chest_count("stone") >= 2 and back.chest_count("crystal") >= 2, "lantern stone and crystal are mined and come home after loading (%d, %d)" % [back.chest_count("stone"), back.chest_count("crystal")])
 	expect(bool(back.recall_forager(wid).get("ok", false)), "a forager can be called back")
 	for _i in 1500:
 		back.tick(0.2)
@@ -1473,7 +1473,7 @@ func _spirit_skills(session_script) -> void:
 	expect(shop.skill_for_item("herb") == "gathering" and shop.skill_for_item("orchard_apple") == "climbing" and shop.skill_for_item("willow_bark") == "chopping" and shop.skill_for_item("gnarled_root") == "digging" and shop.skill_for_item("wood") == "chopping", "each ingredient is gathered with one skill")
 	var covered := true
 	for key in shop.content["plants"].keys():
-		if not ["gathering", "climbing", "chopping", "digging"].has(str(shop.content["plants"][key].get("skill", ""))):
+		if not ["gathering", "climbing", "chopping", "digging", "mining"].has(str(shop.content["plants"][key].get("skill", ""))):
 			covered = false
 	expect(covered, "every plant in the otherworld names its skill")
 	var slow: float = shop._gather_time(fox, "herb")
@@ -1549,6 +1549,7 @@ func _spirit_skills(session_script) -> void:
 	_battle_skills(session_script)
 	_walkouts(session_script)
 	_mining_skill(session_script)
+	_recipe_tiers(session_script)
 
 func _battle_skills(session_script) -> void:
 	var shop = session_script.new()
@@ -1612,8 +1613,12 @@ func _kitchen_cooking(session_script) -> void:
 	expect(bool(route["ok"]) and route["path"].size() < 16, "the kitchen is a short walk through the doorway (%d steps)" % route["path"].size())
 	var outside: Dictionary = shop.nav_for("shop").find_path(Vector3(4, 0, 1), Vector3(12, 0, -2), 0, 0)
 	expect(not bool(outside["ok"]) or outside["path"].size() > 16, "the kitchen walls keep the room closed off from the street")
-	expect(shop.cook_recipes().size() == 5 and shop.cook_ready("healing_potion") and not shop.cook_ready("lantern"), "healing potion is the only preset recipe ready")
-	expect(not bool(shop.set_stove_recipe(sid, "lantern").get("ok", true)), "a recipe that is not ready cannot be set")
+	var all_ready := true
+	for product in shop.cook_recipes():
+		if not shop.cook_ready(str(product)):
+			all_ready = false
+	expect(shop.cook_recipes().size() == 15 and all_ready, "every good is a recipe the stove can make")
+	expect(not bool(shop.set_stove_recipe(sid, "plank").get("ok", true)), "something that is not a recipe cannot be set")
 	shop.ledger.add(loc, "herb", 6)
 	shop.ledger.add(loc, "wildflower", 6)
 	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
@@ -1891,3 +1896,63 @@ func _mining_skill(session_script) -> void:
 	fox["work_t"] = 999.0
 	shop._do_harvest(fox, 0.1)
 	expect(shop.skill_xp(fox, "mining") == shop.SKILL_XP_GATHER and shop.skill_xp(fox, "digging") >= 0, "mining ore earns mining experience")
+
+func _recipe_tiers(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var gather_skills := ["gathering", "climbing", "chopping", "digging", "mining"]
+	var two_each := true
+	var singles := {}
+	var pairs := {}
+	for product in shop.stock_kinds():
+		var need: Dictionary = shop.product_ingredients(str(product))
+		if need.size() != 2:
+			two_each = false
+			continue
+		var skills: Array = []
+		for item in need.keys():
+			skills.append(shop.skill_for_item(str(item)))
+		skills.sort()
+		if skills[0] == skills[1]:
+			singles[skills[0]] = str(product)
+		else:
+			pairs["%s+%s" % skills] = str(product)
+	expect(two_each, "every good takes exactly two ingredients")
+	var all_singles := true
+	for skill in gather_skills:
+		if not singles.has(skill):
+			all_singles = false
+	expect(all_singles and singles["gathering"] == "healing_potion", "each gathering skill has a good made from two of its own ingredients (%s)" % str(singles))
+	expect(pairs.size() == 10, "every pair of different gathering skills has its own good (%d)" % pairs.size())
+	expect(shop.product_ingredients("iron_blade").has("wood") and shop.product_ingredients("iron_blade").has("iron_ore"), "an iron blade is a wooden hilt and an iron blade")
+	var chest := _shop_chest(shop)
+	shop.ledger.add("loc:" + chest, "wood", 2)
+	shop.ledger.add("loc:" + chest, "iron_ore", 2)
+	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
+	var sid := str(shop.stoves()[0]["id"])
+	expect(bool(shop.set_stove_recipe(sid, "iron_blade").get("ok", false)), "the stove can be set to forge an iron blade")
+	shop.assign_cook(str(w["id"]), sid)
+	for _i in 2500:
+		shop.tick(0.2)
+		if shop.chest_count("iron_blade") >= 2:
+			break
+	expect(shop.chest_count("iron_blade") == 2 and shop.chest_count("wood") == 0 and shop.chest_count("iron_ore") == 0, "two wood and two iron ore become two iron blades")
+	var rocks := 0
+	for plant in shop.plants:
+		if shop.skill_for_item(str(plant["item"])) == "mining":
+			rocks += 1
+	expect(rocks >= 6, "stone, iron and crystal outcrops stand in the otherworld (%d)" % rocks)
+	var old: Dictionary = shop.to_dict()
+	var kept: Array = []
+	for row in old["plants"]:
+		if not str(row["kind"]) in ["stone_outcrop", "iron_vein", "crystal_cluster"]:
+			kept.append(row)
+	kept[0]["amount"] = 1
+	var picked_id := str(kept[0]["id"])
+	old["plants"] = kept
+	var f := FileAccess.open("user://plants_old.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var back = session_script.new()
+	back.load_from("user://plants_old.json")
+	expect(back.plants.size() == shop.plants.size() and int(back.get_plant(picked_id)["amount"]) == 1, "an older save gains the outcrops and keeps what was picked")

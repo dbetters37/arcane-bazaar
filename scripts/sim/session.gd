@@ -2927,6 +2927,27 @@ func _add_plant(kind: String, variant: int, pos: Vector3) -> void:
 		"variant": variant,
 	})
 
+func _grow_new_plants() -> void:
+	# A save from before a plant kind existed re-seeds the layout and keeps what was picked.
+	var have := {}
+	for plant in plants:
+		have[str(plant["kind"])] = true
+	var missing := false
+	for kind in content.get("plants", {}).keys():
+		if not have.has(str(kind)):
+			missing = true
+	if not missing:
+		return
+	var old := {}
+	for plant in plants:
+		old[str(plant["id"])] = plant
+	_seed_plants()
+	for plant in plants:
+		var was: Dictionary = old.get(str(plant["id"]), {})
+		if not was.is_empty():
+			plant["amount"] = mini(int(was["amount"]), int(plant["max"]))
+			plant["regen_t"] = float(was.get("regen_t", 0.0))
+
 func get_plant(id: String) -> Dictionary:
 	for plant in plants:
 		if str(plant["id"]) == id:
@@ -6492,6 +6513,8 @@ func _apply_save(data: Dictionary) -> void:
 		plants.append(plant)
 	if plants.is_empty():
 		_seed_plants()
+	else:
+		_grow_new_plants()
 	for row in data.get("workers", []):
 		var w: Dictionary = row.duplicate(true)
 		w["pos"] = _v3(row["pos"])
