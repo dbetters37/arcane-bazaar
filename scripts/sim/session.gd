@@ -1679,7 +1679,7 @@ func skill_for_item(item: String) -> String:
 		if str(spec.get("item", "")) == item:
 			return str(spec.get("skill", "gathering"))
 	if item in ["stone", "iron_ore", "gold_ore", "crystal", "ember_ore"]:
-		return "digging"
+		return "mining"
 	if item in ["wood", "rare_wood"]:
 		return "chopping"
 	return "gathering"
@@ -1698,7 +1698,9 @@ func start_levels(spirit_id: String) -> Dictionary:
 			"chopping":
 				lv += roundi(float(bonus.get("harvest_speed", 0.0)) * 40.0 + float(bonus.get("forge_speed", 0.0)) * 10.0 + float(bonus.get("carry_bonus", 0)) * 1.2)
 			"digging":
-				lv += roundi(float(bonus.get("mine_speed", 0.0)) * 26.0 + float(bonus.get("carry_bonus", 0)) * 0.8)
+				lv += roundi(float(bonus.get("harvest_speed", 0.0)) * 15.0 + float(bonus.get("mine_speed", 0.0)) * 8.0 + float(bonus.get("carry_bonus", 0)) * 0.6)
+			"mining":
+				lv += roundi(float(bonus.get("mine_speed", 0.0)) * 30.0 + float(bonus.get("carry_bonus", 0)) * 0.8)
 			"cooking":
 				lv += roundi(float(bonus.get("alchemy_speed", 0.0)) * 26.0 + float(bonus.get("forge_speed", 0.0)) * 8.0)
 			"farming":

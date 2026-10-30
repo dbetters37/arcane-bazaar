@@ -2103,8 +2103,13 @@
     },
     "digging": {
       "name": "Digging",
-      "blurb": "Pulling gnarled roots and cattails, and mining stone and ore.",
+      "blurb": "Pulling gnarled roots and cattails.",
       "base": 1.35
+    },
+    "mining": {
+      "name": "Mining",
+      "blurb": "Breaking stone, iron, gold, crystal and ember ore out of the sigil nodes.",
+      "base": 1.5
     },
     "cooking": {
       "name": "Cooking",
@@ -2143,7 +2148,8 @@
     },
     "tsuchigumo": {
       "climbing": 7,
-      "farming": 3
+      "farming": 3,
+      "mining": 4
     },
     "nekomata": {
       "climbing": 6,
@@ -2186,6 +2192,7 @@
     },
     "gashadokuro": {
       "digging": 4,
+      "mining": 3,
       "strength": 5,
       "health": 3
     },
@@ -2205,13 +2212,16 @@
       "magic": 3
     },
     "oni": {
-      "strength": 6
+      "strength": 6,
+      "mining": 4
     },
     "nurikabe": {
-      "health": 4
+      "health": 4,
+      "mining": 5
     },
     "basilisk": {
-      "strength": 3
+      "strength": 3,
+      "mining": 3
     },
     "umibozu": {
       "health": 3

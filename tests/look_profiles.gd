@@ -23,6 +23,8 @@ func _go() -> void:
 	world.hud.refresh()
 	await _shot("/tmp/profile_kappa.png")
 	var scroller: ScrollContainer = world.hud.profile_panel.get_child(0)
+	scroller.scroll_vertical = 230
+	await _shot("/tmp/profile_kappa_mid.png")
 	scroller.scroll_vertical = 10000
 	await _shot("/tmp/profile_kappa_low.png")
 	scroller.scroll_vertical = 0

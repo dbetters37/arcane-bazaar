@@ -1455,7 +1455,7 @@ func _spirit_skills(session_script) -> void:
 	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
 	var kappa: Dictionary = shop.get_worker_by_spirit("kappa")
 	var ids: Array = shop.skill_ids()
-	expect(ids == ["gathering", "climbing", "chopping", "digging", "cooking", "farming", "dancing", "health", "strength", "magic"], "every spirit has the same ten base skills (%s)" % str(ids))
+	expect(ids == ["gathering", "climbing", "chopping", "digging", "mining", "cooking", "farming", "dancing", "health", "strength", "magic"], "every spirit has the same eleven base skills (%s)" % str(ids))
 	var curve_ok: bool = shop.xp_for_level(1) == 0 and shop.xp_for_level(2) == 83 and shop.xp_for_level(99) == 13034431
 	for lv in range(1, 100):
 		if shop.level_for_xp(shop.xp_for_level(lv)) != lv or shop.level_for_xp(shop.xp_for_level(lv) - 1) != maxi(1, lv - 1):
@@ -1467,9 +1467,9 @@ func _spirit_skills(session_script) -> void:
 			if int(lv) < 1 or int(lv) > 20:
 				all_in_range = false
 	expect(all_in_range, "every spirit starts each skill between level 1 and 20")
-	expect(shop.skill_level(kappa, "cooking") > shop.skill_level(fox, "cooking") and shop.start_levels("oni")["digging"] > shop.start_levels("kitsune")["digging"], "a spirit's nature shapes its starting levels")
+	expect(shop.skill_level(kappa, "cooking") > shop.skill_level(fox, "cooking") and shop.start_levels("oni")["mining"] > shop.start_levels("kitsune")["mining"], "a spirit's nature shapes its starting levels")
 	var profile: Array = shop.skill_profile(kappa)
-	expect(profile.size() == 10 and str(profile[5]["name"]) == "Farming" and str(profile[6]["name"]) == "Dancing" and str(profile[7]["name"]) == "Health" and str(profile[8]["name"]) == "Strength" and str(profile[9]["name"]) == "Magic" and str(profile[4]["name"]) == "Cooking" and int(profile[4]["level"]) == shop.skill_level(kappa, "cooking"), "the profile lists each skill with its level")
+	expect(profile.size() == 11 and str(profile[4]["name"]) == "Mining" and str(profile[6]["name"]) == "Farming" and str(profile[7]["name"]) == "Dancing" and str(profile[8]["name"]) == "Health" and str(profile[9]["name"]) == "Strength" and str(profile[10]["name"]) == "Magic" and str(profile[5]["name"]) == "Cooking" and int(profile[5]["level"]) == shop.skill_level(kappa, "cooking"), "the profile lists each skill with its level")
 	expect(shop.skill_for_item("herb") == "gathering" and shop.skill_for_item("orchard_apple") == "climbing" and shop.skill_for_item("willow_bark") == "chopping" and shop.skill_for_item("gnarled_root") == "digging" and shop.skill_for_item("wood") == "chopping", "each ingredient is gathered with one skill")
 	var covered := true
 	for key in shop.content["plants"].keys():
@@ -1526,7 +1526,7 @@ func _spirit_skills(session_script) -> void:
 	older.load_from("user://skills_old.json")
 	var ok_old := true
 	for w in older.workers:
-		if not w.has("skills") or (w["skills"] as Dictionary).size() != 10:
+		if not w.has("skills") or (w["skills"] as Dictionary).size() != 11:
 			ok_old = false
 	expect(ok_old, "spirits from a save without skills get their starting levels")
 	var five: Dictionary = shop.to_dict()
@@ -1536,6 +1536,7 @@ func _spirit_skills(session_script) -> void:
 		row["skills"].erase("health")
 		row["skills"].erase("strength")
 		row["skills"].erase("magic")
+		row["skills"].erase("mining")
 	var f5 := FileAccess.open("user://skills_five.json", FileAccess.WRITE)
 	f5.store_string(JSON.stringify(five))
 	f5.close()
@@ -1547,6 +1548,7 @@ func _spirit_skills(session_script) -> void:
 	expect(grown.skill_level(gk, "health") >= 1 and grown.skill_level(gk, "strength") >= 1 and grown.skill_level(gk, "magic") >= 1, "a save from before battle skills gains health, strength and magic")
 	_battle_skills(session_script)
 	_walkouts(session_script)
+	_mining_skill(session_script)
 
 func _battle_skills(session_script) -> void:
 	var shop = session_script.new()
@@ -1865,3 +1867,27 @@ func _walkouts(session_script) -> void:
 	expect(shop.day_walkouts == 0 and shop.day_sold_out.is_empty(), "a new day starts the count again")
 	shop.shop_level = 10
 	expect(shop._xp_need() == 30 + 9 * 18 + 81 * 3, "later shop levels take steadily more experience")
+
+func _mining_skill(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var ores_ok := true
+	for item in ["stone", "iron_ore", "gold_ore", "crystal", "ember_ore"]:
+		if shop.skill_for_item(item) != "mining":
+			ores_ok = false
+	expect(ores_ok and shop.skill_for_item("gnarled_root") == "digging" and shop.skill_for_item("cattail") == "digging", "stone and ore are mined, roots and cattails are dug")
+	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
+	fox["skills"]["mining"] = 0
+	var slow: float = shop._gather_time(fox, "iron_ore")
+	var dig: float = shop._gather_time(fox, "gnarled_root")
+	fox["skills"]["mining"] = shop.xp_for_level(60)
+	expect(shop._gather_time(fox, "iron_ore") < slow * 0.6 and absf(shop._gather_time(fox, "gnarled_root") - dig) < 0.001, "mining speeds mining work only")
+	expect(shop.start_levels("nurikabe")["mining"] > shop.start_levels("kitsune")["mining"], "earthy spirits start as better miners")
+	fox["skills"]["mining"] = 0
+	var node := {"id": "test_ore", "amount": 3, "pos": fox["pos"], "reserved_by": str(fox["id"])}
+	var sigil := {"id": "test_sigil", "resource": "iron_ore", "nodes": [node], "pos": fox["pos"], "area": str(fox["area"])}
+	shop.sigils.append(sigil)
+	fox["task"] = {"kind": "harvest", "node_id": "test_ore", "sigil_id": "test_sigil", "item": "iron_ore"}
+	fox["work_t"] = 999.0
+	shop._do_harvest(fox, 0.1)
+	expect(shop.skill_xp(fox, "mining") == shop.SKILL_XP_GATHER and shop.skill_xp(fox, "digging") >= 0, "mining ore earns mining experience")
