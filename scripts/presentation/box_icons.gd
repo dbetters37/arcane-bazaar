@@ -5,6 +5,7 @@ extends RefCounted
 
 const N := 64
 var cache := {}
+var looks := {}
 
 func texture_for(box: Dictionary) -> ImageTexture:
 	var key := _key(box)
@@ -37,7 +38,10 @@ func _paint(img: Image, key: String) -> void:
 			"spirit_staff":
 				_staff(img)
 			_:
-				_parcel(img, Color(0.62, 0.45, 0.24))
+				if looks.has(id):
+					_look(img, looks[id])
+				else:
+					_parcel(img, Color(0.62, 0.45, 0.24))
 		return
 	if id.begins_with("sigil"):
 		_sigil(img, id)
@@ -331,3 +335,74 @@ func _parcel(img: Image, tint: Color) -> void:
 	_rect(img, 12, 16, 40, 8, tint.lightened(0.2))
 	_rect(img, 28, 16, 8, 36, Color(0.85, 0.7, 0.3))
 	_rect(img, 12, 30, 40, 6, Color(0.85, 0.7, 0.3))
+
+func _look(img: Image, look: Dictionary) -> void:
+	var rgb: Array = look.get("color", [0.7, 0.5, 0.3])
+	var c := Color(float(rgb[0]), float(rgb[1]), float(rgb[2]))
+	var dark := c.darkened(0.35)
+	match str(look.get("shape", "")):
+		"basket":
+			_disc(img, 24, 26, 7, Color(0.82, 0.2, 0.18))
+			_disc(img, 38, 25, 7, Color(0.86, 0.26, 0.2))
+			_disc(img, 31, 20, 6, Color(0.78, 0.18, 0.16))
+			_rect(img, 12, 30, 40, 22, c)
+			for i in 4:
+				_rect(img, 12, 33 + i * 5, 40, 2, dark)
+			_rect(img, 16, 12, 4, 20, dark)
+			_rect(img, 44, 12, 4, 20, dark)
+			_rect(img, 16, 10, 32, 4, dark)
+		"jar":
+			_rect(img, 22, 10, 20, 8, dark)
+			_rect(img, 18, 18, 28, 36, c)
+			_rect(img, 22, 26, 20, 14, Color(0.9, 0.86, 0.7))
+			_rect(img, 21, 20, 4, 30, c.lightened(0.3))
+		"pie":
+			_disc(img, 32, 36, 22, c)
+			_disc(img, 32, 36, 17, Color(0.5, 0.16, 0.3))
+			for i in 4:
+				_rect(img, 14, 26 + i * 6, 36, 2, c.lightened(0.15))
+		"wreath":
+			_disc(img, 32, 32, 22, c)
+			_disc(img, 32, 32, 12, Color(0, 0, 0, 0))
+			for at in [Vector2i(32, 11), Vector2i(52, 30), Vector2i(14, 38), Vector2i(40, 52), Vector2i(20, 16)]:
+				_disc(img, at.x, at.y, 4, Color(0.95, 0.6, 0.72))
+		"bowl":
+			_disc(img, 32, 30, 20, Color(0.62, 0.42, 0.24))
+			_rect(img, 10, 14, 44, 16, Color(0, 0, 0, 0))
+			_rect(img, 10, 28, 44, 6, c.lightened(0.2))
+			_disc(img, 24, 26, 4, Color(0.85, 0.75, 0.6))
+			_disc(img, 38, 25, 4, Color(0.85, 0.75, 0.6))
+			for i in 3:
+				_rect(img, 22 + i * 8, 8 + (i % 2) * 3, 3, 10, Color(1, 1, 1, 0.5))
+		"incense":
+			_rect(img, 18, 50, 28, 6, Color(0.4, 0.3, 0.22))
+			for i in 3:
+				_rect(img, 22 + i * 9, 18, 3, 32, c)
+				_disc(img, 23 + i * 9, 16, 3, Color(1, 0.8, 0.4))
+				_rect(img, 22 + i * 9, 4, 2, 10, Color(0.85, 0.88, 0.95, 0.6))
+		"bow":
+			for i in 40:
+				var y := 12 + i
+				var x := 20 + int(round(14.0 * sin(float(i) / 40.0 * PI)))
+				_rect(img, x, y, 5, 2, c)
+			_rect(img, 22, 12, 1, 40, Color(0.9, 0.9, 0.8))
+			_rect(img, 34, 28, 4, 8, dark)
+		"flute":
+			for i in 38:
+				_rect(img, 12 + i, 48 - i, 7, 7, c)
+			for i in 4:
+				_disc(img, 22 + i * 7, 39 - i * 7, 2, dark)
+			_rect(img, 40, 14, 10, 6, Color(0.38, 0.6, 0.3))
+		"totem":
+			_rect(img, 22, 14, 20, 42, c)
+			_rect(img, 26, 22, 4, 4, dark)
+			_rect(img, 34, 22, 4, 4, dark)
+			_rect(img, 27, 32, 10, 3, dark)
+			_rect(img, 22, 40, 20, 3, dark)
+			_rect(img, 18, 8, 28, 8, Color(0.42, 0.26, 0.14))
+		"stone":
+			_rect(img, 31, 4, 2, 18, Color(0.7, 0.62, 0.4))
+			_disc(img, 32, 38, 16, c)
+			_disc(img, 27, 33, 5, c.lightened(0.3))
+		_:
+			_parcel(img, c)

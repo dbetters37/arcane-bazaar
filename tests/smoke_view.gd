@@ -352,6 +352,7 @@ func _go() -> void:
 	var grown := 0
 	var painted := 0
 	var timbered := 0
+	var rocky := 0
 	for plant in game.session.plants:
 		var node: Node3D = meadow.get_node_or_null("plant_" + str(plant["id"]))
 		if node == null:
@@ -362,8 +363,10 @@ func _go() -> void:
 			painted += 1
 		elif art != null and art.get_node_or_null("model") != null:
 			timbered += 1
-	if game.session.plants.size() < 30 or grown != game.session.plants.size() or painted + timbered != grown or timbered < 4:
-		print("SMOKE_FAIL otherworld vegetation ", grown, "/", game.session.plants.size(), " sprites ", painted, " trees ", timbered)
+		elif art != null and art.get_child_count() >= 4:
+			rocky += 1
+	if game.session.plants.size() < 30 or grown != game.session.plants.size() or painted + timbered + rocky != grown or timbered < 4 or rocky < 6:
+		print("SMOKE_FAIL otherworld vegetation ", grown, "/", game.session.plants.size(), " sprites ", painted, " trees ", timbered, " rocks ", rocky)
 		quit(1)
 		return
 	if not await _press(world, "Gather") or not world.hud.gather_panel.visible:
@@ -392,7 +395,7 @@ func _go() -> void:
 		return
 	world.hud.refresh()
 	first_card = world.hud.gather_grid.get_child(0)
-	if _button_named(first_card, "Call back") == null or not str(_label_texts(first_card)).contains("Cattail Reed"):
+	if _button_named(first_card, "Call back") == null or not str(_label_texts(first_card)).contains("Raw Crystal"):
 		print("SMOKE_FAIL gather card after sending ", _label_texts(first_card))
 		quit(1)
 		return

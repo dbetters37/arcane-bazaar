@@ -950,6 +950,10 @@ func _add_good(root: Node3D, piece: Dictionary, item: String, at: Vector3, index
 	if _attach_glb(holder, _meshy_path(item), fit, "", true):
 		_show_albedo(holder)
 		return
+	var look: Dictionary = session.content["items"].get(item, {}).get("look", {})
+	if not look.is_empty():
+		holder.add_child(_look_good(str(look.get("shape", "")), look.get("color", [0.7, 0.5, 0.3]), fit))
+		return
 	var mesh := MeshInstance3D.new()
 	mesh.name = "fallback"
 	var mat := StandardMaterial3D.new()
@@ -996,6 +1000,65 @@ func _add_good(root: Node3D, piece: Dictionary, item: String, at: Vector3, index
 			mat.albedo_color = Color(0.78, 0.52, 0.22)
 	mesh.material_override = mat
 	holder.add_child(mesh)
+
+func _look_good(shape: String, rgb: Array, fit: float) -> Node3D:
+	var node := Node3D.new()
+	node.name = "fallback"
+	var mat := StandardMaterial3D.new()
+	mat.roughness = 0.6
+	mat.albedo_color = Color(float(rgb[0]), float(rgb[1]), float(rgb[2]))
+	var mesh := MeshInstance3D.new()
+	mesh.material_override = mat
+	node.add_child(mesh)
+	match shape:
+		"basket", "bowl", "jar", "pie":
+			var tub := CylinderMesh.new()
+			var tall := {"basket": 0.5, "bowl": 0.35, "jar": 0.7, "pie": 0.22}
+			tub.height = fit * float(tall[shape])
+			tub.top_radius = fit * (0.42 if shape != "jar" else 0.24)
+			tub.bottom_radius = tub.top_radius * (0.8 if shape != "pie" else 0.95)
+			mesh.mesh = tub
+			mesh.position = Vector3(0, tub.height * 0.5, 0)
+			var top := MeshInstance3D.new()
+			var fill := SphereMesh.new()
+			fill.radius = tub.top_radius * 0.9
+			fill.height = fill.radius * 0.8
+			top.mesh = fill
+			top.position = Vector3(0, tub.height, 0)
+			var fill_mat := StandardMaterial3D.new()
+			var tops := {"basket": Color(0.82, 0.2, 0.18), "bowl": Color(0.62, 0.42, 0.24), "jar": Color(0.86, 0.84, 0.62), "pie": Color(0.5, 0.16, 0.3)}
+			fill_mat.albedo_color = tops[shape]
+			top.material_override = fill_mat
+			node.add_child(top)
+		"wreath":
+			var ring := TorusMesh.new()
+			ring.inner_radius = fit * 0.22
+			ring.outer_radius = fit * 0.4
+			mesh.mesh = ring
+			mesh.rotation.x = PI * 0.5
+			mesh.position = Vector3(0, fit * 0.42, 0)
+		"bow":
+			var arc := TorusMesh.new()
+			arc.inner_radius = fit * 0.42
+			arc.outer_radius = fit * 0.48
+			mesh.mesh = arc
+			mesh.rotation.x = PI * 0.5
+			mesh.position = Vector3(0, fit * 0.5, 0)
+		"stone":
+			var pebble := SphereMesh.new()
+			pebble.radius = fit * 0.26
+			pebble.height = fit * 0.36
+			mesh.mesh = pebble
+			mesh.position = Vector3(0, fit * 0.2, 0)
+		_:
+			var rod := CylinderMesh.new()
+			var thick := {"incense": 0.03, "flute": 0.04, "totem": 0.1}
+			rod.top_radius = fit * 0.4 * float(thick.get(shape, 0.06)) / 0.06 * 0.12
+			rod.bottom_radius = rod.top_radius
+			rod.height = fit * (0.95 if shape != "incense" else 0.75)
+			mesh.mesh = rod
+			mesh.position = Vector3(0, rod.height * 0.5, 0)
+	return node
 
 func _show_albedo(node: Node) -> void:
 	# gl_compatibility paints a raw metallic PBR map black or white. Keep the
@@ -1340,7 +1403,9 @@ func _make_plant(meadow: Node3D, plant: Dictionary) -> Node3D:
 	root.position = Vector3(at.x, _height("meadow", at.x, at.z), at.z)
 	meadow.add_child(root)
 	var variant := int(plant.get("variant", 0))
-	if str(spec.get("art", "")) == "tree":
+	if str(spec.get("art", "")) == "rock":
+		root.add_child(_rock_outcrop(str(spec.get("rock", "stone")), variant))
+	elif str(spec.get("art", "")) == "tree":
 		var holder := Node3D.new()
 		holder.name = "art"
 		holder.rotation.y = float(absi(str(plant["id"]).hash()) % 628) / 100.0
@@ -1378,6 +1443,61 @@ func _make_plant(meadow: Node3D, plant: Dictionary) -> Node3D:
 	tag.visible = false
 	root.add_child(tag)
 	return root
+
+func _rock_outcrop(rock: String, variant: int) -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "art"
+	holder.rotation.y = float(variant) * 1.9
+	var stone := StandardMaterial3D.new()
+	var tones := {"stone": Color(0.44, 0.42, 0.38), "iron": Color(0.34, 0.31, 0.29), "crystal": Color(0.34, 0.36, 0.44)}
+	stone.albedo_color = tones.get(rock, tones["stone"])
+	stone.roughness = 0.95
+	var lumps := [[Vector3(0, 0.28, 0), 0.55], [Vector3(0.48, 0.18, 0.2), 0.36], [Vector3(-0.42, 0.16, -0.18), 0.32], [Vector3(0.1, 0.12, -0.5), 0.26]]
+	for lump in lumps:
+		var mesh := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = float(lump[1])
+		ball.height = float(lump[1]) * 1.3
+		ball.radial_segments = 7
+		ball.rings = 4
+		mesh.mesh = ball
+		mesh.position = lump[0]
+		mesh.material_override = stone
+		holder.add_child(mesh)
+	if rock == "iron":
+		var rust := StandardMaterial3D.new()
+		rust.albedo_color = Color(0.72, 0.36, 0.18)
+		rust.metallic = 0.4
+		rust.roughness = 0.5
+		for at in [Vector3(0.2, 0.55, 0.3), Vector3(-0.25, 0.5, 0.25), Vector3(0.55, 0.34, 0.05), Vector3(-0.1, 0.62, -0.2)]:
+			var fleck := MeshInstance3D.new()
+			var bit := SphereMesh.new()
+			bit.radius = 0.11
+			bit.height = 0.16
+			fleck.mesh = bit
+			fleck.position = at
+			fleck.material_override = rust
+			holder.add_child(fleck)
+	elif rock == "crystal":
+		var glass := StandardMaterial3D.new()
+		glass.albedo_color = Color(0.55, 0.85, 1.0)
+		glass.emission_enabled = true
+		glass.emission = Color(0.35, 0.7, 1.0)
+		glass.emission_energy_multiplier = 0.6
+		glass.roughness = 0.2
+		for spike in [[Vector3(0, 0.75, 0), 0.9, 0.0], [Vector3(0.3, 0.55, 0.15), 0.6, 0.35], [Vector3(-0.28, 0.5, -0.1), 0.55, -0.4], [Vector3(0.05, 0.45, -0.38), 0.45, 0.25]]:
+			var prism := MeshInstance3D.new()
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.0
+			cone.bottom_radius = 0.14
+			cone.height = float(spike[1])
+			cone.radial_segments = 6
+			prism.mesh = cone
+			prism.position = spike[0]
+			prism.rotation.z = float(spike[2])
+			prism.material_override = glass
+			holder.add_child(prism)
+	return holder
 
 func _build_stove(root: Node3D, piece: Dictionary) -> void:
 	var w := float(piece["w"])
@@ -2596,6 +2716,11 @@ func _add_lid_sprite(step: Node3D, box: Dictionary) -> void:
 	lid.rotation.x = -PI * 0.5
 	lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
+	if box_icons.looks.is_empty():
+		for key in session.content["items"].keys():
+			var look: Dictionary = session.content["items"][key].get("look", {})
+			if not look.is_empty():
+				box_icons.looks[str(key)] = look
 	mat.albedo_texture = box_icons.texture_for(box)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
