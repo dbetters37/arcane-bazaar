@@ -2133,7 +2133,20 @@ func _refresh_report() -> void:
 	box.add_child(_line("Spent %d gold on orders" % int(report["spent"])))
 	box.add_child(_line("Day profit %d    cash %d" % [int(report["profit"]), int(report["gold"])]))
 	box.add_child(_line("Career profit %d" % session.net_profit()))
+	var walked := int(report.get("walkouts", 0))
+	if walked > 0:
+		box.add_child(_line("%d customer%s left with nothing" % [walked, "" if walked == 1 else "s"]))
+	var gone: Array = report.get("sold_out", [])
+	if not gone.is_empty():
+		var names: Array = []
+		for item in gone:
+			names.append(str(session.content["items"].get(str(item), {}).get("name", item)))
+		var sold := _line("Sold out: %s" % ", ".join(names))
+		sold.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sold.custom_minimum_size = Vector2(388, 0)
+		box.add_child(sold)
 	box.add_child(_small("Close", func() -> void: report_panel.visible = false))
+	report_panel.size = Vector2(420, 220 + (24 if walked > 0 else 0) + (26 if not gone.is_empty() else 0))
 	report_panel.visible = true
 
 class FixtureSwatch extends Control:

@@ -1546,6 +1546,7 @@ func _spirit_skills(session_script) -> void:
 	expect(shop.start_levels("karakasa")["dancing"] > shop.start_levels("oni")["dancing"], "charming spirits start as better dancers")
 	expect(grown.skill_level(gk, "health") >= 1 and grown.skill_level(gk, "strength") >= 1 and grown.skill_level(gk, "magic") >= 1, "a save from before battle skills gains health, strength and magic")
 	_battle_skills(session_script)
+	_walkouts(session_script)
 
 func _battle_skills(session_script) -> void:
 	var shop = session_script.new()
@@ -1818,3 +1819,49 @@ func _shaman_gait() -> void:
 	expect(anim != null and anim.current_animation == "Idle", "the shaman stands idle when still")
 	holder.queue_free()
 	shop.free()
+
+func _walkouts(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	for piece in shop.pieces:
+		if piece.has("display"):
+			shop._ensure_boards(piece)
+			for board in piece["display"]["boards"]:
+				board["qty"] = 0
+	shop.start_day()
+	shop.reputation = 40
+	shop.spawn_test_customer()
+	for _i in 400:
+		shop.spawn_cd = 999.0
+		shop.tick(0.25)
+		if shop.day_walkouts > 0:
+			break
+	expect(shop.day_walkouts == 1 and shop.reputation == 39, "a customer who finds bare shelves costs a point of reputation (%d walkouts, rep %d)" % [shop.day_walkouts, shop.reputation])
+	for _i in 200:
+		shop.spawn_cd = 999.0
+		shop.tick(0.25)
+	expect(shop.day_walkouts == 1, "each customer counts as one walkout")
+	var shelf: Dictionary = {}
+	for piece in shop.pieces:
+		if piece.has("display"):
+			shelf = piece
+			break
+	var board: Dictionary = shelf["display"]["boards"][0]
+	board["item"] = "healing_potion"
+	board["qty"] = 1
+	shop._unboard(shelf, "healing_potion", 1)
+	var told := false
+	for line in shop.messages:
+		if str(line).contains("out of Healing Potion"):
+			told = true
+	expect(told and shop.day_sold_out == ["healing_potion"], "selling the last one on display announces it")
+	board["qty"] = 1
+	shop._unboard(shelf, "healing_potion", 1)
+	expect(shop.day_sold_out.size() == 1, "a sell-out is announced once a day")
+	shop.end_day()
+	var report: Dictionary = shop.day_reports.back()
+	expect(int(report["walkouts"]) == 1 and report["sold_out"] == ["healing_potion"], "the day report lists walkouts and what sold out")
+	shop.start_day()
+	expect(shop.day_walkouts == 0 and shop.day_sold_out.is_empty(), "a new day starts the count again")
+	shop.shop_level = 10
+	expect(shop._xp_need() == 30 + 9 * 18 + 81 * 3, "later shop levels take steadily more experience")

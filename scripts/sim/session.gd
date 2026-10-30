@@ -52,6 +52,8 @@ var light_on := false
 var day_number := 0
 var day_earned := 0
 var day_spent := 0
+var day_walkouts := 0
+var day_sold_out: Array = []
 var gold_earned := 0
 var gold_spent := 0
 var deliveries: Array = []
@@ -255,6 +257,8 @@ func _reset() -> void:
 	day_number = 0
 	day_earned = 0
 	day_spent = 0
+	day_walkouts = 0
+	day_sold_out.clear()
 	gold_earned = 0
 	gold_spent = 0
 	deliveries.clear()
@@ -3630,6 +3634,8 @@ func start_day() -> String:
 	day_running = true
 	light_on = true
 	day_earned = 0
+	day_walkouts = 0
+	day_sold_out.clear()
 	hours["open"] = int(DAY_OPEN_HOUR)
 	hours["close"] = int(DAY_CLOSE_HOUR)
 	hours["closed"] = false
@@ -3653,6 +3659,8 @@ func end_day(reason: String = "closed") -> String:
 		"profit": day_earned - day_spent,
 		"gold": ledger.gold,
 		"reason": reason,
+		"walkouts": day_walkouts,
+		"sold_out": day_sold_out.duplicate(),
 	}
 	day_reports.append(report)
 	day_spent = 0
@@ -4435,7 +4443,25 @@ func _unboard(piece: Dictionary, item: String, qty: int) -> void:
 		if int(board.get("qty", 0)) <= 0 and int(board.get("pending", 0)) <= 0:
 			board["qty"] = 0
 		if left <= 0:
-			return
+			break
+	_check_sold_out(item)
+
+func on_display(item: String) -> int:
+	var n := 0
+	for piece in pieces:
+		if not piece.has("display"):
+			continue
+		for board in piece["display"].get("boards", []):
+			if str(board.get("item", "")) == item:
+				n += int(board.get("qty", 0)) + int(board.get("pending", 0))
+	return n
+
+func _check_sold_out(item: String) -> void:
+	if not day_running or day_sold_out.has(item) or on_display(item) > 0:
+		return
+	day_sold_out.append(item)
+	var name := str(content["items"].get(_base(item), {}).get("name", item))
+	_post("The shelves are out of %s. Order a box, or have a spirit restock it." % name)
 
 func _dock_columns() -> Array:
 	# Just inside the front wall, left and right of the door, clear of the sign at the middle.
@@ -4826,13 +4852,25 @@ func _door_mouth() -> Vector3:
 		return Vector3(0, 0, -7.3)
 	return door["pos"] + Vector3(0, 0, -1.35)
 
+func _walk_out(c: Dictionary, impatient: bool = false) -> void:
+	# Bare shelves cost the point a sale would have earned, but never push a shop
+	# below where it started; only customers kept waiting can sink it further.
+	_release_hold(c)
+	c["phase"] = "leave"
+	c["dest"] = _map_edge()
+	c["path"] = []
+	if not bool(c.get("walked_out", false)):
+		c["walked_out"] = true
+		day_walkouts += 1
+		var floor_rep := 0 if impatient else int(content["economy"]["start_reputation"])
+		if reputation > floor_rep:
+			reputation -= 1
+
 func _aim_shelf(c: Dictionary) -> void:
 	var piece := get_piece(str(c.get("display_id", "")))
 	if piece.is_empty():
 		if not _choose_good(c):
-			c["phase"] = "leave"
-			c["dest"] = _map_edge()
-			c["path"] = []
+			_walk_out(c)
 		return
 	c["phase"] = "to_shelf"
 	c["dest"] = piece["pos"] + Vector3(0, 0, 1.2)
@@ -4999,11 +5037,7 @@ func _move_customers(dt: float) -> void:
 		if phase != "leave" and phase != "checkout" and phase != "approach" and phase != "enter" and not holding:
 			c["patience"] = float(c["patience"]) - dt
 			if float(c["patience"]) <= 0.0:
-				_release_hold(c)
-				c["phase"] = "leave"
-				c["dest"] = _map_edge()
-				c["path"] = []
-				reputation = maxi(0, reputation - 1)
+				_walk_out(c, true)
 		if _walk_customer(c, dt):
 			continue
 		phase = str(c["phase"])
@@ -5130,10 +5164,7 @@ func _consider_another(c: Dictionary) -> bool:
 func _send_checkout(c: Dictionary, reg: Dictionary) -> void:
 	if (c.get("basket", []) as Array).is_empty():
 		if not _choose_good(c):
-			_release_hold(c)
-			c["phase"] = "leave"
-			c["dest"] = _map_edge()
-			c["path"] = []
+			_walk_out(c)
 		return
 	if reg.is_empty():
 		_note_once("Customers are waiting because the shop has no register.")
@@ -5173,9 +5204,7 @@ func _complete_sale(c: Dictionary) -> void:
 			sales.pop_front()
 	_release_hold(c)
 	if total <= 0:
-		c["phase"] = "leave"
-		c["dest"] = _map_edge()
-		c["path"] = []
+		_walk_out(c)
 		c["gone"] = false
 		return
 	ledger.earn(total)
@@ -6041,7 +6070,8 @@ func add_shop_xp(amount: int) -> void:
 		_post("The shop reached level %d. Choose a spirit to join you." % shop_level)
 
 func _xp_need() -> int:
-	return 30 + (shop_level - 1) * 18
+	var past := shop_level - 1
+	return 30 + past * 18 + past * past * 3
 
 func choose_spirit(spirit_id: String) -> String:
 	if not spirits.has(spirit_id):
@@ -6292,6 +6322,8 @@ func to_dict() -> Dictionary:
 		"day_number": day_number,
 		"day_earned": day_earned,
 		"day_spent": day_spent,
+		"day_walkouts": day_walkouts,
+		"day_sold_out": day_sold_out.duplicate(),
 		"gold_earned": gold_earned,
 		"gold_spent": gold_spent,
 		"carried_box": carried_box,
@@ -6489,6 +6521,8 @@ func _apply_save(data: Dictionary) -> void:
 	day_number = int(data.get("day_number", 0))
 	day_earned = int(data.get("day_earned", 0))
 	day_spent = int(data.get("day_spent", 0))
+	day_walkouts = int(data.get("day_walkouts", 0))
+	day_sold_out = (data.get("day_sold_out", []) as Array).duplicate()
 	gold_earned = int(data.get("gold_earned", 0))
 	gold_spent = int(data.get("gold_spent", 0))
 	carried_box = str(data.get("carried_box", ""))
