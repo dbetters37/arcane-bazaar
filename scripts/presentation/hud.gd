@@ -30,6 +30,7 @@ var edit_button: Button
 var rotate_button: Button
 var edit_confirm: Panel
 var level_button: Button
+var camera_button: Button
 var shelf_numbers: Control
 var shelf_number_id := ""
 var shelf_number_sig := ""
@@ -138,9 +139,6 @@ func _bar() -> void:
 	row.add_child(_small("Spirits", func() -> void: toggle_profiles()))
 	row.add_child(_small("Ledger", func() -> void: _toggle_book()))
 	row.add_child(_small("Map", func() -> void: map_panel.visible = not map_panel.visible))
-	row.add_child(_small("Camera", func() -> void:
-		session.camera_mode = "iso" if session.camera_mode == "third" else "third"
-	))
 	edit_button = _small("Edit", func() -> void: world.toggle_edit())
 	row.add_child(edit_button)
 
@@ -165,6 +163,22 @@ func _clock() -> void:
 	clock_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	clock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(clock_label)
+	camera_button = Button.new()
+	camera_button.name = "CameraSwitch"
+	camera_button.tooltip_text = "Switch camera view"
+	camera_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	camera_button.offset_left = -284
+	camera_button.offset_top = 8
+	camera_button.offset_right = -204
+	camera_button.offset_bottom = 92
+	camera_button.pressed.connect(func() -> void:
+		session.camera_mode = "iso" if session.camera_mode == "third" else "third"
+	)
+	var icon := CameraSwapIcon.new()
+	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	camera_button.add_child(icon)
+	add_child(camera_button)
 
 func _level_button() -> void:
 	level_button = Button.new()
@@ -2683,3 +2697,26 @@ class MoveStick extends Control:
 		draw_circle(base, RING, Color(0.95, 0.91, 0.84, 0.16))
 		draw_arc(base, RING, 0, TAU, 32, Color(0.93, 0.76, 0.38, 0.7), 2.0)
 		draw_circle(knob, KNOB, Color(0.93, 0.76, 0.38, 0.9))
+
+class CameraSwapIcon extends Control:
+	const INK := Color(0.95, 0.91, 0.84)
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var u := minf(size.x, size.y) / 84.0
+		var body := Rect2(c + Vector2(-17, -9) * u, Vector2(34, 22) * u)
+		draw_rect(Rect2(c + Vector2(-7, -14) * u, Vector2(14, 6) * u), INK)
+		draw_rect(body, INK)
+		draw_circle(c + Vector2(0, 2) * u, 7.5 * u, Color(0.22, 0.17, 0.13))
+		draw_circle(c + Vector2(0, 2) * u, 4.5 * u, INK)
+		draw_rect(Rect2(c + Vector2(9, -6) * u, Vector2(4, 3) * u), Color(0.22, 0.17, 0.13))
+		# A circular arrow around the camera, running clockwise with its head at the top right.
+		var r := 31.0 * u
+		var start := deg_to_rad(-60.0)
+		var finish := deg_to_rad(230.0)
+		draw_arc(c, r, start, finish, 40, INK, 3.5 * u, true)
+		var tip := c + Vector2(cos(start), sin(start)) * r
+		var along := Vector2(sin(start), -cos(start))
+		var out := Vector2(cos(start), sin(start))
+		var head := PackedVector2Array([tip + along * 9.0 * u, tip + out * 7.0 * u - along * 2.0 * u, tip - out * 7.0 * u - along * 2.0 * u])
+		draw_colored_polygon(head, INK)

@@ -1,6 +1,8 @@
 # Status
 
-Updated 30 Oct 2026, 9:30 PM Eastern. Download: [ShamanShop-1.2.64.apk](https://gofile.io/d/RtgP7q6L) (336,880,475 bytes, SHA-256 `9183ec26e57ca97966a90431770c07624864ac6d71f6bf1e3bb18c88421c67a2`, MD5 `a72e05109bb71ec4907a5dbb77ed4365`). Package `com.shamanshop.meadow`, version 1.2.64 (code 67). The gold line shows `v1.2.64` when this build is the one running. The shaman moves 30 percent slower: full joystick speed is now 3.78 meters per second instead of 5.4. The run animation still matches the ground covered.
+Updated 30 Oct 2026, 9:32 PM Eastern. Download: [ShamanShop-1.2.65.apk](https://gofile.io/d/UvdS9Tfz) (336,881,959 bytes, SHA-256 `eb365d9c607e05dd2b5654b6406b703d770361103ed9b2f5bd98a0a19c283bb2`, MD5 `02273f8485b94b5167bc8e8fa7e098f7`). Package `com.shamanshop.meadow`, version 1.2.65 (code 68). The gold line shows `v1.2.65` when this build is the one running. The Camera tab is gone from the top row. In its place, a square button just left of the day and clock panel at the top right shows a camera inside a turning arrow; tap it to switch between the over-the-shoulder and overhead views.
+
+1.2.64: The shaman moves 30 percent slower: full joystick speed is now 3.78 meters per second instead of 5.4. The run animation still matches the ground covered.
 
 1.2.63: The Build button is gone from the top row, and so is the B key that toggled build mode. Everything for the shop and the farm is bought from Order. The old meadow stations, sigils and the sanctuary were only placeable from Build, so they can no longer be placed; ones already placed in a save stay where they are.
 

@@ -189,7 +189,14 @@ func _go() -> void:
 		quit(1)
 		return
 	var mode_before: String = str(game.session.camera_mode)
-	if not await _press(world, "Camera") or str(game.session.camera_mode) == mode_before:
+	var cam_button: Button = world.hud.camera_button
+	if _button_named(world.hud, "Camera") != null or cam_button == null or cam_button.text != "":
+		print("SMOKE_FAIL the camera switch should be an icon by the clock, not a Camera tab")
+		quit(1)
+		return
+	cam_button.pressed.emit()
+	await process_frame
+	if str(game.session.camera_mode) == mode_before:
 		print("SMOKE_FAIL Camera button")
 		quit(1)
 		return
