@@ -136,7 +136,6 @@ func _bar() -> void:
 	row.add_child(_small("Gather", func() -> void: toggle_gather()))
 	row.add_child(_small("Kitchen", func() -> void: toggle_kitchen()))
 	row.add_child(_small("Spirits", func() -> void: toggle_profiles()))
-	row.add_child(_small("Build", func() -> void: world.build_mode = not world.build_mode))
 	row.add_child(_small("Ledger", func() -> void: _toggle_book()))
 	row.add_child(_small("Map", func() -> void: map_panel.visible = not map_panel.visible))
 	row.add_child(_small("Camera", func() -> void:

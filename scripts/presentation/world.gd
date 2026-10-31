@@ -211,8 +211,6 @@ func _process(delta: float) -> void:
 	_tick_hold(delta)
 	if Game.just("camera") and not _typing():
 		session.camera_mode = "iso" if session.camera_mode == "third" else "third"
-	if Game.just("build") and not _typing():
-		build_mode = not build_mode
 	if Game.just("routes"):
 		session.show_routes = not session.show_routes
 	if Game.just("perf"):

@@ -43,7 +43,6 @@ func _bind_actions() -> void:
 	_key("move_right", KEY_D)
 	_key("jump", KEY_SPACE)
 	_key("interact", KEY_E)
-	_key("build", KEY_B)
 	_key("camera", KEY_V)
 	_key("ledger", KEY_TAB)
 	_key("dodge", KEY_Q)

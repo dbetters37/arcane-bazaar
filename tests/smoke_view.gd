@@ -157,12 +157,8 @@ func _go() -> void:
 		print("SMOKE_FAIL catalog Close button")
 		quit(1)
 		return
-	if not await _press(world, "Build") or not world.build_mode or not world.hud.build_scroll.visible:
-		print("SMOKE_FAIL Build button")
-		quit(1)
-		return
-	if not await _press(world, "Build") or world.build_mode:
-		print("SMOKE_FAIL Build button does not toggle off")
+	if _button_named(world.hud, "Build") != null:
+		print("SMOKE_FAIL the top row still has a Build button")
 		quit(1)
 		return
 	if not await _press(world, "Ledger") or not world.hud.notebook.visible:
