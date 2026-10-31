@@ -1418,7 +1418,7 @@
       "display": true,
       "capacity": 36,
       "w": 2,
-      "d": 0.6,
+      "d": 0.5,
       "h": 1.6,
       "areas": [
         "shop"
@@ -1430,8 +1430,8 @@
       "blocks": true,
       "display": true,
       "capacity": 24,
-      "w": 1.2,
-      "d": 0.48,
+      "w": 1.0,
+      "d": 0.5,
       "h": 0.9,
       "areas": [
         "shop"

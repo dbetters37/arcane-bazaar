@@ -77,6 +77,8 @@ const STACK_MAX := 6
 const FALL_GAP := 0.08
 # A good on a shelf occupies this much floor space, so a customer has to step around it.
 const ITEM_RADIUS := 0.28
+# How far in front of a display's face a customer stands to shop it.
+const SHOP_STEP_BACK := 0.55
 var day_reports: Array = []
 var switch_pos := Vector3(1.55, 0, -5.45)
 var price_overrides: Dictionary = {}
@@ -299,7 +301,7 @@ func _build_starter() -> void:
 	var back := _spawn("impossible_door", "meadow", meadow_gate, 0, 0, true)
 	back["name"] = "Shop door"
 	meadow_portal_id = str(back["id"])
-	var shelf := _spawn("shelf", "shop", Vector3(-4, 0, 2), 0, 0, true)
+	var shelf := _spawn("shelf", "shop", snap_spot("shelf", Vector3(-4, 0, 2), 0), 0, 0, true)
 	shelf_id = str(shelf["id"])
 	shelf["display"]["item"] = "healing_potion"
 	shelf["display"]["target"] = BOARD_LIMIT
@@ -455,7 +457,7 @@ func place_piece(kind: String, area: String, pos: Vector3, rot: int = 0, floor: 
 	if not _in_bounds(area, pos):
 		return {"ok": false, "error": "outside territory"}
 	if snap:
-		pos = Vector3(round(pos.x), pos.y, round(pos.z))
+		pos = snap_spot(kind, pos, rot)
 	var ghost := {"pos": pos, "w": float(spec["w"]), "d": float(spec["d"]), "floor": floor, "kind": kind, "rot": rot, "area": area}
 	if rot % 2 == 1:
 		ghost["w"] = float(spec["d"])
@@ -504,12 +506,12 @@ func move_piece(id: String, pos: Vector3, rot: int = -1, floor: int = -1) -> Dic
 	var piece := get_piece(id)
 	if piece.is_empty():
 		return {"ok": false, "error": "missing"}
+	var rot_use := int(piece["rot"]) if rot < 0 else rot
 	if snap:
-		pos = Vector3(round(pos.x), pos.y, round(pos.z))
+		pos = snap_spot(str(piece["kind"]), pos, rot_use)
 	if not _in_bounds(str(piece["area"]), pos):
 		return {"ok": false, "error": "outside territory"}
 	var before := {"pos": piece["pos"], "rot": int(piece["rot"]), "floor": int(piece["floor"])}
-	var rot_use := int(piece["rot"]) if rot < 0 else rot
 	var floor_use := int(piece["floor"]) if floor < 0 else floor
 	var ghost := {"pos": pos, "w": float(piece["w"]), "d": float(piece["d"]), "floor": floor_use, "kind": piece["kind"], "rot": rot_use, "area": str(piece["area"])}
 	if rot_use % 2 == 1:
@@ -589,15 +591,15 @@ func edit_place_shelf(id: String, pos: Vector3) -> Dictionary:
 	var piece := get_piece(id)
 	if piece.is_empty() or not piece.has("display") or str(piece.get("area", "")) != "shop":
 		return {"ok": false, "error": "not a shelf"}
-	if snap:
-		pos = Vector3(round(pos.x), 0.0, round(pos.z))
-	else:
-		pos = Vector3(pos.x, 0.0, pos.z)
+	pos = shelf_drop_spot(id, pos, int(piece["rot"]))
 	var ghost := _shelf_ghost(piece, pos, int(piece["rot"]))
 	if not _inside_store(ghost):
 		return {"ok": false, "error": "outside the store"}
 	if _hits_piece(_for_hit(ghost), id):
 		return {"ok": false, "error": "blocked"}
+	var buried := _front_blocker(str(piece["kind"]), "shop", pos, int(piece["rot"]), int(piece["floor"]), id)
+	if buried != "":
+		return {"ok": false, "error": "that would block the front of the %s" % buried}
 	piece["pos"] = pos
 	_retarget_display(id)
 	_rebuild_nav()
@@ -610,11 +612,15 @@ func edit_rotate_shelf(id: String) -> Dictionary:
 	if piece.is_empty() or not piece.has("display") or str(piece.get("area", "")) != "shop":
 		return {"ok": false, "error": "not a shelf"}
 	var turned := (int(piece["rot"]) + 1) % 4
-	var ghost := _shelf_ghost(piece, piece["pos"], turned)
+	var at: Vector3 = shelf_drop_spot(id, piece["pos"], turned)
+	var ghost := _shelf_ghost(piece, at, turned)
 	if not _inside_store(ghost):
 		return {"ok": false, "error": "outside the store"}
 	if _hits_piece(_for_hit(ghost), id):
 		return {"ok": false, "error": "blocked"}
+	if _front_blocker(str(piece["kind"]), "shop", at, turned, int(piece["floor"]), id) != "":
+		return {"ok": false, "error": "blocked"}
+	piece["pos"] = at
 	piece["rot"] = turned
 	_retarget_display(id)
 	_rebuild_nav()
@@ -624,8 +630,33 @@ func shelf_spot_open(id: String, pos: Vector3, rot: int) -> bool:
 	var piece := get_piece(id)
 	if piece.is_empty() or not piece.has("display"):
 		return false
+	pos = shelf_drop_spot(id, pos, rot)
 	var ghost := _shelf_ghost(piece, pos, rot)
-	return _inside_store(ghost) and not _hits_piece(_for_hit(ghost), id)
+	return _inside_store(ghost) and not _hits_piece(_for_hit(ghost), id) \
+		and _front_blocker(str(piece["kind"]), "shop", pos, rot, int(piece["floor"]), id) == ""
+
+# Where a dragged shelf lands: snapped like a new one, or exactly where it was let go.
+func shelf_drop_spot(id: String, pos: Vector3, rot: int) -> Vector3:
+	var piece := get_piece(id)
+	var at := Vector3(pos.x, 0.0, pos.z)
+	if piece.is_empty() or not snap:
+		return at
+	return snap_spot(str(piece["kind"]), at, rot)
+
+# Grid snap for a piece. A shallow display snaps its back and side edges to meter
+# lines, so shelves of any width sit edge to edge or back to back.
+func snap_spot(kind: String, pos: Vector3, rot: int) -> Vector3:
+	var spec: Dictionary = content["pieces"].get(kind, {})
+	var d := float(spec.get("d", 1.0))
+	if not bool(spec.get("display", false)) or d >= 1.0:
+		return Vector3(round(pos.x), pos.y, round(pos.z))
+	var turn := int(rot) % 4
+	var facing := Vector3(0, 0, 1) if turn == 0 else Vector3(1, 0, 0) if turn == 1 else Vector3(0, 0, -1) if turn == 2 else Vector3(-1, 0, 0)
+	var half := d * 0.5
+	var side := float(spec.get("w", 1.0)) * 0.5
+	if turn % 2 == 0:
+		return Vector3(round(pos.x - side) + side, pos.y, round(pos.z - facing.z * half) + facing.z * half)
+	return Vector3(round(pos.x - facing.x * half) + facing.x * half, pos.y, round(pos.z - side) + side)
 
 func _for_hit(ghost: Dictionary) -> Dictionary:
 	var copy: Dictionary = ghost.duplicate()
@@ -946,6 +977,7 @@ func _nav_stamp(piece: Dictionary) -> Dictionary:
 	if piece.has("display"):
 		var solid := piece.duplicate()
 		solid["blocks"] = true
+		solid["tight"] = true
 		return solid
 	if str(piece.get("kind", "")) == "door" and not bool(piece.get("open", false)):
 		var copy := piece.duplicate()
@@ -976,7 +1008,7 @@ func good_local(piece: Dictionary, board_i: int, slot_i: int) -> Vector3:
 	var tops: Array = board_tops(str(piece["kind"]), h)
 	var y := float(tops[mini(board_i, tops.size() - 1)])
 	var cols := 6
-	var span := w * 0.36
+	var span := w * (0.72 if str(piece["kind"]) in ["shelf", "short_shelf"] else 0.36)
 	var col := slot_i % cols
 	var row := int(float(slot_i) / float(cols))
 	var x := lerpf(-span * 0.5, span * 0.5, float(col) / float(cols - 1))
@@ -1016,15 +1048,16 @@ func _customer_hit(pos: Vector3) -> bool:
 
 func shop_front(piece: Dictionary) -> Vector3:
 	var yaw := float(piece.get("rot", 0)) * PI * 0.5
-	return (piece["pos"] as Vector3) + Basis(Vector3.UP, yaw) * Vector3(0, 0, 1.2)
+	var reach := float(piece.get("d", 1.3)) * 0.5 + SHOP_STEP_BACK
+	return (piece["pos"] as Vector3) + Basis(Vector3.UP, yaw) * Vector3(0, 0, reach)
 
 # Name of the display whose shopping spot this layout would bury, or "".
 func _front_blocker(kind: String, area: String, pos: Vector3, rot: int, floor: int, ignore_id: String) -> String:
 	if area != "shop" or _floorish(kind):
 		return ""
 	var spec: Dictionary = content["pieces"][kind]
-	var ghost := {"pos": pos, "w": float(spec["w"]), "d": float(spec["d"]), "rot": rot}
 	var ghost_display := bool(spec.get("display", false))
+	var ghost := {"pos": pos, "w": float(spec["w"]), "d": float(spec["d"]), "rot": rot, "tight": ghost_display}
 	for piece in pieces:
 		if str(piece["id"]) == ignore_id or str(piece.get("area", "")) != "shop":
 			continue
@@ -1053,8 +1086,9 @@ func _nav_covers(piece: Dictionary, at: Vector3) -> bool:
 		d = tmp
 	var cx := int(round(at.x))
 	var cz := int(round(at.z))
-	return cx >= int(floor(pos.x - w * 0.5)) and cx <= int(ceil(pos.x + w * 0.5)) - 1 \
-		and cz >= int(floor(pos.z - d * 0.5)) and cz <= int(ceil(pos.z + d * 0.5)) - 1
+	var xs: Vector2i = NavGrid.cells_under(pos.x - w * 0.5, pos.x + w * 0.5, piece.has("display") or bool(piece.get("tight", false)))
+	var zs: Vector2i = NavGrid.cells_under(pos.z - d * 0.5, pos.z + d * 0.5, piece.has("display") or bool(piece.get("tight", false)))
+	return cx >= xs.x and cx <= xs.y and cz >= zs.x and cz <= zs.y
 
 func _in_footprint(piece: Dictionary, pos: Vector3) -> bool:
 	var yaw := float(piece.get("rot", 0)) * PI * 0.5
@@ -7298,6 +7332,10 @@ func _apply_save(data: Dictionary) -> void:
 	for row in data.get("pieces", []):
 		var piece: Dictionary = row.duplicate(true)
 		piece["pos"] = _v3(row["pos"])
+		var spec: Dictionary = content["pieces"].get(str(piece.get("kind", "")), {})
+		if piece.has("display") and not spec.is_empty():
+			for key in ["w", "d", "h"]:
+				piece[key] = float(spec[key])
 		pieces.append(piece)
 	for row in data.get("sigils", []):
 		var sigil: Dictionary = row.duplicate(true)

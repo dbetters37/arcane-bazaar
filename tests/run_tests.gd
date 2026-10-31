@@ -22,6 +22,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_shoppers(session_script)
 	_stick()
 	_edit_shelves(session_script)
+	_shelf_rows(session_script)
 	_full_boxes(session_script)
 	_falling_boxes(session_script)
 	_customer_gait(session_script)
@@ -857,6 +858,46 @@ func _stick() -> void:
 	expect(not game.touch_down("move_right"), "release clears right")
 	stick.queue_free()
 
+func _shelf_rows(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.shop_level = 30
+	shop.ledger.earn(10000)
+	var spec: Dictionary = shop.content["pieces"]["shelf"]
+	expect(float(spec["w"]) == 2.0 and float(spec["d"]) == 0.5, "the tall shelf takes a 2 by 0.5 meter spot")
+	var a: Dictionary = shop.place_piece("shelf", "shop", Vector3(0, 0, 2), 0)
+	var b: Dictionary = shop.place_piece("shelf", "shop", Vector3(2, 0, 2), 0)
+	expect(bool(a["ok"]) and bool(b["ok"]), "two tall shelves stand side by side (%s, %s)" % [str(a), str(b)])
+	var pa: Dictionary = shop.get_piece(str(a.get("id", "")))
+	var pb: Dictionary = shop.get_piece(str(b.get("id", "")))
+	if pa.is_empty() or pb.is_empty():
+		return
+	var gap: float = absf((pb["pos"] as Vector3).x - (pa["pos"] as Vector3).x) - float(spec["w"])
+	expect(absf(gap) < 0.01, "side-by-side shelves touch, with no gap between them (%.2f)" % gap)
+	var c: Dictionary = shop.place_piece("shelf", "shop", Vector3(0, 0, 1.6), 2)
+	expect(bool(c["ok"]), "a shelf turned around stands back to back with another (%s)" % str(c))
+	var pc: Dictionary = shop.get_piece(str(c.get("id", "")))
+	if pc.is_empty():
+		return
+	var a_back: float = (pa["pos"] as Vector3).z - float(spec["d"]) * 0.5
+	var c_back: float = (pc["pos"] as Vector3).z + float(spec["d"]) * 0.5
+	expect(absf(a_back - c_back) < 0.01, "back-to-back shelves share one back line (%.2f, %.2f)" % [a_back, c_back])
+	var nav = shop.nav_for("shop")
+	var door: Vector3 = shop.get_piece(shop.front_door_id)["pos"] + Vector3(0, 0, 1)
+	for piece in [pa, pb, pc]:
+		var front: Vector3 = shop.shop_front(piece)
+		var route: Dictionary = nav.find_path(door, front, 0, 0)
+		expect(bool(route["ok"]), "a customer can reach the front of each shelf in the row (%s)" % str(front))
+		var cell: Vector3i = Vector3i(int(round(front.x)), 0, int(round(front.z)))
+		expect(not nav.is_blocked(cell.x, cell.z, 0), "the cell in front of each shelf stays open")
+	var short: Dictionary = shop.place_piece("short_shelf", "shop", Vector3(3.4, 0, 2), 0)
+	expect(bool(short["ok"]), "a short shelf fits at the end of the row (%s)" % str(short))
+	var ps: Dictionary = shop.get_piece(str(short.get("id", "")))
+	if not ps.is_empty():
+		var short_w: float = float(shop.content["pieces"]["short_shelf"]["w"])
+		var touch: float = (ps["pos"] as Vector3).x - short_w * 0.5 - ((pb["pos"] as Vector3).x + float(spec["w"]) * 0.5)
+		expect(absf(touch) < 0.01, "a short shelf sits flush against a tall one (%.2f)" % touch)
+
 func _edit_shelves(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
@@ -872,7 +913,7 @@ func _edit_shelves(session_script) -> void:
 	var moved: Dictionary = shop.edit_place_shelf(shop.shelf_id, Vector3(0, 0, 2))
 	expect(bool(moved.get("ok", false)), "a shelf can be dragged to an open spot in the store (%s)" % str(moved.get("error", "")))
 	var at: Vector3 = shop.get_piece(shop.shelf_id)["pos"]
-	expect(absf(at.x - 0.0) < 0.01 and absf(at.z - 2.0) < 0.01, "the shelf lands on the dragged spot")
+	expect(absf(at.x - 0.0) < 0.01 and absf(at.z - 2.25) < 0.01, "the shelf lands on the dragged spot, its back on the meter line (%s)" % str(at))
 	expect(shop.ledger.count("loc:" + shop.shelf_id, "wooden_charm") == 4, "charms stay on the shelf when it moves")
 	expect(int(shop.get_piece(shop.shelf_id)["display"]["boards"][0]["qty"]) == 4, "the boards carry their goods to the new spot")
 	expect(shop.shop_edit_dirty(), "moving a shelf is a change")
@@ -891,12 +932,12 @@ func _edit_shelves(session_script) -> void:
 	shop.customers.append({"id": "browser", "display_id": shop.shelf_id, "phase": "to_shelf", "pos": Vector3(0, 0, -3), "dest": Vector3.ZERO, "path": [], "path_i": 0, "patience": 60.0})
 	shop.edit_place_shelf(shop.shelf_id, Vector3(-2, 0, 2))
 	var dest: Vector3 = shop.customers[0]["dest"]
-	expect(dest.distance_to(Vector3(-2, 0, 3.2)) < 0.05, "a customer walking to the shelf follows it")
+	expect(dest.distance_to(Vector3(-2, 0, 3.05)) < 0.05, "a customer walking to the shelf follows it (%s)" % str(dest))
 	var turned: Dictionary = shop.edit_rotate_shelf(shop.shelf_id)
 	expect(bool(turned.get("ok", false)) and int(turned.get("rot", -1)) == 1, "rotate turns the shelf one quarter to the right")
 	expect(int(shop.get_piece(shop.shelf_id)["display"]["boards"][0]["qty"]) == 4, "rotating keeps the goods on the shelf")
 	shop.snap = false
-	var neighbor: Dictionary = shop.place_piece("short_shelf", "shop", Vector3(-3.4, 0, 2), 0, 0, false)
+	var neighbor: Dictionary = shop.place_piece("short_shelf", "shop", Vector3(-3.1, 0, 2), 0, 0, false)
 	expect(bool(neighbor.get("ok", false)), "a second shelf can stand beside it (%s)" % str(neighbor.get("error", "")))
 	var jammed: Dictionary = shop.edit_rotate_shelf(shop.shelf_id)
 	expect(not bool(jammed.get("ok", false)), "rotate refuses when the shelf would cover another shelf")
@@ -1932,10 +1973,12 @@ func _shelf_fronts(session_script) -> void:
 	var front: Vector3 = shop.shop_front(shelf)
 	var res: Dictionary = shop.place_piece("shelf", "shop", Vector3(front.x, 0, front.z + 0.2))
 	expect(not bool(res["ok"]) and str(res["error"]).contains("block the front"), "a shelf can't be built over another shelf's shopping spot (%s)" % str(res))
-	var near := Vector3(round(front.x), 0, round(front.z) + 1.0)
 	var spec: Dictionary = shop.content["pieces"]["shelf"]
+	var near := Vector3(front.x, 0, front.z + 0.1 + float(spec["d"]) * 0.5)
 	var gap_ok: bool = not shop._in_footprint({"pos": near, "w": float(spec["w"]), "d": float(spec["d"]), "rot": 0}, front)
+	shop.snap = false
 	res = shop.place_piece("shelf", "shop", near)
+	shop.snap = true
 	expect(gap_ok and not bool(res["ok"]), "a shelf that leaves no walkable cell in front of another is refused (%s)" % str(res))
 	var turned := {"pos": Vector3(1, 0, 1), "rot": 2}
 	expect(shop.shop_front(turned).distance_to(Vector3(1, 0, -0.2)) < 0.01, "a turned shelf is shopped from the side it faces")

@@ -4,6 +4,8 @@ extends RefCounted
 ## Coarse grid pathfinder. Cells are 1 meter. Blocked cells are walls.
 ## Passage pieces leave their center cell open.
 
+const CLEARANCE := 0.2
+
 var blocked: Dictionary = {}
 var roads: Dictionary = {}
 var stairs: Dictionary = {}
@@ -31,10 +33,13 @@ func _stamp(p: Dictionary) -> void:
 		var tmp := w
 		w = d
 		d = tmp
-	var x0 := int(floor(pos.x - w * 0.5))
-	var x1 := int(ceil(pos.x + w * 0.5)) - 1
-	var z0 := int(floor(pos.z - d * 0.5))
-	var z1 := int(ceil(pos.z + d * 0.5)) - 1
+	var tight := bool(p.get("tight", false))
+	var xs := cells_under(pos.x - w * 0.5, pos.x + w * 0.5, tight)
+	var zs := cells_under(pos.z - d * 0.5, pos.z + d * 0.5, tight)
+	var x0 := xs.x
+	var x1 := xs.y
+	var z0 := zs.x
+	var z1 := zs.y
 	for x in range(x0, x1 + 1):
 		for z in range(z0, z1 + 1):
 			var key := _key(x, z, floor)
@@ -59,11 +64,19 @@ func _stamp(p: Dictionary) -> void:
 			for x in range(x0, x1 + 1):
 				blocked.erase(_key(x, cz, floor))
 
+# First and last cell a span blocks. Walls and fittings fill every cell they touch
+# from its corner. A tight piece, like a shelf, blocks only the cells whose walking
+# point is inside it or within CLEARANCE of it, so the aisle beside it stays open.
+static func cells_under(lo: float, hi: float, tight: bool) -> Vector2i:
+	if not tight:
+		return Vector2i(int(floor(lo)), int(ceil(hi)) - 1)
+	return Vector2i(int(floor(lo - CLEARANCE)) + 1, int(ceil(hi + CLEARANCE)) - 1)
+
 func block_disc(pos: Vector3, radius: float, floor: int) -> void:
-	var x0 := int(floor(pos.x - radius))
-	var x1 := int(floor(pos.x + radius))
-	var z0 := int(floor(pos.z - radius))
-	var z1 := int(floor(pos.z + radius))
+	var x0 := int(floor(pos.x - radius)) + 1
+	var x1 := int(ceil(pos.x + radius)) - 1
+	var z0 := int(floor(pos.z - radius)) + 1
+	var z1 := int(ceil(pos.z + radius)) - 1
 	for x in range(x0, x1 + 1):
 		for z in range(z0, z1 + 1):
 			blocked[_key(x, z, floor)] = true

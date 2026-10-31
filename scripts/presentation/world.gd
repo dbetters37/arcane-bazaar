@@ -2,6 +2,7 @@ extends Node3D
 
 const CameraMathScript = preload("res://scripts/sim/camera_math.gd")
 const HudScript = preload("res://scripts/presentation/hud.gd")
+const SHELF_BAYS := {"shelf": 2, "short_shelf": 1}
 const BoxIconsScript = preload("res://scripts/presentation/box_icons.gd")
 
 var session
@@ -680,7 +681,10 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	mesh.material_override = mat
 	root.add_child(mesh)
 	var showed_holder := false
-	if _attach_glb(root, _meshy_path(kind), float(piece["h"]), "", true, Vector3(float(piece["w"]), float(piece["h"]), float(piece["d"]))):
+	if (kind == "shelf" or kind == "short_shelf") and _attach_shelf_bays(root, piece):
+		mesh.visible = false
+		showed_holder = true
+	elif _attach_glb(root, _meshy_path(kind), float(piece["h"]), "", true, Vector3(float(piece["w"]), float(piece["h"]), float(piece["d"]))):
 		mesh.visible = false
 		_show_albedo(root.get_node("model"))
 		showed_holder = true
@@ -908,6 +912,40 @@ func _stock_slots(piece: Dictionary, root: Node3D) -> Array:
 			var x := 0.0 if per == 1 else lerpf(-span * 0.5, span * 0.5, float(col) / float(per - 1))
 			slots.append(Vector3(x, float(layer_y), d * 0.04))
 	return slots
+
+# A shelf model stretched to fill its whole spot, so a row of them has no gaps and
+# the drawn shelf is exactly as big as its collision. The tall shelf is two bays
+# side by side; one Meshy bookcase stretched to 2 m wide looks squashed.
+func _attach_shelf_bays(root: Node3D, piece: Dictionary) -> bool:
+	var kind := str(piece["kind"])
+	var path := _meshy_path(kind)
+	if not ResourceLoader.exists(path):
+		return false
+	var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
+	if packed == null:
+		return false
+	var bays := SHELF_BAYS.get(kind, 1) as int
+	var w := float(piece["w"])
+	var h := float(piece["h"])
+	var d := float(piece["d"])
+	var bay_w := w / float(bays)
+	for i in bays:
+		var inst := packed.instantiate() as Node3D
+		inst.name = "model" if i == 0 else "model_%d" % i
+		root.add_child(inst)
+		var measured: Dictionary = _aabb_under(inst, Transform3D.IDENTITY)
+		var box: AABB = measured["box"]
+		if not bool(measured["found"]) or box.size.x < 0.01 or box.size.y < 0.01 or box.size.z < 0.01:
+			inst.queue_free()
+			return false
+		var k := Vector3(bay_w / box.size.x, h / box.size.y, d / box.size.z)
+		inst.scale = k
+		var mid := box.position + box.size * 0.5
+		inst.position = Vector3(-mid.x * k.x - w * 0.5 + bay_w * (float(i) + 0.5), -box.position.y * k.y, -mid.z * k.z)
+		_show_albedo(inst)
+	root.set_meta("fitted_height", h)
+	root.set_meta("fitted_size", Vector3(w, h, d))
+	return true
 
 func _build_rack(root: Node3D, piece: Dictionary) -> void:
 	var w := float(piece["w"])
@@ -3463,7 +3501,8 @@ func _apply_drag_visual() -> void:
 	var node := _piece_visual(edit_drag_id)
 	if node == null:
 		return
-	node.position = Vector3(edit_drag_point.x, 0.22, edit_drag_point.z)
+	var at: Vector3 = session.shelf_drop_spot(edit_drag_id, edit_drag_point, edit_drag_rot)
+	node.position = Vector3(at.x, 0.22, at.z)
 
 func _pose_drag_ring() -> void:
 	if drag_ring == null:
@@ -3477,9 +3516,10 @@ func _pose_drag_ring() -> void:
 		return
 	drag_ring.visible = true
 	# Floor tiles are 0.2 tall, so the outline sits on their top face.
-	drag_ring.position = Vector3(edit_drag_point.x, 0.24, edit_drag_point.z)
+	var at: Vector3 = session.shelf_drop_spot(edit_drag_id, edit_drag_point, edit_drag_rot)
+	drag_ring.position = Vector3(at.x, 0.24, at.z)
 	drag_ring.rotation.y = float(edit_drag_rot) * PI * 0.5
-	_size_ring(float(piece["w"]) + 0.7, float(piece["d"]) + 0.7)
+	_size_ring(float(piece["w"]), float(piece["d"]))
 	var col := Color(1.0, 0.82, 0.15, 1.0) if edit_drag_open else Color(0.92, 0.16, 0.12, 1.0)
 	for child in drag_ring.get_children():
 		if child is MeshInstance3D:
@@ -3509,7 +3549,8 @@ func _size_ring(w: float, d: float) -> void:
 	var edges := drag_ring.get_children()
 	if edges.size() < 4:
 		return
-	var thick := 0.1
+	# Drawn just inside the edge, so the outline is the shelf's real footprint.
+	var thick := 0.06
 	var mesh0 := (edges[0] as MeshInstance3D).mesh as BoxMesh
 	var mesh1 := (edges[1] as MeshInstance3D).mesh as BoxMesh
 	var mesh2 := (edges[2] as MeshInstance3D).mesh as BoxMesh
@@ -3518,10 +3559,10 @@ func _size_ring(w: float, d: float) -> void:
 	mesh1.size = Vector3(w, 0.08, thick)
 	mesh2.size = Vector3(thick, 0.08, d)
 	mesh3.size = Vector3(thick, 0.08, d)
-	(edges[0] as MeshInstance3D).position = Vector3(0, 0, d * 0.5)
-	(edges[1] as MeshInstance3D).position = Vector3(0, 0, -d * 0.5)
-	(edges[2] as MeshInstance3D).position = Vector3(w * 0.5, 0, 0)
-	(edges[3] as MeshInstance3D).position = Vector3(-w * 0.5, 0, 0)
+	(edges[0] as MeshInstance3D).position = Vector3(0, 0, d * 0.5 - thick * 0.5)
+	(edges[1] as MeshInstance3D).position = Vector3(0, 0, -d * 0.5 + thick * 0.5)
+	(edges[2] as MeshInstance3D).position = Vector3(w * 0.5 - thick * 0.5, 0, 0)
+	(edges[3] as MeshInstance3D).position = Vector3(-w * 0.5 + thick * 0.5, 0, 0)
 
 func _rotate_screen() -> Vector2:
 	if edit_selected == "" or cam == null:
