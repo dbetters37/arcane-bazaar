@@ -57,7 +57,7 @@ var greenery_done := false
 var stove_glow := {}
 var walk_rates := {}
 
-const SHAMAN_SPEED := 5.4
+const SHAMAN_SPEED := 3.78
 var route: MeshInstance3D
 var show_perf := false
 var perf: Label
