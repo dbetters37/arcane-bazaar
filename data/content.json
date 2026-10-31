@@ -2702,6 +2702,61 @@
           0.52,
           0.16
         ]
+      },
+      "herb": {
+        "name": "Meadow Herb",
+        "grow": 200,
+        "yield": 1,
+        "seed_cost": 1,
+        "color": [
+          0.36,
+          0.66,
+          0.3
+        ]
+      },
+      "wildflower": {
+        "name": "Wildflower",
+        "grow": 200,
+        "yield": 1,
+        "seed_cost": 1,
+        "color": [
+          0.86,
+          0.42,
+          0.7
+        ]
+      },
+      "sweetgrass": {
+        "name": "Sweetgrass",
+        "grow": 160,
+        "yield": 1,
+        "seed_cost": 1,
+        "color": [
+          0.62,
+          0.8,
+          0.36
+        ]
+      },
+      "brambleberry": {
+        "name": "Brambleberry",
+        "grow": 300,
+        "yield": 2,
+        "seed_cost": 2,
+        "color": [
+          0.46,
+          0.16,
+          0.42
+        ]
+      },
+      "mushroom": {
+        "name": "Whisper Mushroom",
+        "grow": 360,
+        "yield": 1,
+        "seed_cost": 3,
+        "color": [
+          0.78,
+          0.7,
+          0.88
+        ]
       }
     },
     "organic_tags": [

@@ -96,6 +96,22 @@ func _go() -> void:
 		print("SMOKE_FAIL farming tab ", farm_names)
 		quit(1)
 		return
+	if not await _press(world, "Seeds"):
+		print("SMOKE_FAIL Seeds tab")
+		quit(1)
+		return
+	var seed_names := _label_texts(world.hud.catalog_grid)
+	if not seed_names.has("Wheat seeds") or not seed_names.has("Pumpkin seeds") or not seed_names.has("Whisper Mushroom seeds") or seed_names.has("Small crop plot"):
+		print("SMOKE_FAIL seeds tab ", seed_names)
+		quit(1)
+		return
+	world.session.ledger.earn(500)
+	var tin_before: int = world.session.seed_count(str(world.session.seed_kinds()[0]))
+	if not await _press_in(world.hud.catalog_grid, "Buy") or world.session.seed_count(str(world.session.seed_kinds()[0])) != tin_before + world.session.SEED_PACKET:
+		print("SMOKE_FAIL buying seeds ", world.session.seeds)
+		quit(1)
+		return
+	world.session.buy_seeds("pumpkin")
 	var plot_res: Dictionary = {}
 	for at in [Vector3(-5, 0, 4), Vector3(5, 0, 4), Vector3(-5, 0, -4), Vector3(5, 0, -4)]:
 		plot_res = world.session.place_piece("crop_plot_medium", "meadow", at)

@@ -1579,9 +1579,19 @@ func _farming(session_script) -> void:
 	var small: Dictionary = shop.get_piece(small_id)
 	var large: Dictionary = shop.get_piece(large_id)
 	expect(int(small["plot"]["slots"]) == 2 and int(large["plot"]["slots"]) == 8, "bigger plots hold more plants")
+	var sold: Array = shop.seed_kinds()
+	expect(sold.size() >= 7 and sold.has("wheat") and sold.has("pumpkin") and sold.has("herb") and sold.has("mushroom"), "the Seeds tab sells seeds for every crop (%s)" % str(sold))
+	var bare: Dictionary = shop.plant_plot(small_id, "wheat")
+	expect(not bool(bare["ok"]) and str(bare["error"]).contains("Seeds tab") and shop.plot_stage(small) == "empty", "a plot can't be planted with an empty seed tin")
 	var gold: int = shop.ledger.gold
+	var bought: Dictionary = shop.buy_seeds("wheat")
+	expect(bool(bought["ok"]) and shop.ledger.gold == gold - shop.packet_price("wheat") and shop.seed_count("wheat") == shop.SEED_PACKET, "a packet of seeds costs gold and goes into the seed tin")
+	gold = shop.ledger.gold
 	var planted: Dictionary = shop.plant_plot(small_id, "wheat")
-	expect(bool(planted["ok"]) and shop.ledger.gold == gold - shop.seed_cost(small, "wheat") and shop.plot_stage(small) == "growing", "planting a plot buys the seeds and starts it growing")
+	expect(bool(planted["ok"]) and shop.ledger.gold == gold and shop.seed_count("wheat") == shop.SEED_PACKET - shop.seeds_needed(small) and shop.plot_stage(small) == "growing", "planting uses one seed a square from the tin and starts the plot growing")
+	shop.ledger.gold = 5
+	expect(not bool(shop.buy_seeds("mushroom")["ok"]) and shop.seed_count("mushroom") == 0, "seeds can't be bought without the gold")
+	shop.ledger.earn(5000)
 	expect(not bool(shop.harvest_plot(small_id)["ok"]), "an unripe plot can't be harvested")
 	for _i in 250:
 		shop.tick(1.0)
@@ -1608,6 +1618,7 @@ func _farming(session_script) -> void:
 	shop.end_day()
 	shop.start_day()
 	expect(shop.plot_stage(large) == "ripe", "crops left growing ripen overnight")
+	expect(shop.seed_count("wheat") == 0, "the large plot used the rest of the packet")
 	var farmer: Dictionary = shop.get_worker_by_spirit("kitsune")
 	var xp0: int = shop.skill_xp(farmer, "farming")
 	expect(bool(shop.set_spirit_job(str(farmer["id"]), "farm")["ok"]) and str(farmer["role"]) == "farm", "a spirit can be made the farmer")
@@ -1619,17 +1630,29 @@ func _farming(session_script) -> void:
 		if shop.plot_stage(large) == "empty" and shop.ledger.total("carry:" + str(farmer["id"])) == 0:
 			break
 	expect(shop.chest_count("wheat") - wheat0 == roundi(16.0 * shop.fertilizer_bonus(level)) and shop.skill_xp(farmer, "farming") > xp0, "the farmer harvests the fertilized plot into the chest and gains farming experience (%d wheat)" % (shop.chest_count("wheat") - wheat0))
+	for _i in 40:
+		shop.spawn_cd = 999.0
+		shop.tick(0.5)
+	expect(shop.plot_stage(large) == "empty" and str(farmer["label"]).contains("out of wheat seeds"), "with no seeds in the tin the farmer leaves the plot empty and says so (%s)" % str(farmer["label"]))
+	shop.buy_seeds("wheat", 2)
 	for _i in 120:
 		shop.spawn_cd = 999.0
 		shop.tick(0.5)
-	expect(shop.plot_stage(small) != "empty" and shop.plot_stage(large) != "empty", "the farmer replants the empty plots")
+	expect(shop.plot_stage(small) != "empty" and shop.plot_stage(large) != "empty" and shop.seed_count("wheat") == 20 - shop.seeds_needed(small) - shop.seeds_needed(large), "the farmer replants the empty plots from the seed tin")
+	shop.buy_seeds("herb")
 	var path := "user://farm_save.json"
 	shop.save_to(path)
 	var back = session_script.new()
 	back.load_from(path)
 	var large2: Dictionary = back.get_piece(large_id)
 	expect(not large2.is_empty() and back.plot_stage(large2) == shop.plot_stage(large) and back.ledger.count(bin_loc, "fertilizer") == shop.ledger.count(bin_loc, "fertilizer") and str(back.get_worker_by_spirit("kitsune").get("role", "")) == "farm", "plots, compost and the farmer survive a save (%s %s %d %d %s)" % [str(large2.get("plot")), shop.plot_stage(large), back.ledger.count(bin_loc, "fertilizer"), shop.ledger.count(bin_loc, "fertilizer"), str(back.get_worker_by_spirit("kitsune").get("role", ""))])
+	expect(back.seed_count("herb") == shop.SEED_PACKET and back.seed_count("wheat") == shop.seed_count("wheat"), "the seed tin survives a save")
 	expect(not shop.forage_products().has("pumpkin_bread") and shop.cook_recipes().has("pumpkin_bread"), "pumpkin bread is cooked from crops, not gathered")
+	expect(shop.forage_products().has("healing_potion"), "goods made from wild plants can still be gathered now that herbs grow in plots too")
+	var herb_bed: Dictionary = shop.get_piece(small_id)
+	herb_bed["plot"]["planted"] = ""
+	herb_bed["plot"]["ripe"] = false
+	expect(bool(shop.plant_plot(small_id, "herb")["ok"]) and shop.plot_stage(herb_bed) == "growing", "meadow herbs can be planted in a plot")
 
 func _shelf_fronts(session_script) -> void:
 	var shop = session_script.new()

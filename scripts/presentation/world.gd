@@ -1758,6 +1758,34 @@ func _build_plot(root: Node3D, piece: Dictionary) -> void:
 			vine.radius = 0.12
 			vine.height = 0.08
 			_add_shape(root, vine, at + Vector3(0.18, 0.04, 0.1), leaf)
+		elif planted == "mushroom":
+			var stipe := CylinderMesh.new()
+			stipe.top_radius = 0.035
+			stipe.bottom_radius = 0.05
+			stipe.height = 0.18
+			var cap := SphereMesh.new()
+			cap.radius = 0.13
+			cap.height = 0.12
+			var pale := _plain_mat(Color(0.92, 0.9, 0.84))
+			for k in 3:
+				var ang := float(k) / 3.0 * TAU + 0.4
+				var off := Vector3(cos(ang) * 0.1, 0, sin(ang) * 0.1)
+				var s := 1.0 - 0.2 * float(k)
+				_add_shape(root, stipe, at + off + Vector3(0, 0.09 * s, 0), pale)
+				_add_shape(root, cap, at + off + Vector3(0, 0.18 * s, 0), crop_mat)
+		elif planted in ["herb", "wildflower", "brambleberry"]:
+			var bush := SphereMesh.new()
+			bush.radius = 0.2
+			bush.height = 0.3
+			_add_shape(root, bush, at + Vector3(0, 0.15, 0), leaf)
+			var dot := SphereMesh.new()
+			dot.radius = 0.05 if planted != "herb" else 0.07
+			dot.height = dot.radius * 2.0
+			var dot_mat := crop_mat if planted != "herb" else _plain_mat(Color(0.5, 0.78, 0.4))
+			for k in 6:
+				var ang := float(k) / 6.0 * TAU
+				var lift := 0.2 + 0.08 * float(k % 2)
+				_add_shape(root, dot, at + Vector3(cos(ang) * 0.15, lift, sin(ang) * 0.15), dot_mat)
 		else:
 			var stalk := CylinderMesh.new()
 			stalk.top_radius = 0.012

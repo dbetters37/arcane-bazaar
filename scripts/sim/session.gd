@@ -24,6 +24,7 @@ var plants: Array = []
 var kitchen_built := false
 var _hit_kind := "magic"
 var cook_hints := {}
+var seeds := {}
 var workers: Array = []
 var customers: Array = []
 var goals: Array = []
@@ -212,6 +213,7 @@ func _reset() -> void:
 	plants.clear()
 	kitchen_built = false
 	cook_hints.clear()
+	seeds.clear()
 	workers.clear()
 	customers.clear()
 	goals.clear()
@@ -3006,8 +3008,38 @@ func fertilizer_bonus(level: int) -> float:
 	var hi := float(cfg.get("fertilizer_max", 2.0))
 	return lo + (hi - lo) * float(clampi(level, 1, 99) - 1) / 98.0
 
-func seed_cost(plot: Dictionary, crop: String) -> int:
-	return int(crop_spec(crop).get("seed_cost", 1)) * int(plot["plot"]["slots"])
+const SEED_PACKET := 10
+
+func seeds_needed(plot: Dictionary) -> int:
+	return int(plot["plot"]["slots"])
+
+func seed_count(crop: String) -> int:
+	return int(seeds.get(crop, 0))
+
+func packet_price(crop: String) -> int:
+	return int(crop_spec(crop).get("seed_cost", 1)) * SEED_PACKET
+
+func seed_kinds() -> Array:
+	var out: Array = crop_ids().duplicate()
+	out.sort_custom(func(a, b) -> bool: return packet_price(str(a)) < packet_price(str(b)) or (packet_price(str(a)) == packet_price(str(b)) and str(crop_spec(str(a))["name"]) < str(crop_spec(str(b))["name"])))
+	return out
+
+func buy_seeds(crop: String, packets: int = 1) -> Dictionary:
+	if not is_crop(crop):
+		return {"ok": false, "error": "Nobody sells seeds for that."}
+	if packets < 1:
+		return {"ok": false, "error": "nothing to order"}
+	var cost := packet_price(crop) * packets
+	if ledger.gold < cost:
+		return {"ok": false, "error": "not enough gold"}
+	if cost > 0:
+		ledger.spend(cost)
+		gold_spent += cost
+		day_spent += cost
+	var qty := packets * SEED_PACKET
+	seeds[crop] = seed_count(crop) + qty
+	_post("%d %s seeds went into the seed tin." % [qty, str(crop_spec(crop)["name"])])
+	return {"ok": true, "qty": qty, "cost": cost, "error": ""}
 
 func plot_stage(plot: Dictionary) -> String:
 	var bed: Dictionary = plot["plot"]
@@ -3053,19 +3085,16 @@ func plant_plot(plot_id: String, crop: String = "") -> Dictionary:
 		return {"ok": false, "error": "Pick a crop first."}
 	if plot_stage(plot) != "empty":
 		return {"ok": false, "error": "Something is already growing there."}
-	var cost := seed_cost(plot, crop)
-	if ledger.gold < cost:
-		return {"ok": false, "error": "Seeds cost %d gold." % cost}
-	if cost > 0:
-		ledger.spend(cost)
-		gold_spent += cost
-		day_spent += cost
+	var need := seeds_needed(plot)
+	if seed_count(crop) < need:
+		return {"ok": false, "error": "This plot takes %d %s seeds and the tin has %d. Buy more on the Seeds tab." % [need, str(crop_spec(crop)["name"]), seed_count(crop)]}
+	seeds[crop] = seed_count(crop) - need
 	bed["crop"] = crop
 	bed["planted"] = crop
 	bed["grow_t"] = 0.0
 	bed["ripe"] = false
 	bed["left"] = 0
-	return {"ok": true, "cost": cost, "error": ""}
+	return {"ok": true, "used": need, "error": ""}
 
 # The player has no farming level, so hand picking gets the level 1 fertilizer bonus.
 func harvest_plot(plot_id: String) -> Dictionary:
@@ -3310,7 +3339,7 @@ func _farm_pick(w: Dictionary, want: String) -> Dictionary:
 			"ripe":
 				ok = stage == "ripe"
 			"plant":
-				ok = stage == "empty" and is_crop(str(plot["plot"].get("crop", ""))) and ledger.gold >= seed_cost(plot, str(plot["plot"]["crop"]))
+				ok = stage == "empty" and is_crop(str(plot["plot"].get("crop", ""))) and seed_count(str(plot["plot"]["crop"])) >= seeds_needed(plot)
 			"fert":
 				ok = stage != "ripe" and not bool(plot["plot"].get("fert", false))
 		if not ok:
@@ -3374,6 +3403,11 @@ func _farm_step(w: Dictionary) -> void:
 	w["phase"] = "idle"
 	w["task"] = {}
 	w["label"] = "no crop plots" if plots().is_empty() else "watching the crops grow"
+	for bed in plots():
+		var crop := str(bed["plot"].get("crop", ""))
+		if plot_stage(bed) == "empty" and is_crop(crop) and seed_count(crop) < seeds_needed(bed):
+			w["label"] = "out of %s seeds" % str(crop_spec(crop)["name"]).to_lower()
+			break
 
 func _arrive_farm_fetch(w: Dictionary) -> void:
 	var loc := str(w["task"].get("loc", ""))
@@ -3548,10 +3582,10 @@ func forage_products() -> Array:
 		var need := product_ingredients(str(key))
 		if need.is_empty():
 			continue
-		# Crops only come from the plots, so a gatherer could never fill these.
+		# Plot-only crops like wheat have no wild plant, so a gatherer could never fill these.
 		var wild := true
 		for item in need.keys():
-			if is_crop(str(item)):
+			if is_crop(str(item)) and plant_for(str(item)) == "":
 				wild = false
 		if wild:
 			out.append(str(key))
@@ -6936,6 +6970,7 @@ func to_dict() -> Dictionary:
 		"sigils": _pack_sigils(),
 		"plants": _pack_plants(),
 		"kitchen_built": kitchen_built,
+		"seeds": seeds.duplicate(),
 		"workers": _pack_workers(),
 		"goals": goals.duplicate(true),
 		"rules": rules.duplicate(true),
@@ -7215,6 +7250,10 @@ func _apply_save(data: Dictionary) -> void:
 	_ensure_doors()
 	_ensure_approach()
 	kitchen_built = bool(data.get("kitchen_built", false))
+	seeds.clear()
+	var tin: Dictionary = data.get("seeds", {})
+	for crop in tin.keys():
+		seeds[str(crop)] = int(tin[crop])
 	if not kitchen_built and stoves().is_empty():
 		_build_kitchen()
 	kitchen_built = true

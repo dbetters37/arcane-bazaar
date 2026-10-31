@@ -32,15 +32,17 @@ func _go() -> void:
 			ids[str(row[0]) + str(ids.size())] = str(res["id"])
 	var plots: Array = shop.plots()
 	print("plots ", plots.size())
+	for crop in shop.seed_kinds():
+		shop.buy_seeds(str(crop), 3)
 	shop.plant_plot(str(plots[0]["id"]), "pumpkin")
 	plots[0]["plot"]["grow_t"] = 60.0
 	shop.plant_plot(str(plots[1]["id"]), "wheat")
 	plots[1]["plot"]["grow_t"] = 160.0
-	shop.plant_plot(str(plots[2]["id"]), "wheat")
+	shop.plant_plot(str(plots[2]["id"]), "brambleberry")
 	plots[2]["plot"]["ripe"] = true
 	plots[2]["plot"]["fert"] = true
 	if plots.size() >= 4:
-		shop.plant_plot(str(plots[3]["id"]), "pumpkin")
+		shop.plant_plot(str(plots[3]["id"]), "mushroom")
 		plots[3]["plot"]["ripe"] = true
 	var bin: Dictionary = shop.compost_bins()[0] if not shop.compost_bins().is_empty() else {}
 	if not bin.is_empty():
@@ -80,6 +82,9 @@ func _go() -> void:
 	world.hud._select_catalog_tab("farming")
 	world.hud.refresh()
 	await _shot("/tmp/farm_order.png")
+	world.hud._select_catalog_tab("seeds")
+	world.hud.refresh()
+	await _shot("/tmp/farm_seeds.png")
 	quit(0)
 
 func _shot(path: String) -> void:

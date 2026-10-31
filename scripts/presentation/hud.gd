@@ -805,6 +805,7 @@ func refresh_farm() -> void:
 		bits.append(str(piece["plot"].get("crop", "")))
 		bits.append(str(piece["plot"].get("fert", false)))
 		bits.append(session.fertilizer_count() > 0)
+		bits.append(str(session.seeds))
 		for w in session.workers:
 			bits.append("%s:%s:%s" % [w["id"], w.get("role", ""), w["suspended"]])
 	else:
@@ -894,7 +895,7 @@ func _build_plot_panel(plot: Dictionary) -> void:
 	for crop in session.crop_ids():
 		var cid := str(crop)
 		var spec: Dictionary = session.crop_spec(cid)
-		var text := "%s\nSeeds %d gold  ·  %d a harvest  ·  ripe in %s" % [str(spec["name"]), session.seed_cost(plot, cid), int(bed["slots"]) * int(spec.get("yield", 1)), _game_hours(float(spec.get("grow", 240)))]
+		var text := "%s  ·  %d in the tin\n%d a harvest  ·  ripe in %s" % [str(spec["name"]), session.seed_count(cid), int(bed["slots"]) * int(spec.get("yield", 1)), _game_hours(float(spec.get("grow", 240)))]
 		var b := _small(text, _pick_plot_crop.bind(cid))
 		b.custom_minimum_size = Vector2(270, 64)
 		b.toggle_mode = true
@@ -904,8 +905,9 @@ func _build_plot_panel(plot: Dictionary) -> void:
 	var acts := HBoxContainer.new()
 	acts.add_theme_constant_override("separation", 8)
 	var stage: String = session.plot_stage(plot)
-	var plant := _small("Plant (%d gold)" % session.seed_cost(plot, current), _plot_action.bind("plant"))
-	plant.disabled = stage != "empty" or not session.is_crop(current)
+	var need: int = session.seeds_needed(plot)
+	var plant := _small("Plant (%d seeds)" % need, _plot_action.bind("plant"))
+	plant.disabled = stage != "empty" or not session.is_crop(current) or session.seed_count(current) < need
 	var pick := _small("Harvest", _plot_action.bind("harvest"))
 	pick.disabled = stage != "ripe"
 	var feed := _small("Fertilize", _plot_action.bind("fertilize"))
@@ -914,6 +916,11 @@ func _build_plot_panel(plot: Dictionary) -> void:
 		(b as Button).custom_minimum_size = Vector2(150, 48)
 		acts.add_child(b)
 	farm_box.add_child(acts)
+	if stage == "empty" and session.is_crop(current) and session.seed_count(current) < need:
+		var short := _wrap(Label.new())
+		short.text = "Not enough %s seeds. Buy a packet on the Seeds tab of the shop." % session.crop_spec(current)["name"]
+		short.add_theme_color_override("font_color", Color(0.95, 0.62, 0.45))
+		farm_box.add_child(short)
 	farm_box.add_child(_caption("Farmer"))
 	if session.workers.is_empty():
 		farm_box.add_child(_line("No spirits yet."))
@@ -949,7 +956,7 @@ func _plot_action(what: String) -> void:
 		"plant":
 			res = session.plant_plot(farm_id)
 			if bool(res.get("ok", false)):
-				toast("Planted for %d gold." % int(res.get("cost", 0)))
+				toast("Planted %d seeds from the seed tin." % int(res.get("used", 0)))
 		"harvest":
 			res = session.harvest_plot(farm_id)
 			if bool(res.get("ok", false)):
@@ -2172,6 +2179,7 @@ func _catalog() -> void:
 	catalog_tab_buttons["shelves"] = _catalog_tab_button(tabs, "Display", "shelves")
 	catalog_tab_buttons["furniture"] = _catalog_tab_button(tabs, "Furniture", "furniture")
 	catalog_tab_buttons["farming"] = _catalog_tab_button(tabs, "Farming", "farming")
+	catalog_tab_buttons["seeds"] = _catalog_tab_button(tabs, "Seeds", "seeds")
 	var close := _small("Close", func() -> void: catalog.visible = false)
 	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	close.offset_left = -108
@@ -2196,7 +2204,7 @@ func _catalog() -> void:
 
 func _catalog_tab_button(parent: HBoxContainer, text: String, tab: String) -> Button:
 	var button := _small(text, _select_catalog_tab.bind(tab))
-	button.custom_minimum_size = Vector2(132, 44)
+	button.custom_minimum_size = Vector2(120, 44)
 	button.toggle_mode = true
 	parent.add_child(button)
 	return button
@@ -2221,6 +2229,8 @@ func _paint_catalog_tabs() -> void:
 		catalog_blurb.text = "Display. These hold goods, and stock sits on the boards."
 	elif catalog_tab == "farming":
 		catalog_blurb.text = "Farming. Carry the box through the otherworld door and set it down in the meadow."
+	elif catalog_tab == "seeds":
+		catalog_blurb.text = "Seeds. Packets go straight into the seed tin. Each plot square takes one seed."
 	else:
 		catalog_blurb.text = "Furniture. Counters and fittings. Display is its own tab."
 
@@ -2236,7 +2246,7 @@ func _refresh_catalog() -> void:
 		return
 	var width := get_viewport().get_visible_rect().size.x
 	catalog_grid.columns = 2 if width < 900.0 else 4
-	var sig := "%s:%d:%d" % [catalog_tab, session.ledger.gold, session.unlocked.size()]
+	var sig := "%s:%d:%d:%s" % [catalog_tab, session.ledger.gold, session.unlocked.size(), str(session.seeds) if catalog_tab == "seeds" else ""]
 	if sig == catalog_sig:
 		return
 	catalog_sig = sig
@@ -2256,6 +2266,9 @@ func _refresh_catalog() -> void:
 	elif catalog_tab == "farming":
 		for kind in session.farm_kinds():
 			catalog_grid.add_child(_catalog_card(str(kind)))
+	elif catalog_tab == "seeds":
+		for crop in session.seed_kinds():
+			catalog_grid.add_child(_seed_card(str(crop)))
 	else:
 		var kinds: Array = session.furniture_kinds()
 		for kind in kinds:
@@ -2305,6 +2318,54 @@ func _catalog_card(kind: String) -> Panel:
 	box.add_child(qty)
 	box.add_child(_small("Buy", _buy_fixture.bind(kind, qty)))
 	return card
+
+func _seed_card(crop: String) -> Panel:
+	var spec: Dictionary = session.crop_spec(crop)
+	var tint: Array = spec.get("color", [0.6, 0.6, 0.4])
+	var card := _order_card()
+	card.custom_minimum_size = Vector2(176, 236)
+	var box := VBoxContainer.new()
+	box.position = Vector2(8, 6)
+	box.custom_minimum_size = Vector2(160, 224)
+	card.add_child(box)
+	var swatch := FixtureSwatch.new()
+	swatch.tint = Color(float(tint[0]), float(tint[1]), float(tint[2]))
+	swatch.size3 = Vector3(0.5, 0.7, 0.12)
+	swatch.custom_minimum_size = Vector2(160, 44)
+	box.add_child(swatch)
+	var title_label := Label.new()
+	title_label.text = "%s seeds" % spec["name"]
+	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	box.add_child(title_label)
+	var price := Label.new()
+	price.text = "%d gold a packet of %d" % [session.packet_price(crop), session.SEED_PACKET]
+	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	box.add_child(price)
+	var about := Label.new()
+	about.text = "In the tin: %d\n%d a square  ·  ripe in %s" % [session.seed_count(crop), int(spec.get("yield", 1)), _game_hours(float(spec.get("grow", 240)))]
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.custom_minimum_size = Vector2(160, 0)
+	about.add_theme_font_size_override("font_size", 13)
+	about.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
+	box.add_child(about)
+	var qty := SpinBox.new()
+	qty.min_value = 1
+	qty.max_value = 20
+	qty.value = 1
+	qty.custom_minimum_size = Vector2(140, 28)
+	box.add_child(qty)
+	box.add_child(_small("Buy", _buy_seeds.bind(crop, qty)))
+	return card
+
+func _buy_seeds(crop: String, qty: SpinBox) -> void:
+	var res: Dictionary = session.buy_seeds(crop, int(qty.value))
+	if bool(res.get("ok", false)):
+		toast("Bought %d %s seeds for %d gold. They are in the seed tin." % [int(res["qty"]), session.crop_spec(crop)["name"], int(res["cost"])])
+		catalog_sig = ""
+		farm_sig = ""
+	else:
+		toast(str(res.get("error", "cannot buy")))
 
 func _order_card() -> Panel:
 	var card := Panel.new()
