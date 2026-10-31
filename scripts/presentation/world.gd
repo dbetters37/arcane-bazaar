@@ -765,13 +765,26 @@ func _floorish_kind(kind: String) -> bool:
 func _tex(name: String) -> Texture2D:
 	if surface_textures.has(name):
 		return surface_textures[name]
-	var tex := load("res://assets/impact/textures/%s.png" % name) as Texture2D
+	var path := "res://assets/meshy/textures/%s.png" % name
+	if not ResourceLoader.exists(path):
+		path = "res://assets/impact/textures/%s.png" % name
+	var tex := load(path) as Texture2D
 	surface_textures[name] = tex
 	return tex
 
+func _meshy_surface(name: String) -> bool:
+	return ResourceLoader.exists("res://assets/meshy/textures/%s.png" % name)
+
+func _plant_sprite(name: String) -> Texture2D:
+	var path := "res://assets/meshy/sprites/%s.png" % name
+	if not ResourceLoader.exists(path):
+		path = "res://assets/impact/vegetation/%s.png" % name
+	return load(path) as Texture2D
+
 func _mat_tex(name: String, repeats: Vector3, tint: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
+	# The old surface art was grey and took its colour from the tint. Meshy art is already coloured.
+	mat.albedo_color = tint.lerp(Color.WHITE, 0.65) if _meshy_surface(name) else tint
 	var tex := _tex(name)
 	if tex != null:
 		mat.albedo_texture = tex
@@ -1474,7 +1487,7 @@ func _scatter_greenery(meadow: Node3D) -> void:
 		if near_plant:
 			continue
 		var art := str(GREENERY[i % GREENERY.size()])
-		var tex: Texture2D = load("res://assets/impact/vegetation/%s.png" % art) as Texture2D
+		var tex: Texture2D = _plant_sprite(art)
 		if tex == null:
 			continue
 		var spr := Sprite3D.new()
@@ -1515,7 +1528,7 @@ func _make_plant(meadow: Node3D, plant: Dictionary) -> Node3D:
 	else:
 		var spr := Sprite3D.new()
 		spr.name = "art"
-		var tex: Texture2D = load("res://assets/impact/vegetation/%s.png" % str(spec.get("art", "grass"))) as Texture2D
+		var tex: Texture2D = _plant_sprite(str(spec.get("art", "grass")))
 		spr.texture = tex
 		if tex != null:
 			spr.pixel_size = height / float(tex.get_height())

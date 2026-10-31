@@ -97,5 +97,13 @@
       "prompt": "A hanging wooden shop sign on an iron bracket, carved border, blank warm oak face with strong wood grain, highly detailed PBR wood texture, no letters, no symbols, no ground, game asset, single object, no text"
     }
   },
-  "note": "Filled by tools/meshy_pipeline.py after a real Meshy run. Empty means the game is using procedural stand-ins."
+  "note": "Filled by tools/meshy_pipeline.py after a real Meshy run. Empty means the game is using procedural stand-ins.",
+  "textures": {
+    "wood": {
+      "task": "01a18f9e-2409-7055-8735-b8362f1f93e3",
+      "png": "assets/meshy/textures/wood.png",
+      "prompt": "Warm honey-brown oak floorboards running in one direction, visible grain and knots, slightly worn varnish, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    }
+  }
 }

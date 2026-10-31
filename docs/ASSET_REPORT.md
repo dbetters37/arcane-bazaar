@@ -35,3 +35,16 @@ Combat numbers and move text come from the roster. The original Spirit Arena spe
 The Meshy account was listed on 28 Oct 2026. Balance was 634 credits. The task list has 16 text-to-3d results, all workshop props (oil can, toolbox, toy vehicles, and similar). Image-to-3d, rigging, remesh, and animation lists were empty. The Ahuizotl task id recorded in the 0.9.9.76 manifest, `01a14fd7-8fc1-7690-a1fa-3a274eb2ad32`, returns "Task not found". No preview, refine, or retexture call was made, and no credits were spent.
 
 The API key stays in `~/.config/shaman-shop/meshy.key` or `$MESHY_API_KEY`. It is not in this repo. `tools/meshy_pipeline.py` still only prints its prop plan unless you pass `--execute --max-credits N`. Do not use it to invent replacements for the Shaman Impact spirits.
+
+## Textures that are not from Meshy yet
+
+Checked on 30 Oct 2026. Every character, spirit, shop fitting and good is a Meshy model with Meshy textures. These are not:
+
+| What | Files | Meshy route | Status |
+| --- | --- | --- | --- |
+| Tiling surfaces (floors, walls, ground, roads, soil, bark, stone) | 16 in `assets/impact/textures` | Text to Image, 3 credits each, edges blended so they tile | `wood` done; 15 waiting on credits |
+| Plant billboards in the meadow and on plants | 14 in `assets/impact/vegetation` | Text to Image with background removal, 3 credits each | waiting on credits |
+| Low-poly tree models: birch, broadleaf, pine | `assets/impact/trees/tree-*.png` | Retexture, 10 credits each | waiting on credits |
+| Crate, barrel and birch props | `assets/impact/props` | Retexture, 10 credits each | waiting on credits |
+
+`python3 tools/meshy_pipeline.py --textures` lists what is left. `python3 tools/meshy_pipeline.py --textures --execute --max-credits 90` makes every remaining surface and plant sprite. Results land in `assets/meshy/textures` and `assets/meshy/sprites`, and the game uses a Meshy file there in place of the old one with the same name. `stone_wall.png` in vegetation is not used by the game, so it is not in the list.

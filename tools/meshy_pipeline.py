@@ -147,6 +147,149 @@ PROPS = [
 ]
 
 
+# Flat textures made with Meshy Text to Image. Surfaces tile, so the edges are blended after download.
+# Sprites are plant billboards, so they come back with the background removed.
+TEXTURE_DIR = ROOT / "assets" / "meshy" / "textures"
+SPRITE_DIR = ROOT / "assets" / "meshy" / "sprites"
+TEXTURE_MODEL = "nano-banana"
+TEXTURE_STYLE = "seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame"
+SPRITE_STYLE = "stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text"
+TEXTURES = [
+    {"id": "wood", "kind": "surface", "prompt": "Warm honey-brown oak floorboards running in one direction, visible grain and knots, slightly worn varnish"},
+    {"id": "grass", "kind": "surface", "prompt": "Lush meadow grass ground, short green blades with small clover patches"},
+    {"id": "roadPlank", "kind": "surface", "prompt": "Weathered grey-brown wooden deck planks with dark gaps and iron nail heads"},
+    {"id": "roadStone", "kind": "surface", "prompt": "Rounded cobblestone road, grey and tan stones with mossy mortar"},
+    {"id": "roadDirt", "kind": "surface", "prompt": "Packed brown dirt path with small pebbles and dry cracks"},
+    {"id": "soil", "kind": "surface", "prompt": "Dark tilled garden soil, rich brown earth with crumbly clods"},
+    {"id": "bark", "kind": "surface", "prompt": "Rough brown tree bark with deep vertical ridges"},
+    {"id": "moss", "kind": "surface", "prompt": "Thick soft green moss carpet with tiny sprouts"},
+    {"id": "forest", "kind": "surface", "prompt": "Forest floor of fallen brown leaves, pine needles and dark earth"},
+    {"id": "meadow", "kind": "surface", "prompt": "Meadow ground with green grass and tiny white and yellow wildflowers"},
+    {"id": "grayStone", "kind": "surface", "prompt": "Cut grey stone blocks, chiselled surface, thin mortar lines"},
+    {"id": "paleStone", "kind": "surface", "prompt": "Pale cream limestone with faint veins and soft speckles"},
+    {"id": "volcanic", "kind": "surface", "prompt": "Black volcanic rock with glowing orange lava cracks"},
+    {"id": "ash", "kind": "surface", "prompt": "Grey ash-covered ground with charcoal flecks and faint embers"},
+    {"id": "wet", "kind": "surface", "prompt": "Wet dark slate with shallow puddles and a blue-grey sheen"},
+    {"id": "shadowFloor", "kind": "surface", "prompt": "Ancient dark violet stone floor tiles with faint glowing spirit runes"},
+    {"id": "grass_tuft", "file": "grass", "kind": "sprite", "prompt": "Tall wild grass tuft, green blades with seed heads"},
+    {"id": "fern", "kind": "sprite", "prompt": "Green fern with curling fronds"},
+    {"id": "flowerbed", "kind": "sprite", "prompt": "Clump of colourful wildflowers, pink, yellow and white blooms on green stems"},
+    {"id": "ivy", "kind": "sprite", "prompt": "Climbing ivy bush with heart-shaped green leaves"},
+    {"id": "hedge", "kind": "sprite", "prompt": "Round leafy green hedge shrub"},
+    {"id": "roots", "kind": "sprite", "prompt": "Tangle of gnarled brown tree roots with a few leaves"},
+    {"id": "bramble", "kind": "sprite", "prompt": "Bramble bush with thorny canes and dark purple berries"},
+    {"id": "marsh", "kind": "sprite", "prompt": "Marsh reeds and cattails"},
+    {"id": "herbs", "kind": "sprite", "prompt": "Bushy clump of green healing herbs with small white flowers"},
+    {"id": "mushroom", "kind": "sprite", "prompt": "Cluster of pale glowing forest mushrooms with blue-white caps"},
+    {"id": "orchard", "kind": "sprite", "prompt": "Small fruit bush with red apples among green leaves"},
+    {"id": "willow", "kind": "sprite", "prompt": "Young weeping willow sapling with drooping green leaves"},
+    {"id": "moss_log", "kind": "sprite", "prompt": "Short fallen log covered in green moss and tiny mushrooms"},
+    {"id": "hanging_planter", "kind": "sprite", "prompt": "Trailing flowering vine with pink blossoms hanging down"},
+]
+TEXTURE_CREDITS = 3
+
+
+def texture_path(entry: dict) -> Path:
+    folder = TEXTURE_DIR if entry["kind"] == "surface" else SPRITE_DIR
+    return folder / f"{entry.get('file', entry['id'])}.png"
+
+
+def texture_plan(manifest: dict) -> list[dict]:
+    rows = []
+    done = manifest.get("textures", {})
+    for entry in TEXTURES:
+        cached = done.get(entry["id"], {}).get("png") and texture_path(entry).exists()
+        rows.append({**entry, "action": "cached" if cached else "text-to-image", "tasks": 0 if cached else 1})
+    return rows
+
+
+def texture_prompt(entry: dict) -> str:
+    style = TEXTURE_STYLE if entry["kind"] == "surface" else SPRITE_STYLE
+    return f"{entry['prompt']}, {style}"
+
+
+def make_seamless(path: Path, size: int = 1024) -> None:
+    """Resize to a square and cross-fade the wrap seams so the image tiles."""
+    import numpy as np
+    from PIL import Image
+
+    img = Image.open(path).convert("RGB").resize((size, size), Image.LANCZOS)
+    a = np.asarray(img).astype(np.float32)
+    rolled = np.roll(a, (size // 2, size // 2), axis=(0, 1))
+    ramp = np.minimum(np.arange(size), np.arange(size)[::-1]).astype(np.float32)
+    band = size * 0.22
+    edge = np.clip(1.0 - ramp / band, 0.0, 1.0)
+    weight = np.maximum(edge[:, None], edge[None, :])[..., None]
+    out = a * (1.0 - weight) + rolled * weight
+    Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)).save(path)
+
+
+def fit_sprite(path: Path, size: int = 512) -> None:
+    """Trim transparent margins and stand the plant on the bottom edge of a square."""
+    from PIL import Image
+
+    img = Image.open(path).convert("RGBA")
+    box = img.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
+    if box:
+        img = img.crop(box)
+    scale = size / max(img.width, img.height)
+    img = img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))), Image.LANCZOS)
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.paste(img, ((size - img.width) // 2, size - img.height), img)
+    canvas.save(path)
+
+
+def _poll_image(task_id: str, key: str) -> dict:
+    deadline = time.time() + 600
+    while time.time() < deadline:
+        task = _request("GET", f"{API}/v1/text-to-image/{task_id}", key)
+        if str(task.get("status", "")) in {"SUCCEEDED", "FAILED", "CANCELED"}:
+            return task
+        time.sleep(3)
+    raise TimeoutError(task_id)
+
+
+def execute_textures(max_credits: int, key: str, only: str = "", force: bool = False) -> int:
+    if max_credits <= 0:
+        raise SystemExit("--max-credits must be a positive integer.")
+    if not key:
+        raise SystemExit("No Meshy key. Set MESHY_API_KEY or ~/.config/shaman-shop/meshy.key")
+    manifest = load_manifest()
+    wanted = [part.strip() for part in only.split(",") if part.strip()]
+    by_id = {entry["id"]: entry for entry in TEXTURES}
+    entries = [by_id[item] for item in wanted if item in by_id] if wanted else list(TEXTURES)
+    spent = 0
+    for entry in entries:
+        done = manifest.setdefault("textures", {}).setdefault(entry["id"], {})
+        dest = texture_path(entry)
+        if done.get("png") and dest.exists() and not force:
+            print(f"cached {entry['id']}")
+            continue
+        if spent + TEXTURE_CREDITS > max_credits:
+            print(f"Stopped at the credit cap ({max_credits}) before {entry['id']}.")
+            break
+        body = {"ai_model": TEXTURE_MODEL, "prompt": texture_prompt(entry), "aspect_ratio": "1:1"}
+        if entry["kind"] == "sprite":
+            body["remove_background"] = True
+        task_id = str(_request("POST", f"{API}/v1/text-to-image", key, body).get("result", ""))
+        task = _poll_image(task_id, key)
+        spent += int(task.get("consumed_credits", 0) or 0)
+        urls = task.get("image_urls") or []
+        if task.get("status") != "SUCCEEDED" or not urls:
+            print(f"text-to-image failed for {entry['id']}: {task.get('task_error')}")
+            continue
+        _download(str(urls[0]), dest)
+        if entry["kind"] == "surface":
+            make_seamless(dest)
+        else:
+            fit_sprite(dest)
+        done.update({"task": task_id, "png": str(dest.relative_to(ROOT)), "prompt": body["prompt"], "model": TEXTURE_MODEL})
+        save_manifest(manifest)
+        print(f"imported {entry['id']} -> {dest.relative_to(ROOT)} (reported credits so far: {spent})")
+    print(f"Reported credits consumed this run: {spent}")
+    return spent
+
+
 def repo_contains(path: Path) -> bool:
     try:
         path.resolve().relative_to(ROOT.resolve())
@@ -311,7 +454,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-credits", type=int, default=0, help="Stop at this many reported credits")
     parser.add_argument("--only", default="", help="Comma-separated prop ids to generate, in that order")
     parser.add_argument("--force", action="store_true", help="Regenerate even when a GLB is already cached")
+    parser.add_argument("--textures", action="store_true", help="Work on the flat textures and plant sprites instead of props")
     args = parser.parse_args(argv)
+    if args.textures:
+        rows = texture_plan(load_manifest())
+        if args.only:
+            wanted = {part.strip() for part in args.only.split(",") if part.strip()}
+            rows = [row for row in rows if row["id"] in wanted]
+        pending = [row for row in rows if row["tasks"]]
+        print(f"Textures in library: {len(rows)}. Already made with Meshy: {len(rows) - len(pending)}.")
+        print(f"Would submit {len(pending)} Text to Image tasks at {TEXTURE_CREDITS} credits each ({len(pending) * TEXTURE_CREDITS} credits).")
+        for row in pending:
+            print(f"  pending {row['id']} ({row['kind']}): {row['prompt']}")
+        if not args.execute:
+            print("Dry run. No network calls were made.")
+            return 0
+        try:
+            execute_textures(args.max_credits, load_key(), args.only, args.force)
+        except urllib.error.URLError as exc:
+            print(f"Meshy request failed: {exc}", file=sys.stderr)
+            return 2
+        return 0
     rows = plan(load_manifest())
     if args.only:
         wanted = {part.strip() for part in args.only.split(",") if part.strip()}

@@ -14,6 +14,29 @@ import meshy_pipeline as pipe
 
 
 class MeshyPipelineTest(unittest.TestCase):
+
+    def test_texture_dry_run_does_not_touch_network(self):
+        with mock.patch.object(pipe.urllib.request, "urlopen", side_effect=AssertionError("network")):
+            self.assertEqual(pipe.main(["--textures"]), 0)
+
+    def test_texture_execute_without_cap_refuses(self):
+        with self.assertRaises(SystemExit):
+            pipe.execute_textures(0, "secret")
+
+    def test_seamless_texture_wraps(self):
+        import numpy as np
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "t.png"
+            ramp = np.tile(np.linspace(0, 255, 300, dtype=np.float32), (300, 1))
+            Image.fromarray(ramp.astype(np.uint8)).convert("RGB").save(path)
+            pipe.make_seamless(path, 256)
+            out = np.asarray(Image.open(path)).astype(np.float32)
+            self.assertLess(abs(out[:, 0].mean() - out[:, -1].mean()), 6.0)
+
+    def test_every_texture_has_a_unique_file(self):
+        files = [pipe.texture_path(entry) for entry in pipe.TEXTURES]
+        self.assertEqual(len(files), len(set(files)))
     def test_dry_run_does_not_touch_network(self):
         with mock.patch.object(pipe.urllib.request, "urlopen", side_effect=AssertionError("network")):
             code = pipe.main([])
