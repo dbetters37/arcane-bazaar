@@ -1551,6 +1551,85 @@ func _spirit_skills(session_script) -> void:
 	_mining_skill(session_script)
 	_recipe_tiers(session_script)
 	_shelf_fronts(session_script)
+	_farming(session_script)
+
+func _meadow_spot(shop, kind: String, tries: Array) -> String:
+	for at in tries:
+		var res: Dictionary = shop.place_piece(kind, "meadow", at)
+		if bool(res["ok"]):
+			return str(res["id"])
+	return ""
+
+func _farming(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.earn(5000)
+	var kinds: Array = shop.farm_kinds()
+	expect(kinds.has("crop_plot_small") and kinds.has("crop_plot_medium") and kinds.has("crop_plot_large") and kinds.has("compost_bin") and kinds.has("fence") and kinds.has("scarecrow"), "the Farming tab sells plots in three sizes, a compost bin and outdoor fittings (%s)" % str(kinds))
+	var inside: Dictionary = shop.place_piece("crop_plot_small", "shop", Vector3(3, 0, 1))
+	expect(not bool(inside["ok"]) and str(inside["error"]).contains("meadow"), "a crop plot can't go inside the shop")
+	var spots: Array = []
+	for x in [-6, -3, 0, 3, 6]:
+		for z in [-6, -3, 3, 6]:
+			spots.append(Vector3(x, 0, z))
+	var small_id := _meadow_spot(shop, "crop_plot_small", spots)
+	var large_id := _meadow_spot(shop, "crop_plot_large", spots)
+	var bin_id := _meadow_spot(shop, "compost_bin", spots)
+	expect(small_id != "" and large_id != "" and bin_id != "", "plots and a compost bin can be set out in the meadow")
+	var small: Dictionary = shop.get_piece(small_id)
+	var large: Dictionary = shop.get_piece(large_id)
+	expect(int(small["plot"]["slots"]) == 2 and int(large["plot"]["slots"]) == 8, "bigger plots hold more plants")
+	var gold: int = shop.ledger.gold
+	var planted: Dictionary = shop.plant_plot(small_id, "wheat")
+	expect(bool(planted["ok"]) and shop.ledger.gold == gold - shop.seed_cost(small, "wheat") and shop.plot_stage(small) == "growing", "planting a plot buys the seeds and starts it growing")
+	expect(not bool(shop.harvest_plot(small_id)["ok"]), "an unripe plot can't be harvested")
+	for _i in 250:
+		shop.tick(1.0)
+	expect(shop.plot_stage(small) == "ripe", "wheat ripens during the day")
+	var before: int = shop.chest_count("wheat")
+	var picked: Dictionary = shop.harvest_plot(small_id)
+	expect(bool(picked["ok"]) and shop.chest_count("wheat") - before == 4 and shop.plot_stage(small) == "empty", "a ripe small plot of wheat gives 4 wheat to the shop chest")
+	expect(shop.skill_for_item("wheat") == "farming" and shop.skill_for_item("pumpkin") == "farming", "crops train farming")
+	var chest: Dictionary = shop._forage_chest()
+	shop.ledger.add("loc:" + str(chest["id"]), "herb", 5)
+	shop.ledger.add("loc:" + str(chest["id"]), "stone", 3)
+	expect(not bool(shop.compost_add(bin_id, "stone")["ok"]), "stone doesn't go in the compost")
+	expect(int(shop.compost_add(bin_id, "herb")["moved"]) == 5, "herbs move from the shop chest into the compost bin")
+	expect(not bool(shop.fertilize_plot(small_id)["ok"]), "there is no fertilizer before the compost has sat overnight")
+	shop.start_day()
+	shop.end_day()
+	shop.start_day()
+	var bin_loc := "loc:" + bin_id
+	expect(shop.ledger.count(bin_loc, "fertilizer") == 2 and shop.ledger.count(bin_loc, "herb") == 1, "overnight two scraps rot into one fertilizer")
+	expect(absf(shop.fertilizer_bonus(1) - 1.25) < 0.001 and absf(shop.fertilizer_bonus(99) - 2.0) < 0.001, "fertilizer adds 25 percent at farming 1 and doubles the crop at 99")
+	shop.plant_plot(large_id, "wheat")
+	expect(bool(shop.fertilize_plot(large_id)["ok"]) and bool(large["plot"]["fert"]) and shop.ledger.count(bin_loc, "fertilizer") == 1, "fertilizing a plot uses one fertilizer")
+	expect(shop.plot_yield(large, 1) == 20 and shop.plot_yield(large, 99) == 32, "a fertilized large plot yields more at a higher farming level")
+	shop.end_day()
+	shop.start_day()
+	expect(shop.plot_stage(large) == "ripe", "crops left growing ripen overnight")
+	var farmer: Dictionary = shop.get_worker_by_spirit("kitsune")
+	var xp0: int = shop.skill_xp(farmer, "farming")
+	expect(bool(shop.set_spirit_job(str(farmer["id"]), "farm")["ok"]) and str(farmer["role"]) == "farm", "a spirit can be made the farmer")
+	var level: int = shop.skill_level(farmer, "farming")
+	var wheat0: int = shop.chest_count("wheat")
+	for _i in 600:
+		shop.spawn_cd = 999.0
+		shop.tick(0.5)
+		if shop.plot_stage(large) == "empty" and shop.ledger.total("carry:" + str(farmer["id"])) == 0:
+			break
+	expect(shop.chest_count("wheat") - wheat0 == roundi(16.0 * shop.fertilizer_bonus(level)) and shop.skill_xp(farmer, "farming") > xp0, "the farmer harvests the fertilized plot into the chest and gains farming experience (%d wheat)" % (shop.chest_count("wheat") - wheat0))
+	for _i in 120:
+		shop.spawn_cd = 999.0
+		shop.tick(0.5)
+	expect(shop.plot_stage(small) != "empty" and shop.plot_stage(large) != "empty", "the farmer replants the empty plots")
+	var path := "user://farm_save.json"
+	shop.save_to(path)
+	var back = session_script.new()
+	back.load_from(path)
+	var large2: Dictionary = back.get_piece(large_id)
+	expect(not large2.is_empty() and back.plot_stage(large2) == shop.plot_stage(large) and back.ledger.count(bin_loc, "fertilizer") == shop.ledger.count(bin_loc, "fertilizer") and str(back.get_worker_by_spirit("kitsune").get("role", "")) == "farm", "plots, compost and the farmer survive a save (%s %s %d %d %s)" % [str(large2.get("plot")), shop.plot_stage(large), back.ledger.count(bin_loc, "fertilizer"), shop.ledger.count(bin_loc, "fertilizer"), str(back.get_worker_by_spirit("kitsune").get("role", ""))])
+	expect(not shop.forage_products().has("pumpkin_bread") and shop.cook_recipes().has("pumpkin_bread"), "pumpkin bread is cooked from crops, not gathered")
 
 func _shelf_fronts(session_script) -> void:
 	var shop = session_script.new()
@@ -1656,7 +1735,7 @@ func _kitchen_cooking(session_script) -> void:
 	for product in shop.cook_recipes():
 		if not shop.cook_ready(str(product)):
 			all_ready = false
-	expect(shop.cook_recipes().size() == 15 and all_ready, "every good is a recipe the stove can make")
+	expect(shop.cook_recipes().size() == 16 and all_ready, "every good is a recipe the stove can make")
 	expect(not bool(shop.set_stove_recipe(sid, "plank").get("ok", true)), "something that is not a recipe cannot be set")
 	shop.ledger.add(loc, "herb", 6)
 	shop.ledger.add(loc, "wildflower", 6)

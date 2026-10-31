@@ -399,6 +399,12 @@ func _spawn(kind: String, area: String, pos: Vector3, rot: int, floor: int, free
 		_attach_sigil(piece, str(spec["sigil"]))
 	if spec.has("stove"):
 		piece["stove"] = {"recipe": "healing_potion", "keep": COOK_KEEP, "made": 0}
+	if spec.has("plot"):
+		var first: Array = crop_ids()
+		piece["plot"] = {"slots": int(spec.get("slots", 2)), "crop": str(first[0]) if not first.is_empty() else "", "planted": "", "grow_t": 0.0, "ripe": false, "left": 0, "fert": false}
+	if spec.has("compost"):
+		piece["compost"] = {"capacity": int(spec["capacity"]), "made": 0}
+		ledger.set_capacity("loc:" + piece["id"], int(spec["capacity"]))
 	pieces.append(piece)
 	if not free:
 		var cost := int(spec.get("cost", 0))
@@ -442,6 +448,8 @@ func place_piece(kind: String, area: String, pos: Vector3, rot: int = 0, floor: 
 		return {"ok": false, "error": "locked"}
 	var areas: Array = spec.get("areas", [])
 	if not areas.has(area):
+		if bool(spec.get("farm", false)):
+			return {"ok": false, "error": "%s goes outside. Carry it through the otherworld door into the meadow." % str(spec["name"])}
 		return {"ok": false, "error": "wrong area"}
 	if not _in_bounds(area, pos):
 		return {"ok": false, "error": "outside territory"}
@@ -881,6 +889,8 @@ func _restore_piece(snap: Dictionary) -> void:
 	pieces.append(piece)
 	if piece.has("storage"):
 		ledger.set_capacity("loc:" + str(piece["id"]), int(piece["storage"]["capacity"]))
+	if piece.has("compost"):
+		ledger.set_capacity("loc:" + str(piece["id"]), int(piece["compost"]["capacity"]))
 	if piece.has("display"):
 		_ensure_boards(piece)
 	if piece.has("station"):
@@ -1141,6 +1151,7 @@ func _regen(dt: float) -> void:
 		if float(plant["regen_t"]) >= float(plant["regen"]):
 			plant["regen_t"] = 0.0
 			plant["amount"] = int(plant["amount"]) + 1
+	_grow_plots(dt)
 
 # --- spirits / workforce ---------------------------------------------------
 
@@ -1229,6 +1240,7 @@ const JOB_MENU := [
 	{"id": "restock", "name": "Restocker", "hint": "Carries boxes to shelves that need stock."},
 	{"id": "forage", "name": "Gatherer", "hint": "Gathers ingredients through the otherworld door."},
 	{"id": "cook", "name": "Cook", "hint": "Cooks at the kitchen stove."},
+	{"id": "farm", "name": "Farmer", "hint": "Plants, fertilizes and harvests the crop plots in the meadow."},
 	{"id": "harvest", "name": "Harvester", "hint": "Harvests wood and herbs in the meadow."},
 	{"id": "mine", "name": "Miner", "hint": "Mines stone and ore in the meadow."},
 	{"id": "haul", "name": "Hauler", "hint": "Moves goods between storage and stations."},
@@ -1271,6 +1283,9 @@ func job_choices(w: Dictionary) -> Array:
 		if id == "cook" and stoves().is_empty():
 			choice["ok"] = false
 			choice["why"] = "There is no stove."
+		if id == "farm" and plots().is_empty():
+			choice["ok"] = false
+			choice["why"] = "There are no crop plots yet."
 		out.append(choice)
 	return out
 
@@ -1298,6 +1313,8 @@ func set_spirit_job(worker_id: String, job: String) -> Dictionary:
 	w.erase("forage_prev")
 	w.erase("cook")
 	w.erase("cook_prev")
+	w.erase("farm")
+	w.erase("farm_prev")
 	w["role"] = "none"
 	w["job"] = "none"
 	w["phase"] = "idle"
@@ -1323,6 +1340,8 @@ func set_spirit_job(worker_id: String, job: String) -> Dictionary:
 				if not before.is_empty():
 					set_spirit_job(str(before["id"]), "none")
 			return assign_cook(worker_id, str(pick["id"]))
+		"farm":
+			return assign_farmer(worker_id)
 	var res := assign_job(worker_id, job)
 	if job == "shopkeep" and bool(res.get("ok", false)):
 		w["dest"] = _shop_post()
@@ -1472,6 +1491,11 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 			w["work_t"] = 0.0
 		elif kind == "fetch_ingredients":
 			_arrive_fetch_ingredients(w)
+		elif kind in ["farm_harvest", "farm_plant", "farm_fertilize"]:
+			w["phase"] = "farm"
+			w["work_t"] = 0.0
+		elif kind == "farm_fetch":
+			_arrive_farm_fetch(w)
 		elif kind == "fetch_box":
 			_arrive_fetch_box(w)
 		elif kind == "stock_box":
@@ -1505,6 +1529,8 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		_do_forage(w, dt)
 	elif phase == "cook":
 		_do_cook(w, dt)
+	elif phase == "farm":
+		_do_farm(w, dt)
 	elif phase == "operate":
 		if _operate_finished(w):
 			w["phase"] = "idle"
@@ -1533,6 +1559,11 @@ func _assign_task(w: Dictionary) -> void:
 		if str(w.get("box_id", "")) != "":
 			_release_box(w)
 		_cook_step(w)
+		return
+	if str(w.get("role", "")) == "farm":
+		if str(w.get("box_id", "")) != "":
+			_release_box(w)
+		_farm_step(w)
 		return
 	if str(w.get("box_id", "")) != "":
 		if _try_box_restock(w):
@@ -1729,6 +1760,8 @@ func skill_for_item(item: String) -> String:
 			return str(spec.get("skill", "gathering"))
 	if item in ["stone", "iron_ore", "gold_ore", "crystal", "ember_ore"]:
 		return "mining"
+	if is_crop(item):
+		return "farming"
 	if item in ["wood", "rare_wood"]:
 		return "chopping"
 	return "gathering"
@@ -2919,6 +2952,509 @@ func _do_cook(w: Dictionary, dt: float) -> void:
 		w["phase"] = "idle"
 		w["task"] = {}
 
+# --- farming ---------------------------------------------------------------
+
+func farm_kinds() -> Array:
+	var allowed := {}
+	for kind in catalog_kinds():
+		allowed[str(kind)] = true
+	var out: Array = []
+	for kind in content["pieces"].keys():
+		if allowed.has(str(kind)) and bool(content["pieces"][kind].get("farm", false)):
+			out.append(str(kind))
+	# Outdoor fittings that also suit a shop floor are listed on both tabs.
+	for kind in ["furniture", "light"]:
+		if allowed.has(kind):
+			out.append(kind)
+	return out
+
+func plots() -> Array:
+	var out: Array = []
+	for piece in pieces:
+		if piece.has("plot"):
+			out.append(piece)
+	return out
+
+func compost_bins() -> Array:
+	var out: Array = []
+	for piece in pieces:
+		if piece.has("compost"):
+			out.append(piece)
+	return out
+
+func crop_ids() -> Array:
+	return content.get("farming", {}).get("crops", {}).keys()
+
+func crop_spec(crop: String) -> Dictionary:
+	return content.get("farming", {}).get("crops", {}).get(crop, {})
+
+func is_crop(item: String) -> bool:
+	return not crop_spec(item).is_empty()
+
+func is_organic(item: String) -> bool:
+	if item == "fertilizer":
+		return false
+	var tags: Array = content["items"].get(item, {}).get("tags", [])
+	for tag in content.get("farming", {}).get("organic_tags", []):
+		if tags.has(tag):
+			return true
+	return false
+
+func fertilizer_bonus(level: int) -> float:
+	var cfg: Dictionary = content.get("farming", {})
+	var lo := float(cfg.get("fertilizer_min", 1.25))
+	var hi := float(cfg.get("fertilizer_max", 2.0))
+	return lo + (hi - lo) * float(clampi(level, 1, 99) - 1) / 98.0
+
+func seed_cost(plot: Dictionary, crop: String) -> int:
+	return int(crop_spec(crop).get("seed_cost", 1)) * int(plot["plot"]["slots"])
+
+func plot_stage(plot: Dictionary) -> String:
+	var bed: Dictionary = plot["plot"]
+	if str(bed.get("planted", "")) == "":
+		return "empty"
+	if bool(bed.get("ripe", false)):
+		return "ripe"
+	return "growing"
+
+func plot_progress(plot: Dictionary) -> float:
+	var bed: Dictionary = plot["plot"]
+	if str(bed.get("planted", "")) == "":
+		return 0.0
+	if bool(bed.get("ripe", false)):
+		return 1.0
+	var grow := maxf(1.0, float(crop_spec(str(bed["planted"])).get("grow", 240)))
+	return clampf(float(bed.get("grow_t", 0.0)) / grow, 0.0, 1.0)
+
+func plot_yield(plot: Dictionary, level: int) -> int:
+	var bed: Dictionary = plot["plot"]
+	var base := int(bed["slots"]) * int(crop_spec(str(bed["planted"])).get("yield", 1))
+	if not bool(bed.get("fert", false)):
+		return base
+	return maxi(base + 1, roundi(float(base) * fertilizer_bonus(level)))
+
+func set_plot_crop(plot_id: String, crop: String) -> Dictionary:
+	var plot := get_piece(plot_id)
+	if plot.is_empty() or not plot.has("plot"):
+		return {"ok": false, "error": "That is not a crop plot."}
+	if not is_crop(crop):
+		return {"ok": false, "error": "Nothing like that grows here."}
+	plot["plot"]["crop"] = crop
+	return {"ok": true, "error": ""}
+
+func plant_plot(plot_id: String, crop: String = "") -> Dictionary:
+	var plot := get_piece(plot_id)
+	if plot.is_empty() or not plot.has("plot"):
+		return {"ok": false, "error": "That is not a crop plot."}
+	var bed: Dictionary = plot["plot"]
+	if crop == "":
+		crop = str(bed.get("crop", ""))
+	if not is_crop(crop):
+		return {"ok": false, "error": "Pick a crop first."}
+	if plot_stage(plot) != "empty":
+		return {"ok": false, "error": "Something is already growing there."}
+	var cost := seed_cost(plot, crop)
+	if ledger.gold < cost:
+		return {"ok": false, "error": "Seeds cost %d gold." % cost}
+	if cost > 0:
+		ledger.spend(cost)
+		gold_spent += cost
+		day_spent += cost
+	bed["crop"] = crop
+	bed["planted"] = crop
+	bed["grow_t"] = 0.0
+	bed["ripe"] = false
+	bed["left"] = 0
+	return {"ok": true, "cost": cost, "error": ""}
+
+# The player has no farming level, so hand picking gets the level 1 fertilizer bonus.
+func harvest_plot(plot_id: String) -> Dictionary:
+	var plot := get_piece(plot_id)
+	if plot.is_empty() or not plot.has("plot"):
+		return {"ok": false, "error": "That is not a crop plot.", "qty": 0}
+	if plot_stage(plot) != "ripe":
+		return {"ok": false, "error": "Nothing is ripe yet.", "qty": 0}
+	var bed: Dictionary = plot["plot"]
+	var crop := str(bed["planted"])
+	if int(bed.get("left", 0)) <= 0:
+		bed["left"] = plot_yield(plot, 1)
+	var chest := _forage_chest()
+	if chest.is_empty():
+		return {"ok": false, "error": "There is no room in a shop chest.", "qty": 0}
+	var moved := ledger.add("loc:" + str(chest["id"]), crop, int(bed["left"]))
+	if moved <= 0:
+		return {"ok": false, "error": "The shop chests are full.", "qty": 0}
+	stats["harvested"][crop] = int(stats["harvested"].get(crop, 0)) + moved
+	bed["left"] = int(bed["left"]) - moved
+	if int(bed["left"]) <= 0:
+		_clear_plot(plot)
+	return {"ok": true, "qty": moved, "item": crop, "error": ""}
+
+func _clear_plot(plot: Dictionary) -> void:
+	var bed: Dictionary = plot["plot"]
+	bed["planted"] = ""
+	bed["grow_t"] = 0.0
+	bed["ripe"] = false
+	bed["left"] = 0
+	bed["fert"] = false
+
+func fertilizer_count() -> int:
+	var n := 0
+	for bin in compost_bins():
+		n += ledger.count("loc:" + str(bin["id"]), "fertilizer")
+	return n + chest_count("fertilizer")
+
+func _fertilizer_source() -> String:
+	for bin in compost_bins():
+		if ledger.count("loc:" + str(bin["id"]), "fertilizer") > 0:
+			return "loc:" + str(bin["id"])
+	for piece in pieces:
+		if str(piece.get("area", "")) == "shop" and piece.has("storage") and ledger.count("loc:" + str(piece["id"]), "fertilizer") > 0:
+			return "loc:" + str(piece["id"])
+	return ""
+
+func fertilize_plot(plot_id: String) -> Dictionary:
+	var plot := get_piece(plot_id)
+	if plot.is_empty() or not plot.has("plot"):
+		return {"ok": false, "error": "That is not a crop plot."}
+	if bool(plot["plot"].get("fert", false)):
+		return {"ok": false, "error": "That plot is already fertilized."}
+	if plot_stage(plot) == "ripe":
+		return {"ok": false, "error": "Fertilize before the crop ripens."}
+	var src := _fertilizer_source()
+	if src == "" or not ledger.remove(src, "fertilizer", 1):
+		return {"ok": false, "error": "There is no fertilizer. Fill a compost bin and leave it overnight."}
+	plot["plot"]["fert"] = true
+	return {"ok": true, "error": ""}
+
+func compost_candidates() -> Array:
+	var have := {}
+	for piece in pieces:
+		if str(piece.get("area", "")) != "shop" or not piece.has("storage"):
+			continue
+		for item in ledger.locations.get("loc:" + str(piece["id"]), {}).keys():
+			if is_organic(str(item)):
+				have[str(item)] = int(have.get(str(item), 0)) + ledger.count("loc:" + str(piece["id"]), str(item))
+	var out: Array = []
+	for item in have.keys():
+		if int(have[item]) > 0:
+			out.append({"item": str(item), "name": str(content["items"][item]["name"]), "qty": int(have[item])})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a["name"]) < str(b["name"]))
+	return out
+
+func compost_add(bin_id: String, item: String, qty: int = -1) -> Dictionary:
+	var bin := get_piece(bin_id)
+	if bin.is_empty() or not bin.has("compost"):
+		return {"ok": false, "error": "That is not a compost bin.", "moved": 0}
+	if not is_organic(item):
+		return {"ok": false, "error": "Only plants and food rot down.", "moved": 0}
+	var dst := "loc:" + bin_id
+	var want := qty if qty > 0 else 100000
+	var moved := 0
+	for piece in pieces:
+		if want - moved <= 0 or ledger.free_space(dst) <= 0:
+			break
+		if str(piece.get("area", "")) != "shop" or not piece.has("storage"):
+			continue
+		var src := "loc:" + str(piece["id"])
+		var take := mini(want - moved, mini(ledger.count(src, item), ledger.free_space(dst)))
+		if take > 0:
+			moved += ledger.transfer(src, dst, item, take)
+	if moved <= 0:
+		return {"ok": false, "error": "The bin is full." if ledger.free_space(dst) <= 0 else "None in the shop chests.", "moved": 0}
+	return {"ok": true, "moved": moved, "error": ""}
+
+func compost_add_carried(bin_id: String) -> Dictionary:
+	var bin := get_piece(bin_id)
+	if bin.is_empty() or not bin.has("compost"):
+		return {"ok": false, "error": "That is not a compost bin.", "moved": 0}
+	var box := get_delivery(carried_box) if carried_box != "" else {}
+	if str(box.get("kind", "")) != "stock":
+		return {"ok": false, "error": "Carry a box of food here to compost it.", "moved": 0}
+	var item := str(box.get("item", ""))
+	if not is_organic(item):
+		return {"ok": false, "error": "Only plants and food rot down.", "moved": 0}
+	var added := ledger.add("loc:" + bin_id, item, int(box.get("qty", 0)))
+	if added <= 0:
+		return {"ok": false, "error": "The bin is full.", "moved": 0}
+	box["qty"] = int(box["qty"]) - added
+	var left := int(box["qty"])
+	if left <= 0:
+		_remove_delivery(str(box["id"]))
+	return {"ok": true, "moved": added, "left": left, "error": ""}
+
+func take_fertilizer(bin_id: String) -> Dictionary:
+	var loc := "loc:" + bin_id
+	var have := ledger.count(loc, "fertilizer")
+	if have <= 0:
+		return {"ok": false, "error": "No fertilizer yet. It forms overnight.", "qty": 0}
+	var chest := _forage_chest()
+	if chest.is_empty():
+		return {"ok": false, "error": "There is no room in a shop chest.", "qty": 0}
+	var moved := ledger.transfer(loc, "loc:" + str(chest["id"]), "fertilizer", have)
+	return {"ok": moved > 0, "qty": moved, "error": "" if moved > 0 else "The shop chests are full."}
+
+func _farm_overnight() -> void:
+	var ripened := 0
+	for plot in plots():
+		if plot_stage(plot) == "growing":
+			plot["plot"]["ripe"] = true
+			ripened += 1
+	var per := maxi(1, int(content.get("farming", {}).get("per_fertilizer", 2)))
+	var rotted := 0
+	var made := 0
+	for bin in compost_bins():
+		var loc := "loc:" + str(bin["id"])
+		var scraps := 0
+		for item in ledger.locations.get(loc, {}).keys():
+			if is_organic(str(item)):
+				scraps += ledger.count(loc, str(item))
+		var batches := scraps / per
+		var need := batches * per
+		for item in ledger.locations.get(loc, {}).keys().duplicate():
+			if need <= 0:
+				break
+			if not is_organic(str(item)):
+				continue
+			var take := mini(need, ledger.count(loc, str(item)))
+			if take > 0 and ledger.remove(loc, str(item), take):
+				need -= take
+		if batches > 0:
+			ledger.add(loc, "fertilizer", batches)
+			bin["compost"]["made"] = int(bin["compost"].get("made", 0)) + batches
+		rotted += batches * per
+		made += batches
+	if made > 0:
+		_post("Overnight the compost rotted %d scraps into %d fertilizer." % [rotted, made])
+	if ripened > 0:
+		_post("%d crop plot%s ripened overnight." % [ripened, "" if ripened == 1 else "s"])
+
+func _grow_plots(dt: float) -> void:
+	for plot in plots():
+		var bed: Dictionary = plot["plot"]
+		if plot_stage(plot) != "growing":
+			continue
+		bed["grow_t"] = float(bed.get("grow_t", 0.0)) + dt
+		if float(bed["grow_t"]) >= float(crop_spec(str(bed["planted"])).get("grow", 240)):
+			bed["ripe"] = true
+
+func farmers() -> Array:
+	var out: Array = []
+	for w in workers:
+		if str(w.get("role", "")) == "farm":
+			out.append(w)
+	return out
+
+func assign_farmer(worker_id: String) -> Dictionary:
+	var w := get_worker(worker_id)
+	if w.is_empty():
+		return {"ok": false, "error": "That spirit is not here."}
+	if bool(w["suspended"]):
+		return {"ok": false, "error": "%s is away on an expedition." % w["name"]}
+	if plots().is_empty():
+		return {"ok": false, "error": "There are no crop plots yet."}
+	if str(w.get("role", "")) == "farm":
+		return {"ok": true, "error": ""}
+	if str(w.get("role", "")) == "cook":
+		dismiss_cook(worker_id)
+	var prev: Dictionary = w.get("forage_prev", {}) if str(w.get("role", "")) == "forage" else {"role": str(w.get("role", "")), "job": str(w["job"]), "priorities": (w["priorities"] as Array).duplicate()}
+	_release_worker(w)
+	w.erase("forage")
+	w.erase("forage_prev")
+	w["farm_prev"] = prev
+	w["farm"] = {"harvested": 0, "planted": 0}
+	w["role"] = "farm"
+	w["job"] = "farm"
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+	w["error"] = ""
+	_post("%s heads out to tend the crop plots." % w["name"])
+	return {"ok": true, "error": ""}
+
+func dismiss_farmer(worker_id: String) -> Dictionary:
+	var w := get_worker(worker_id)
+	if w.is_empty() or str(w.get("role", "")) != "farm":
+		return {"ok": false, "error": "That spirit is not farming."}
+	_release_worker(w)
+	var prev: Dictionary = w.get("farm_prev", {})
+	w["role"] = str(prev.get("role", ""))
+	w["job"] = str(prev.get("job", "roam"))
+	if prev.has("priorities"):
+		w["priorities"] = (prev["priorities"] as Array).duplicate()
+	w.erase("farm")
+	w.erase("farm_prev")
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+	return {"ok": true, "error": ""}
+
+func _plot_claimed(plot: Dictionary, w: Dictionary) -> bool:
+	for other in farmers():
+		if str(other["id"]) == str(w["id"]):
+			continue
+		if str(other.get("task", {}).get("plot_id", "")) == str(plot["id"]):
+			return true
+	return false
+
+func _farm_pick(w: Dictionary, want: String) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 100000.0
+	var from: Vector3 = w["pos"] if str(w["area"]) == "meadow" else meadow_gate
+	for plot in plots():
+		if _plot_claimed(plot, w):
+			continue
+		var stage := plot_stage(plot)
+		var ok := false
+		match want:
+			"ripe":
+				ok = stage == "ripe"
+			"plant":
+				ok = stage == "empty" and is_crop(str(plot["plot"].get("crop", ""))) and ledger.gold >= seed_cost(plot, str(plot["plot"]["crop"]))
+			"fert":
+				ok = stage != "ripe" and not bool(plot["plot"].get("fert", false))
+		if not ok:
+			continue
+		var d := from.distance_to(plot["pos"])
+		if d < best_d:
+			best_d = d
+			best = plot
+	return best
+
+func _farm_goto(w: Dictionary, kind: String, plot: Dictionary, label: String) -> void:
+	w["job"] = "farm"
+	w["phase"] = "goto"
+	w["task"] = {"kind": kind, "plot_id": str(plot["id"])}
+	w["dest"] = plot["pos"]
+	w["dest_area"] = str(plot["area"])
+	w["dest_floor"] = int(plot["floor"])
+	w["path"] = []
+	w["error"] = ""
+	w["label"] = label
+
+func _farm_step(w: Dictionary) -> void:
+	var carry := "carry:" + str(w["id"])
+	var held := ledger.total(carry)
+	var fert_held := ledger.count(carry, "fertilizer")
+	var crops_held := held - fert_held
+	if held >= _carry_cap(w) and crops_held > 0:
+		if _forage_deposit(w):
+			w["job"] = "farm"
+			return
+	var plot := _farm_pick(w, "ripe")
+	if not plot.is_empty():
+		_farm_goto(w, "farm_harvest", plot, "off to harvest")
+		return
+	plot = _farm_pick(w, "plant")
+	if not plot.is_empty():
+		_farm_goto(w, "farm_plant", plot, "off to plant %s" % str(crop_spec(str(plot["plot"]["crop"])).get("name", "seeds")).to_lower())
+		return
+	plot = _farm_pick(w, "fert")
+	if not plot.is_empty():
+		if fert_held > 0:
+			_farm_goto(w, "farm_fertilize", plot, "off to fertilize")
+			return
+		var src := _fertilizer_source()
+		if src != "" and held < _carry_cap(w):
+			var piece := get_piece(src.substr(4))
+			w["job"] = "farm"
+			w["phase"] = "goto"
+			w["task"] = {"kind": "farm_fetch", "loc": src}
+			w["dest"] = piece["pos"]
+			w["dest_area"] = str(piece["area"])
+			w["dest_floor"] = int(piece["floor"])
+			w["path"] = []
+			w["label"] = "fetching fertilizer"
+			return
+	if crops_held > 0 and _forage_deposit(w):
+		w["job"] = "farm"
+		w["label"] = "bringing the harvest in"
+		return
+	w["job"] = "farm"
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["label"] = "no crop plots" if plots().is_empty() else "watching the crops grow"
+
+func _arrive_farm_fetch(w: Dictionary) -> void:
+	var loc := str(w["task"].get("loc", ""))
+	var carry := "carry:" + str(w["id"])
+	var need := 0
+	for plot in plots():
+		if plot_stage(plot) != "ripe" and not bool(plot["plot"].get("fert", false)):
+			need += 1
+	var room := _carry_cap(w) - ledger.total(carry)
+	var take := mini(mini(need, room), ledger.count(loc, "fertilizer"))
+	if take > 0:
+		ledger.transfer(loc, carry, "fertilizer", take)
+	w["phase"] = "idle"
+	w["task"] = {}
+
+func _farm_seconds(w: Dictionary, kind: String, plot: Dictionary) -> float:
+	var t := 1.6
+	if kind == "farm_plant":
+		t = 0.6 * float(plot["plot"]["slots"])
+	elif kind == "farm_fertilize":
+		t = 1.2
+	return maxf(0.4, t / skill_factor(w, "farming"))
+
+func _do_farm(w: Dictionary, dt: float) -> void:
+	var task: Dictionary = w["task"]
+	var kind := str(task.get("kind", ""))
+	var plot := get_piece(str(task.get("plot_id", "")))
+	if plot.is_empty() or not plot.has("plot"):
+		w["phase"] = "idle"
+		w["task"] = {}
+		return
+	var bed: Dictionary = plot["plot"]
+	var carry := "carry:" + str(w["id"])
+	var stage := plot_stage(plot)
+	if (kind == "farm_harvest" and stage != "ripe") or (kind == "farm_plant" and stage != "empty") or (kind == "farm_fertilize" and (stage == "ripe" or bool(bed.get("fert", false)))):
+		w["phase"] = "idle"
+		w["task"] = {}
+		return
+	w["label"] = {"farm_harvest": "harvesting", "farm_plant": "planting", "farm_fertilize": "spreading fertilizer"}.get(kind, "farming")
+	w["work_t"] = float(w["work_t"]) + dt
+	w["progress_t"] = 0.0
+	if float(w["work_t"]) < _farm_seconds(w, kind, plot):
+		return
+	w["work_t"] = 0.0
+	w["work_xp"] = int(w["work_xp"]) + 1
+	match kind:
+		"farm_plant":
+			if not bool(plant_plot(str(plot["id"])).get("ok", false)):
+				w["phase"] = "idle"
+				w["task"] = {}
+				return
+			w["farm"]["planted"] = int(w["farm"].get("planted", 0)) + 1
+			add_skill_xp(w, "farming", SKILL_XP_GATHER)
+			w["phase"] = "idle"
+			w["task"] = {}
+		"farm_fertilize":
+			if ledger.remove(carry, "fertilizer", 1):
+				bed["fert"] = true
+				add_skill_xp(w, "farming", SKILL_XP_GATHER)
+			w["phase"] = "idle"
+			w["task"] = {}
+		"farm_harvest":
+			var crop := str(bed["planted"])
+			if int(bed.get("left", 0)) <= 0:
+				bed["left"] = plot_yield(plot, skill_level(w, "farming"))
+			if ledger.total(carry) >= _carry_cap(w) or ledger.add(carry, crop, 1) <= 0:
+				w["phase"] = "idle"
+				w["task"] = {}
+				return
+			bed["left"] = int(bed["left"]) - 1
+			stats["harvested"][crop] = int(stats["harvested"].get(crop, 0)) + 1
+			w["farm"]["harvested"] = int(w["farm"].get("harvested", 0)) + 1
+			add_skill_xp(w, "farming", SKILL_XP_GATHER)
+			if int(bed["left"]) <= 0:
+				_clear_plot(plot)
+				w["phase"] = "idle"
+				w["task"] = {}
+			elif ledger.total(carry) >= _carry_cap(w):
+				w["phase"] = "idle"
+				w["task"] = {}
+
 # --- foraging in the otherworld --------------------------------------------
 
 func _seed_plants() -> void:
@@ -3009,7 +3545,15 @@ func product_ingredients(product: String) -> Dictionary:
 func forage_products() -> Array:
 	var out: Array = []
 	for key in content["items"].keys():
-		if not product_ingredients(str(key)).is_empty():
+		var need := product_ingredients(str(key))
+		if need.is_empty():
+			continue
+		# Crops only come from the plots, so a gatherer could never fill these.
+		var wild := true
+		for item in need.keys():
+			if is_crop(str(item)):
+				wild = false
+		if wild:
 			out.append(str(key))
 	out.sort_custom(func(a: String, b: String) -> bool: return int(content["items"][a]["value"]) < int(content["items"][b]["value"]))
 	return out
@@ -3248,7 +3792,7 @@ func forage_status(w: Dictionary) -> String:
 	var text := "%s · %s" % [where, str(w["label"])]
 	if str(w.get("role", "")) == "forage" and held > 0:
 		text += " · carrying %d/%d" % [held, _carry_cap(w)]
-	elif str(w.get("role", "")) == "cook" and held > 0:
+	elif (str(w.get("role", "")) == "cook" or str(w.get("role", "")) == "farm") and held > 0:
 		text += " · %d in hand" % held
 	return text
 
@@ -3702,6 +4246,7 @@ func start_day() -> String:
 		return "already open"
 	if day_number > 0:
 		_snap_to_morning()
+		_farm_overnight()
 	day_number += 1
 	day_running = true
 	light_on = true
@@ -5362,7 +5907,7 @@ func _send_cashier() -> void:
 	for w in workers:
 		if bool(w["suspended"]) or str(w["phase"]) == "stuck":
 			continue
-		if str(w.get("role", "")) in ["none", "forage", "cook"]:
+		if str(w.get("role", "")) in ["none", "forage", "cook", "farm"]:
 			continue
 		var dist := 40.0
 		if str(w["area"]) == "shop":

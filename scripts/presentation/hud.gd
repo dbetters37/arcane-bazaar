@@ -64,6 +64,11 @@ var stove_id := ""
 var stove_sig := ""
 var stove_status: Label
 var stove_rows := {}
+var farm_panel: Panel
+var farm_box: VBoxContainer
+var farm_id := ""
+var farm_sig := ""
+var farm_status: Label
 
 const PERK_WORDS := {
 	"shop_charm": "Charms customers",
@@ -102,6 +107,7 @@ func setup(owner) -> void:
 	_storage_panel()
 	_gather_panel()
 	_stove_panel()
+	_farm_panel()
 	_profile_panel()
 	toast_label = Label.new()
 	toast_label.position = Vector2(24, 640)
@@ -214,6 +220,7 @@ func _storage_panel() -> void:
 
 func open_storage(piece_id: String) -> void:
 	close_shelf_numbers()
+	close_farm()
 	storage_id = piece_id
 	storage_sig = ""
 	storage_panel.visible = true
@@ -345,6 +352,7 @@ func toggle_gather() -> void:
 		notebook.visible = false
 		close_storage()
 		close_stove()
+		close_farm()
 		close_profiles()
 		close_shelf_numbers()
 		gather_sig = ""
@@ -570,6 +578,7 @@ func toggle_kitchen() -> void:
 	open_stove(str(all[0]["id"]))
 
 func open_stove(id: String) -> void:
+	close_farm()
 	close_profiles()
 	catalog.visible = false
 	notebook.visible = false
@@ -739,6 +748,299 @@ func _dismiss_stove_cook(wid: String) -> void:
 	stove_sig = ""
 	gather_sig = ""
 	refresh_stove()
+
+func _farm_panel() -> void:
+	farm_panel = Panel.new()
+	farm_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	farm_panel.offset_left = 24 + MoveStick.WIDE + 16
+	farm_panel.offset_top = 92
+	farm_panel.offset_right = -16
+	farm_panel.offset_bottom = -116
+	farm_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 1)
+	style.set_corner_radius_all(8)
+	farm_panel.add_theme_stylebox_override("panel", style)
+	add_child(farm_panel)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 16
+	scroll.offset_top = 10
+	scroll.offset_right = -16
+	scroll.offset_bottom = -10
+	farm_panel.add_child(scroll)
+	farm_box = VBoxContainer.new()
+	farm_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	farm_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(farm_box)
+
+func open_farm(id: String) -> void:
+	close_stove()
+	close_storage()
+	close_profiles()
+	close_shelf_numbers()
+	catalog.visible = false
+	notebook.visible = false
+	gather_panel.visible = false
+	farm_id = id
+	farm_sig = ""
+	farm_panel.visible = true
+	refresh_farm()
+
+func close_farm() -> void:
+	farm_id = ""
+	if farm_panel != null:
+		farm_panel.visible = false
+
+func refresh_farm() -> void:
+	if farm_panel == null or not farm_panel.visible:
+		return
+	var piece: Dictionary = session.get_piece(farm_id)
+	if piece.is_empty() or not (piece.has("plot") or piece.has("compost")) or str(piece.get("area", "")) != str(session.view_area):
+		close_farm()
+		return
+	var bits: Array = [farm_id, session.carried_box]
+	if piece.has("plot"):
+		bits.append(session.plot_stage(piece))
+		bits.append(str(piece["plot"].get("crop", "")))
+		bits.append(str(piece["plot"].get("fert", false)))
+		bits.append(session.fertilizer_count() > 0)
+		for w in session.workers:
+			bits.append("%s:%s:%s" % [w["id"], w.get("role", ""), w["suspended"]])
+	else:
+		bits.append(str(session.ledger.locations.get("loc:" + farm_id, {})))
+		bits.append(str(session.compost_candidates()))
+		bits.append(session.plots().size())
+	var sig := "|".join(bits)
+	if sig != farm_sig:
+		farm_sig = sig
+		if piece.has("plot"):
+			_build_plot_panel(piece)
+		else:
+			_build_compost_panel(piece)
+	if farm_status != null and piece.has("plot"):
+		farm_status.text = _plot_status_text(piece)
+
+func _farm_head(title_text: String) -> void:
+	for child in farm_box.get_children():
+		farm_box.remove_child(child)
+		child.queue_free()
+	var head := HBoxContainer.new()
+	var title := Label.new()
+	title.text = title_text
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	head.add_child(title)
+	var close := _small("Close", close_farm)
+	close.custom_minimum_size = Vector2(92, 44)
+	head.add_child(close)
+	farm_box.add_child(head)
+
+func _wrap(label: Label) -> Label:
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(560, 0)
+	return label
+
+func _game_hours(real_seconds: float) -> String:
+	var hours := real_seconds * float(session.content["economy"].get("clock_scale", 48)) / 3600.0
+	if hours < 1.0:
+		return "under an hour"
+	return "about %d hour%s" % [roundi(hours), "" if roundi(hours) == 1 else "s"]
+
+func _plot_status_text(plot: Dictionary) -> String:
+	var bed: Dictionary = plot["plot"]
+	var lines: Array = []
+	var stage: String = session.plot_stage(plot)
+	if stage == "empty":
+		var pick: Dictionary = session.crop_spec(str(bed.get("crop", "")))
+		lines.append("Nothing planted. Next crop: %s." % str(pick.get("name", "none")))
+	elif stage == "growing":
+		var spec: Dictionary = session.crop_spec(str(bed["planted"]))
+		var left := float(spec.get("grow", 240)) - float(bed.get("grow_t", 0.0))
+		lines.append("%s growing, %d%%. Ripe in %s, or by morning." % [str(spec.get("name", "")), roundi(session.plot_progress(plot) * 100.0), _game_hours(left)])
+	else:
+		var spec: Dictionary = session.crop_spec(str(bed["planted"]))
+		var due := int(bed.get("left", 0))
+		if due <= 0:
+			due = session.plot_yield(plot, 1)
+		lines.append("%s is ripe. About %d to pick." % [str(spec.get("name", "")), due])
+	if bool(bed.get("fert", false)):
+		lines.append("Fertilized: the next harvest is bigger.")
+	else:
+		lines.append("Not fertilized. %d fertilizer ready." % session.fertilizer_count())
+	var tenders: Array = session.farmers()
+	if tenders.is_empty():
+		lines.append("No farmer. Plant and pick by hand, or make a spirit the farmer below.")
+	else:
+		for w in tenders:
+			lines.append("%s, Farming %d  ·  %s" % [w["name"], session.skill_level(w, "farming"), session.forage_status(w)])
+	return "\n".join(lines)
+
+func _build_plot_panel(plot: Dictionary) -> void:
+	var bed: Dictionary = plot["plot"]
+	_farm_head("%s  ·  %d plants" % [str(plot.get("name", "Crop plot")), int(bed["slots"])])
+	farm_box.add_child(_wrap(_caption("Farmers plant the chosen crop, spread fertilizer from the compost bin and carry the harvest to the shop chest. Fertilizer gives 25% more at Farming 1, rising to double at Farming 99.")))
+	farm_status = _wrap(Label.new())
+	farm_status.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
+	farm_box.add_child(farm_status)
+	farm_box.add_child(_caption("Crop"))
+	var grid := GridContainer.new()
+	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	farm_box.add_child(grid)
+	var current := str(bed.get("crop", ""))
+	for crop in session.crop_ids():
+		var cid := str(crop)
+		var spec: Dictionary = session.crop_spec(cid)
+		var text := "%s\nSeeds %d gold  ·  %d a harvest  ·  ripe in %s" % [str(spec["name"]), session.seed_cost(plot, cid), int(bed["slots"]) * int(spec.get("yield", 1)), _game_hours(float(spec.get("grow", 240)))]
+		var b := _small(text, _pick_plot_crop.bind(cid))
+		b.custom_minimum_size = Vector2(270, 64)
+		b.toggle_mode = true
+		b.set_pressed_no_signal(cid == current)
+		b.modulate = Color(1.0, 0.94, 0.7) if cid == current else Color(0.8, 0.76, 0.7)
+		grid.add_child(b)
+	var acts := HBoxContainer.new()
+	acts.add_theme_constant_override("separation", 8)
+	var stage: String = session.plot_stage(plot)
+	var plant := _small("Plant (%d gold)" % session.seed_cost(plot, current), _plot_action.bind("plant"))
+	plant.disabled = stage != "empty" or not session.is_crop(current)
+	var pick := _small("Harvest", _plot_action.bind("harvest"))
+	pick.disabled = stage != "ripe"
+	var feed := _small("Fertilize", _plot_action.bind("fertilize"))
+	feed.disabled = stage == "ripe" or bool(bed.get("fert", false)) or session.fertilizer_count() <= 0
+	for b in [plant, pick, feed]:
+		(b as Button).custom_minimum_size = Vector2(150, 48)
+		acts.add_child(b)
+	farm_box.add_child(acts)
+	farm_box.add_child(_caption("Farmer"))
+	if session.workers.is_empty():
+		farm_box.add_child(_line("No spirits yet."))
+	for w in session.workers:
+		var wid := str(w["id"])
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		var name_label := Label.new()
+		name_label.text = "%s  ·  Farming %d" % [w["name"], session.skill_level(w, "farming")]
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.add_theme_font_size_override("font_size", 18)
+		name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+		line.add_child(name_label)
+		var act: Button
+		if str(w.get("role", "")) == "farm":
+			act = _small("Stop farming", _set_farmer.bind(wid, false))
+		else:
+			act = _small("Farm here", _set_farmer.bind(wid, true))
+			act.modulate = Color(0.75, 1.0, 0.7)
+			act.disabled = bool(w["suspended"])
+		act.custom_minimum_size = Vector2(150, 44)
+		line.add_child(act)
+		farm_box.add_child(line)
+
+func _pick_plot_crop(crop: String) -> void:
+	session.set_plot_crop(farm_id, crop)
+	farm_sig = ""
+	refresh_farm()
+
+func _plot_action(what: String) -> void:
+	var res: Dictionary = {}
+	match what:
+		"plant":
+			res = session.plant_plot(farm_id)
+			if bool(res.get("ok", false)):
+				toast("Planted for %d gold." % int(res.get("cost", 0)))
+		"harvest":
+			res = session.harvest_plot(farm_id)
+			if bool(res.get("ok", false)):
+				toast("Picked %d %s into the shop chest." % [int(res["qty"]), str(session.content["items"][str(res["item"])]["name"])])
+		"fertilize":
+			res = session.fertilize_plot(farm_id)
+			if bool(res.get("ok", false)):
+				toast("Fertilized. The next harvest will be bigger.")
+	if not bool(res.get("ok", false)):
+		toast(str(res.get("error", "")))
+	farm_sig = ""
+	refresh_farm()
+
+func _set_farmer(wid: String, on: bool) -> void:
+	var res: Dictionary = session.assign_farmer(wid) if on else session.dismiss_farmer(wid)
+	if not bool(res.get("ok", false)):
+		toast(str(res.get("error", "")))
+	farm_sig = ""
+	gather_sig = ""
+	refresh_farm()
+
+func _build_compost_panel(bin: Dictionary) -> void:
+	var loc := "loc:" + str(bin["id"])
+	_farm_head("%s  %d/%d" % [str(bin.get("name", "Compost bin")), session.ledger.total(loc), int(bin["compost"]["capacity"])])
+	farm_status = null
+	var per := int(session.content.get("farming", {}).get("per_fertilizer", 2))
+	farm_box.add_child(_wrap(_caption("Put plants and food in. Overnight every %d of them rot into 1 fertilizer, which farmers spread on the plots." % per)))
+	var parts: Array = []
+	var fert := 0
+	for item in session.ledger.locations.get(loc, {}).keys():
+		var n: int = session.ledger.count(loc, str(item))
+		if n <= 0:
+			continue
+		if str(item) == "fertilizer":
+			fert = n
+		else:
+			parts.append("%s ×%d" % [str(session.content["items"][str(item)]["name"]), n])
+	farm_box.add_child(_wrap(_line("Rotting: %s" % (", ".join(parts) if not parts.is_empty() else "nothing yet"))))
+	var ready := _wrap(_line("Fertilizer ready: %d   ·   made here: %d" % [fert, int(bin["compost"].get("made", 0))]))
+	ready.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
+	farm_box.add_child(ready)
+	if fert > 0 and not session.plots().is_empty():
+		var spread := _small("Fertilize every plot", _spread_fertilizer)
+		spread.custom_minimum_size = Vector2(220, 44)
+		farm_box.add_child(spread)
+	var held: Dictionary = session.get_delivery(session.carried_box) if session.carried_box != "" else {}
+	if str(held.get("kind", "")) == "stock" and session.is_organic(str(held.get("item", ""))):
+		var put := _small("Put the %s box in, %s" % [str(held.get("name", "")), session.box_mark(held)], _compost_box)
+		put.custom_minimum_size = Vector2(0, 44)
+		farm_box.add_child(put)
+	farm_box.add_child(_caption("From the shop chests"))
+	var rows: Array = session.compost_candidates()
+	if rows.is_empty():
+		farm_box.add_child(_wrap(_line("No plants or food in the shop chests. Gatherers and farmers fill them.")))
+	for row in rows:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		var name_label := Label.new()
+		name_label.text = "%s  ×%d" % [str(row["name"]), int(row["qty"])]
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+		line.add_child(name_label)
+		for amount in [5, -1]:
+			var add := _small("Add all" if amount < 0 else "Add %d" % amount, _compost_item.bind(str(row["item"]), amount))
+			add.custom_minimum_size = Vector2(96, 44)
+			line.add_child(add)
+		farm_box.add_child(line)
+
+func _compost_item(item: String, qty: int) -> void:
+	var res: Dictionary = session.compost_add(farm_id, item, qty)
+	if bool(res.get("ok", false)):
+		toast("Added %d %s to the compost." % [int(res["moved"]), str(session.content["items"][item]["name"])])
+	else:
+		toast(str(res.get("error", "")))
+	farm_sig = ""
+	refresh_farm()
+
+func _compost_box() -> void:
+	var res: Dictionary = session.compost_add_carried(farm_id)
+	toast("Composted %d." % int(res["moved"]) if bool(res.get("ok", false)) else str(res.get("error", "")))
+	farm_sig = ""
+	refresh_farm()
+
+func _spread_fertilizer() -> void:
+	var n := 0
+	for plot in session.plots():
+		if bool(session.fertilize_plot(str(plot["id"])).get("ok", false)):
+			n += 1
+	toast("Fertilized %d plot%s." % [n, "" if n == 1 else "s"] if n > 0 else "Every plot is already fertilized or ripe.")
+	farm_sig = ""
+	refresh_farm()
 
 func _spirit_picker() -> void:
 	spirit_picker = Panel.new()
@@ -1572,6 +1874,7 @@ func refresh() -> void:
 	_refresh_spirit_picker()
 	refresh_storage()
 	refresh_gather()
+	refresh_farm()
 
 func _refresh_build() -> void:
 	var show_build: bool = world.build_mode
@@ -1868,6 +2171,7 @@ func _catalog() -> void:
 	catalog_tab_buttons["restock"] = _catalog_tab_button(tabs, "Goods", "restock")
 	catalog_tab_buttons["shelves"] = _catalog_tab_button(tabs, "Display", "shelves")
 	catalog_tab_buttons["furniture"] = _catalog_tab_button(tabs, "Furniture", "furniture")
+	catalog_tab_buttons["farming"] = _catalog_tab_button(tabs, "Farming", "farming")
 	var close := _small("Close", func() -> void: catalog.visible = false)
 	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	close.offset_left = -108
@@ -1915,6 +2219,8 @@ func _paint_catalog_tabs() -> void:
 		catalog_blurb.text = "Goods. These arrive in a box. Carry it to a shelf and unload it."
 	elif catalog_tab == "shelves":
 		catalog_blurb.text = "Display. These hold goods, and stock sits on the boards."
+	elif catalog_tab == "farming":
+		catalog_blurb.text = "Farming. Carry the box through the otherworld door and set it down in the meadow."
 	else:
 		catalog_blurb.text = "Furniture. Counters and fittings. Display is its own tab."
 
@@ -1947,6 +2253,9 @@ func _refresh_catalog() -> void:
 			catalog_grid.add_child(_catalog_card(str(kind)))
 		if shelves.is_empty():
 			catalog_grid.add_child(_line("No shelves to order yet."))
+	elif catalog_tab == "farming":
+		for kind in session.farm_kinds():
+			catalog_grid.add_child(_catalog_card(str(kind)))
 	else:
 		var kinds: Array = session.furniture_kinds()
 		for kind in kinds:
@@ -1978,6 +2287,16 @@ func _catalog_card(kind: String) -> Panel:
 	price.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
+	if spec.has("blurb"):
+		card.custom_minimum_size = Vector2(176, 236)
+		box.custom_minimum_size = Vector2(160, 224)
+		var about := Label.new()
+		about.text = str(spec["blurb"])
+		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		about.custom_minimum_size = Vector2(160, 0)
+		about.add_theme_font_size_override("font_size", 13)
+		about.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
+		box.add_child(about)
 	var qty := SpinBox.new()
 	qty.min_value = 1
 	qty.max_value = 20

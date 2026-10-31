@@ -87,6 +87,10 @@ func _paint(img: Image, key: String) -> void:
 			_road(img)
 		"research_desk":
 			_desk(img)
+		"crop_plot_small", "crop_plot_medium", "crop_plot_large":
+			_crop_bed(img)
+		"compost_bin":
+			_compost(img)
 		_:
 			_parcel(img, Color(0.5, 0.38, 0.24))
 
@@ -261,6 +265,21 @@ func _planter(img: Image) -> void:
 	_disc(img, 24, 28, 8, Color(0.28, 0.55, 0.28))
 	_disc(img, 36, 24, 10, Color(0.2, 0.48, 0.22))
 	_disc(img, 30, 18, 6, Color(0.72, 0.28, 0.32))
+
+func _crop_bed(img: Image) -> void:
+	_rect(img, 8, 30, 48, 22, Color(0.56, 0.38, 0.22))
+	_rect(img, 12, 34, 40, 14, Color(0.3, 0.2, 0.12))
+	for x in [18, 30, 42]:
+		_rect(img, x + 1, 22, 2, 12, Color(0.26, 0.5, 0.22))
+		_disc(img, x - 1, 22, 4, Color(0.34, 0.62, 0.28))
+		_disc(img, x + 5, 20, 4, Color(0.3, 0.56, 0.24))
+
+func _compost(img: Image) -> void:
+	_rect(img, 12, 14, 40, 38, Color(0.32, 0.22, 0.14))
+	for y in [16, 28, 40]:
+		_rect(img, 12, y, 40, 8, Color(0.6, 0.44, 0.26))
+	_disc(img, 24, 14, 5, Color(0.4, 0.58, 0.24))
+	_disc(img, 38, 13, 4, Color(0.7, 0.5, 0.2))
 
 func _sign(img: Image) -> void:
 	_rect(img, 30, 6, 4, 10, Color(0.4, 0.26, 0.14))

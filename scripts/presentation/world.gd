@@ -140,6 +140,12 @@ var kind_color := {
 	"forge": Color(0.6, 0.32, 0.16),
 	"alchemy": Color(0.28, 0.48, 0.42),
 	"workshop": Color(0.42, 0.32, 0.5),
+	"crop_plot_small": Color(0.42, 0.3, 0.2),
+	"crop_plot_medium": Color(0.42, 0.3, 0.2),
+	"crop_plot_large": Color(0.42, 0.3, 0.2),
+	"compost_bin": Color(0.5, 0.38, 0.24),
+	"fence": Color(0.62, 0.48, 0.3),
+	"scarecrow": Color(0.78, 0.66, 0.36),
 }
 
 var element_color := {
@@ -597,6 +603,10 @@ func _sync_pieces() -> void:
 		if piece.has("display"):
 			sig += ":" + _stock_bits("loc:" + str(piece["id"]))
 			sig += ":" + session.shelf_face(piece)
+		if piece.has("plot"):
+			sig += ":%s%d%s" % [str(piece["plot"].get("planted", "")), floori(session.plot_progress(piece) * 4.0), str(piece["plot"].get("fert", false))]
+		if piece.has("compost"):
+			sig += ":%d" % floori(_compost_fill(piece) * 4.0)
 	sig += "|" + str(session.selection)
 	if sig == piece_sig:
 		_pulse_door()
@@ -678,6 +688,22 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		mesh.visible = false
 		_build_stove(root, piece)
 		showed_holder = true
+	elif piece.has("plot"):
+		mesh.visible = false
+		_build_plot(root, piece)
+		showed_holder = true
+	elif piece.has("compost"):
+		mesh.visible = false
+		_build_compost(root, piece)
+		showed_holder = true
+	elif kind == "fence":
+		mesh.visible = false
+		_build_fence(root, piece)
+		showed_holder = true
+	elif kind == "scarecrow":
+		mesh.visible = false
+		_build_scarecrow(root)
+		showed_holder = true
 	var prop := "" if showed_holder else _prop_for(kind)
 	if prop != "" and _attach_glb(root, prop, float(piece["h"]), ""):
 		mesh.visible = false
@@ -700,6 +726,8 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	if not ["floor", "wall", "road", "stairs", "balcony", "roof"].has(kind):
 		var label := Label3D.new()
 		label.text = str(piece["name"])
+		if piece.has("plot"):
+			label.text += "\n" + plot_label(piece)
 		label.font_size = 28
 		label.position = Vector3(0, float(piece["h"]) + 0.35, 0)
 		label.modulate = Color(0.95, 0.91, 0.84)
@@ -1610,6 +1638,194 @@ func _planter_frame(root: Node3D) -> void:
 	beam.material_override = mat
 	root.add_child(beam)
 
+func _plain_mat(col: Color, rough: float = 0.9) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = rough
+	return mat
+
+func _add_shape(root: Node3D, mesh: Mesh, at: Vector3, mat: Material, scale := Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = at
+	mi.scale = scale
+	mi.material_override = mat
+	root.add_child(mi)
+	return mi
+
+func plot_label(piece: Dictionary) -> String:
+	var bed: Dictionary = piece["plot"]
+	match session.plot_stage(piece):
+		"empty":
+			return "empty"
+		"ripe":
+			return "%s ripe" % str(session.crop_spec(str(bed["planted"])).get("name", ""))
+	return "%s growing" % str(session.crop_spec(str(bed["planted"])).get("name", ""))
+
+func _plot_slots(n: int, w: float, d: float) -> Array:
+	var cols := 2 if n <= 4 else 4
+	var rows := maxi(1, ceili(float(n) / float(cols)))
+	if n <= 2:
+		rows = 1
+	var out: Array = []
+	for i in n:
+		var cx := i % cols
+		var cz := i / cols
+		var x := (float(cx) + 0.5) / float(cols) * w * 0.8 - w * 0.4
+		var z := (float(cz) + 0.5) / float(rows) * d * 0.8 - d * 0.4
+		out.append(Vector3(x, 0, z))
+	return out
+
+func _build_plot(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var d := float(piece["d"])
+	var bed: Dictionary = piece["plot"]
+	var fert := bool(bed.get("fert", false))
+	var soil := _mat_tex("soil", Vector3(w, d, 1.0), Color(0.62, 0.48, 0.36) if not fert else Color(0.42, 0.32, 0.24))
+	var dirt := BoxMesh.new()
+	dirt.size = Vector3(w - 0.12, 0.16, d - 0.12)
+	_add_shape(root, dirt, Vector3(0, 0.08, 0), soil)
+	var plank := _mat_tex("wood", Vector3.ONE, Color(0.6, 0.44, 0.28))
+	for side in [-1.0, 1.0]:
+		var long := BoxMesh.new()
+		long.size = Vector3(w, 0.22, 0.08)
+		_add_shape(root, long, Vector3(0, 0.11, side * (d * 0.5 - 0.04)), plank)
+		var short := BoxMesh.new()
+		short.size = Vector3(0.08, 0.22, d)
+		_add_shape(root, short, Vector3(side * (w * 0.5 - 0.04), 0.11, 0), plank)
+	if fert:
+		var speck := _plain_mat(Color(0.86, 0.82, 0.7))
+		var grain := SphereMesh.new()
+		grain.radius = 0.025
+		grain.height = 0.05
+		for i in 10:
+			var fx := (float((i * 37) % 17) / 17.0 - 0.5) * (w - 0.3)
+			var fz := (float((i * 53) % 13) / 13.0 - 0.5) * (d - 0.3)
+			_add_shape(root, grain, Vector3(fx, 0.17, fz), speck)
+	var planted := str(bed.get("planted", ""))
+	if planted == "":
+		var furrow := BoxMesh.new()
+		furrow.size = Vector3(w - 0.3, 0.03, 0.07)
+		var dark := _plain_mat(Color(0.26, 0.18, 0.12))
+		for z in [-d * 0.22, d * 0.22]:
+			_add_shape(root, furrow, Vector3(0, 0.17, z), dark)
+		return
+	var grow: float = session.plot_progress(piece)
+	var ripe: bool = session.plot_stage(piece) == "ripe"
+	var leaf := _plain_mat(Color(0.32, 0.6, 0.26))
+	var tone: Array = session.crop_spec(planted).get("color", [0.8, 0.7, 0.3])
+	var crop_mat := _plain_mat(Color(float(tone[0]), float(tone[1]), float(tone[2])), 0.7)
+	for spot in _plot_slots(int(bed["slots"]), w, d):
+		var at: Vector3 = spot + Vector3(0, 0.16, 0)
+		if not ripe:
+			var sprout := CylinderMesh.new()
+			sprout.top_radius = 0.02
+			sprout.bottom_radius = 0.05
+			sprout.height = 0.12 + 0.4 * grow
+			_add_shape(root, sprout, at + Vector3(0, sprout.height * 0.5, 0), leaf)
+			var bud := SphereMesh.new()
+			bud.radius = 0.05 + 0.09 * grow
+			bud.height = bud.radius * 1.2
+			_add_shape(root, bud, at + Vector3(0, sprout.height, 0), leaf)
+		elif planted == "pumpkin":
+			var gourd := SphereMesh.new()
+			gourd.radius = 0.2
+			gourd.height = 0.3
+			_add_shape(root, gourd, at + Vector3(0, 0.15, 0), crop_mat)
+			var stem := CylinderMesh.new()
+			stem.top_radius = 0.02
+			stem.bottom_radius = 0.03
+			stem.height = 0.1
+			_add_shape(root, stem, at + Vector3(0, 0.34, 0), leaf)
+			var vine := SphereMesh.new()
+			vine.radius = 0.12
+			vine.height = 0.08
+			_add_shape(root, vine, at + Vector3(0.18, 0.04, 0.1), leaf)
+		else:
+			var stalk := CylinderMesh.new()
+			stalk.top_radius = 0.012
+			stalk.bottom_radius = 0.018
+			stalk.height = 0.62
+			var head := CylinderMesh.new()
+			head.top_radius = 0.012
+			head.bottom_radius = 0.035
+			head.height = 0.16
+			for k in 5:
+				var ang := float(k) / 5.0 * TAU
+				var off := Vector3(cos(ang) * 0.09, 0, sin(ang) * 0.09)
+				_add_shape(root, stalk, at + off + Vector3(0, 0.31, 0), crop_mat)
+				_add_shape(root, head, at + off + Vector3(0, 0.68, 0), crop_mat)
+
+func _compost_fill(piece: Dictionary) -> float:
+	var cap := maxf(1.0, float(piece["compost"].get("capacity", 40)))
+	return clampf(float(session.ledger.total("loc:" + str(piece["id"]))) / cap, 0.0, 1.0)
+
+func _build_compost(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var d := float(piece["d"])
+	var h := float(piece["h"])
+	var slat := _mat_tex("wood", Vector3.ONE, Color(0.55, 0.4, 0.26))
+	for y in [0.15, 0.45, 0.75]:
+		for side in [-1.0, 1.0]:
+			var long := BoxMesh.new()
+			long.size = Vector3(w, 0.2, 0.06)
+			_add_shape(root, long, Vector3(0, y, side * (d * 0.5 - 0.03)), slat)
+			var short := BoxMesh.new()
+			short.size = Vector3(0.06, 0.2, d)
+			_add_shape(root, short, Vector3(side * (w * 0.5 - 0.03), y, 0), slat)
+	var post := BoxMesh.new()
+	post.size = Vector3(0.1, h, 0.1)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_add_shape(root, post, Vector3(sx * (w * 0.5 - 0.05), h * 0.5, sz * (d * 0.5 - 0.05)), slat)
+	var fill := _compost_fill(piece)
+	var heap := BoxMesh.new()
+	heap.size = Vector3(w - 0.14, 0.06 + (h - 0.2) * fill, d - 0.14)
+	_add_shape(root, heap, Vector3(0, heap.size.y * 0.5, 0), _mat_tex("soil", Vector3.ONE, Color(0.38, 0.28, 0.18)))
+	if fill > 0.05:
+		var scrap := SphereMesh.new()
+		scrap.radius = 0.07
+		scrap.height = 0.06
+		var green := _plain_mat(Color(0.4, 0.55, 0.24))
+		for i in 4:
+			_add_shape(root, scrap, Vector3((float(i % 2) - 0.5) * w * 0.4, heap.size.y, (float(i / 2) - 0.5) * d * 0.4), green)
+
+func _build_fence(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var h := float(piece["h"])
+	var wood := _mat_tex("wood", Vector3.ONE, Color(0.66, 0.5, 0.32))
+	var post := BoxMesh.new()
+	post.size = Vector3(0.1, h, 0.1)
+	for x in [-w * 0.5 + 0.05, 0.0, w * 0.5 - 0.05]:
+		_add_shape(root, post, Vector3(x, h * 0.5, 0), wood)
+	var rail := BoxMesh.new()
+	rail.size = Vector3(w, 0.08, 0.05)
+	for y in [h * 0.38, h * 0.78]:
+		_add_shape(root, rail, Vector3(0, y, 0), wood)
+
+func _build_scarecrow(root: Node3D) -> void:
+	var wood := _mat_tex("wood", Vector3.ONE, Color(0.55, 0.4, 0.26))
+	var straw := _plain_mat(Color(0.86, 0.74, 0.4))
+	var cloth := _plain_mat(Color(0.48, 0.3, 0.42))
+	var pole := BoxMesh.new()
+	pole.size = Vector3(0.08, 1.7, 0.08)
+	_add_shape(root, pole, Vector3(0, 0.85, 0), wood)
+	var arm := BoxMesh.new()
+	arm.size = Vector3(1.0, 0.07, 0.07)
+	_add_shape(root, arm, Vector3(0, 1.28, 0), wood)
+	var coat := BoxMesh.new()
+	coat.size = Vector3(0.42, 0.55, 0.22)
+	_add_shape(root, coat, Vector3(0, 1.1, 0), cloth)
+	var head := SphereMesh.new()
+	head.radius = 0.16
+	head.height = 0.32
+	_add_shape(root, head, Vector3(0, 1.55, 0), straw)
+	var hat := CylinderMesh.new()
+	hat.top_radius = 0.02
+	hat.bottom_radius = 0.24
+	hat.height = 0.24
+	_add_shape(root, hat, Vector3(0, 1.78, 0), _plain_mat(Color(0.3, 0.22, 0.14)))
+
 func _sync_exhibits() -> void:
 	if exhibit_dog == null:
 		return
@@ -2341,6 +2557,14 @@ func _resolve_pick(pick: Dictionary, ground: Vector3) -> void:
 	if kind == "stove":
 		hud.open_stove(str(pick["piece"]["id"]))
 		return
+	if kind == "farm":
+		var carrying: Dictionary = session.get_delivery(session.carried_box) if session.carried_box != "" else {}
+		if carrying.is_empty() or str(carrying.get("kind", "")) == "stock":
+			if here.distance_to(pick["piece"]["pos"]) > 8.0:
+				hud.toast("Move closer to the %s." % str(pick["piece"]["name"]).to_lower())
+			else:
+				hud.open_farm(str(pick["piece"]["id"]))
+			return
 	if session.carried_box == "":
 		if kind == "box":
 			var box: Dictionary = pick["box"]
@@ -2412,6 +2636,8 @@ func _pick_along(origin: Vector3, dir: Vector3) -> Dictionary:
 			tag = "storage"
 		elif piece.has("stove"):
 			tag = "stove"
+		elif piece.has("plot") or piece.has("compost"):
+			tag = "farm"
 		else:
 			continue
 		var t2 := _ray_piece(origin, dir, piece)

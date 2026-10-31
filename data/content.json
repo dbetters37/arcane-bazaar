@@ -259,6 +259,28 @@
         "resource"
       ]
     },
+    "wheat": {
+      "name": "Wheat",
+      "cat": "resource",
+      "value": 2,
+      "xp": 0,
+      "tags": [
+        "crop",
+        "grain",
+        "resource"
+      ]
+    },
+    "pumpkin": {
+      "name": "Pumpkin",
+      "cat": "resource",
+      "value": 3,
+      "xp": 0,
+      "tags": [
+        "crop",
+        "fruit",
+        "resource"
+      ]
+    },
     "plank": {
       "name": "Plank",
       "cat": "material",
@@ -326,6 +348,16 @@
       "xp": 1,
       "tags": [
         "herb",
+        "material"
+      ]
+    },
+    "fertilizer": {
+      "name": "Fertilizer",
+      "cat": "material",
+      "value": 2,
+      "xp": 0,
+      "tags": [
+        "fertilizer",
         "material"
       ]
     },
@@ -624,6 +656,28 @@
           0.62,
           0.66,
           0.7
+        ]
+      }
+    },
+    "pumpkin_bread": {
+      "name": "Pumpkin Bread",
+      "cat": "product",
+      "value": 30,
+      "xp": 18,
+      "tags": [
+        "food",
+        "merchandise"
+      ],
+      "ingredients": {
+        "wheat": 1,
+        "pumpkin": 1
+      },
+      "look": {
+        "shape": "pie",
+        "color": [
+          0.86,
+          0.5,
+          0.18
         ]
       }
     }
@@ -1819,6 +1873,96 @@
       "areas": [
         "shop"
       ]
+    },
+    "crop_plot_small": {
+      "name": "Small crop plot",
+      "cost": 8,
+      "blocks": false,
+      "plot": true,
+      "slots": 2,
+      "farm": true,
+      "w": 1.2,
+      "d": 1.2,
+      "h": 0.25,
+      "areas": [
+        "meadow"
+      ],
+      "blurb": "Room for 2 plants. Grows wheat or pumpkins."
+    },
+    "crop_plot_medium": {
+      "name": "Medium crop plot",
+      "cost": 16,
+      "blocks": false,
+      "plot": true,
+      "slots": 4,
+      "farm": true,
+      "w": 2.0,
+      "d": 2.0,
+      "h": 0.25,
+      "areas": [
+        "meadow"
+      ],
+      "blurb": "Room for 4 plants."
+    },
+    "crop_plot_large": {
+      "name": "Large crop plot",
+      "cost": 30,
+      "blocks": false,
+      "plot": true,
+      "slots": 8,
+      "farm": true,
+      "w": 3.0,
+      "d": 2.0,
+      "h": 0.25,
+      "areas": [
+        "meadow"
+      ],
+      "blurb": "Room for 8 plants."
+    },
+    "compost_bin": {
+      "name": "Compost bin",
+      "cost": 14,
+      "blocks": true,
+      "compost": true,
+      "capacity": 40,
+      "farm": true,
+      "w": 1.2,
+      "d": 1.0,
+      "h": 1.0,
+      "areas": [
+        "meadow"
+      ],
+      "blurb": "Plants and food rot into fertilizer overnight."
+    },
+    "fence": {
+      "name": "Fence",
+      "cost": 2,
+      "blocks": true,
+      "farm": true,
+      "w": 2.0,
+      "d": 0.2,
+      "h": 0.8,
+      "areas": [
+        "meadow",
+        "forest",
+        "grove"
+      ],
+      "blurb": "Keeps the rows tidy."
+    },
+    "scarecrow": {
+      "name": "Scarecrow",
+      "cost": 6,
+      "blocks": false,
+      "farm": true,
+      "w": 0.6,
+      "d": 0.6,
+      "h": 1.9,
+      "areas": [
+        "meadow",
+        "forest",
+        "grove"
+      ],
+      "blurb": "Keeps watch over the crops."
     }
   },
   "components": {
@@ -2386,6 +2530,11 @@
       "time": 5.5,
       "ready": true,
       "blurb": "Polish a Stone and hang it on braided Cattail."
+    },
+    "pumpkin_bread": {
+      "time": 6.0,
+      "ready": true,
+      "blurb": "Bake Wheat and a Pumpkin from the crop plots into a loaf."
     }
   },
   "skills": {
@@ -2421,7 +2570,7 @@
     },
     "farming": {
       "name": "Farming",
-      "blurb": "Tending crops in planted beds. Farming work is coming.",
+      "blurb": "Planting, harvesting and fertilizing the crop plots. Higher levels get more out of fertilizer.",
       "base": 1.2
     },
     "dancing": {
@@ -2529,5 +2678,48 @@
     "umibozu": {
       "health": 3
     }
+  },
+  "farming": {
+    "crops": {
+      "wheat": {
+        "name": "Wheat",
+        "grow": 240,
+        "yield": 2,
+        "seed_cost": 1,
+        "color": [
+          0.86,
+          0.74,
+          0.36
+        ]
+      },
+      "pumpkin": {
+        "name": "Pumpkin",
+        "grow": 420,
+        "yield": 1,
+        "seed_cost": 2,
+        "color": [
+          0.92,
+          0.52,
+          0.16
+        ]
+      }
+    },
+    "organic_tags": [
+      "herb",
+      "flower",
+      "grass",
+      "fern",
+      "fruit",
+      "vine",
+      "bark",
+      "moss",
+      "reed",
+      "root",
+      "crop",
+      "food"
+    ],
+    "per_fertilizer": 2,
+    "fertilizer_min": 1.25,
+    "fertilizer_max": 2.0
   }
 }

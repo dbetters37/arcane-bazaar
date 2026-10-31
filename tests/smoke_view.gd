@@ -87,6 +87,38 @@ func _go() -> void:
 		print("SMOKE_FAIL furniture tab ", furniture_names)
 		quit(1)
 		return
+	if not await _press(world, "Farming"):
+		print("SMOKE_FAIL Farming tab")
+		quit(1)
+		return
+	var farm_names := _label_texts(world.hud.catalog_grid)
+	if not farm_names.has("Small crop plot") or not farm_names.has("Medium crop plot") or not farm_names.has("Large crop plot") or not farm_names.has("Compost bin") or farm_names.has("Shelf"):
+		print("SMOKE_FAIL farming tab ", farm_names)
+		quit(1)
+		return
+	var plot_res: Dictionary = {}
+	for at in [Vector3(-5, 0, 4), Vector3(5, 0, 4), Vector3(-5, 0, -4), Vector3(5, 0, -4)]:
+		plot_res = world.session.place_piece("crop_plot_medium", "meadow", at)
+		if bool(plot_res["ok"]):
+			break
+	if not bool(plot_res.get("ok", false)):
+		print("SMOKE_FAIL plot placement ", plot_res)
+		quit(1)
+		return
+	world.session.plant_plot(str(plot_res["id"]), "pumpkin")
+	world.session.get_piece(str(plot_res["id"]))["plot"]["ripe"] = true
+	world.session.view_area = "meadow"
+	world.hud.open_farm(str(plot_res["id"]))
+	await process_frame
+	var plot_text := "\n".join(_label_texts(world.hud.farm_box))
+	world.session.view_area = "shop"
+	if plot_text.find("Pumpkin is ripe") < 0 or plot_text.find("Farmer") < 0:
+		print("SMOKE_FAIL plot panel ", plot_text, " visible ", world.hud.farm_panel.visible, " kids ", world.hud.farm_box.get_child_count(), " area ", world.session.get_piece(str(plot_res["id"])).get("area"))
+		quit(1)
+		return
+	world.hud.close_farm()
+	if not world.hud.catalog.visible:
+		world.hud._toggle_catalog()
 	if not await _press(world, "Goods"):
 		print("SMOKE_FAIL Goods tab")
 		quit(1)
