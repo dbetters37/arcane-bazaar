@@ -631,7 +631,7 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "piece_%s" % piece["id"]
 	var pos: Vector3 = piece["pos"]
-	root.position = pos + Vector3(0, float(piece.get("perch", 0.0)), 0)
+	root.position = pos + Vector3(0, float(piece.get("perch", 0.0)) + _ground_under(piece), 0)
 	root.rotation.y = float(piece["rot"]) * PI * 0.5
 	var mesh := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -736,6 +736,23 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		label.pixel_size = 0.004
 		root.add_child(label)
 	return root
+
+# Outdoor ground rolls, so fittings sit on the highest point under them
+# instead of sinking into a rise.
+func _ground_under(piece: Dictionary) -> float:
+	var area := str(piece.get("area", ""))
+	if area == "shop" or area == "expedition" or _floorish_kind(str(piece["kind"])) or str(piece["kind"]) in ["sanctuary", "impossible_door"]:
+		return 0.0
+	var pos: Vector3 = piece["pos"]
+	var hw := float(piece["w"]) * 0.5
+	var hd := float(piece["d"]) * 0.5
+	var top := _height(area, pos.x, pos.z)
+	for corner in [Vector2(-hw, -hd), Vector2(hw, -hd), Vector2(-hw, hd), Vector2(hw, hd)]:
+		top = maxf(top, _height(area, pos.x + corner.x, pos.z + corner.y))
+	return maxf(0.0, top)
+
+func _floorish_kind(kind: String) -> bool:
+	return kind in ["floor", "road", "roof", "balcony"]
 
 func _tex(name: String) -> Texture2D:
 	if surface_textures.has(name):
