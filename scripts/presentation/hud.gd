@@ -2292,16 +2292,12 @@ func _refresh_catalog() -> void:
 func _catalog_card(kind: String) -> Panel:
 	var spec: Dictionary = session.content["pieces"][kind]
 	var card := _order_card()
-	card.custom_minimum_size = Vector2(176, 196)
+	card.custom_minimum_size = Vector2(176, 256)
 	var box := VBoxContainer.new()
 	box.position = Vector2(8, 6)
-	box.custom_minimum_size = Vector2(160, 184)
+	box.custom_minimum_size = Vector2(160, 244)
 	card.add_child(box)
-	var swatch := FixtureSwatch.new()
-	swatch.tint = world.piece_color(kind)
-	swatch.size3 = Vector3(float(spec.get("w", 1)), float(spec.get("h", 1)), float(spec.get("d", 1)))
-	swatch.custom_minimum_size = Vector2(160, 44)
-	box.add_child(swatch)
+	box.add_child(_thumb_frame(world.piece_thumb(kind)))
 	var title_label := Label.new()
 	title_label.text = str(spec["name"])
 	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2313,8 +2309,8 @@ func _catalog_card(kind: String) -> Panel:
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
 	if spec.has("blurb"):
-		card.custom_minimum_size = Vector2(176, 236)
-		box.custom_minimum_size = Vector2(160, 224)
+		card.custom_minimum_size = Vector2(176, 296)
+		box.custom_minimum_size = Vector2(160, 284)
 		var about := Label.new()
 		about.text = str(spec["blurb"])
 		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2333,18 +2329,13 @@ func _catalog_card(kind: String) -> Panel:
 
 func _seed_card(crop: String) -> Panel:
 	var spec: Dictionary = session.crop_spec(crop)
-	var tint: Array = spec.get("color", [0.6, 0.6, 0.4])
 	var card := _order_card()
-	card.custom_minimum_size = Vector2(176, 236)
+	card.custom_minimum_size = Vector2(176, 296)
 	var box := VBoxContainer.new()
 	box.position = Vector2(8, 6)
-	box.custom_minimum_size = Vector2(160, 224)
+	box.custom_minimum_size = Vector2(160, 284)
 	card.add_child(box)
-	var swatch := FixtureSwatch.new()
-	swatch.tint = Color(float(tint[0]), float(tint[1]), float(tint[2]))
-	swatch.size3 = Vector3(0.5, 0.7, 0.12)
-	swatch.custom_minimum_size = Vector2(160, 44)
-	box.add_child(swatch)
+	box.add_child(_thumb_frame(world.crop_thumb(crop)))
 	var title_label := Label.new()
 	title_label.text = "%s seeds" % spec["name"]
 	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2379,6 +2370,23 @@ func _buy_seeds(crop: String, qty: SpinBox) -> void:
 	else:
 		toast(str(res.get("error", "cannot buy")))
 
+func _thumb_frame(tex: Texture2D) -> PanelContainer:
+	var frame := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.3, 0.26, 0.22, 1)
+	style.set_corner_radius_all(4)
+	frame.add_theme_stylebox_override("panel", style)
+	frame.custom_minimum_size = Vector2(160, 100)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pic := TextureRect.new()
+	pic.texture = tex
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.custom_minimum_size = Vector2(160, 100)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(pic)
+	return frame
+
 func _order_card() -> Panel:
 	var card := Panel.new()
 	var style := StyleBoxFlat.new()
@@ -2390,16 +2398,12 @@ func _order_card() -> Panel:
 func _stock_card(item: String) -> Panel:
 	var spec: Dictionary = session.content["items"][item]
 	var card := _order_card()
-	card.custom_minimum_size = Vector2(176, 196)
+	card.custom_minimum_size = Vector2(176, 256)
 	var box := VBoxContainer.new()
 	box.position = Vector2(8, 6)
-	box.custom_minimum_size = Vector2(160, 184)
+	box.custom_minimum_size = Vector2(160, 244)
 	card.add_child(box)
-	var swatch := FixtureSwatch.new()
-	swatch.tint = Color(0.62, 0.45, 0.24)
-	swatch.size3 = Vector3(0.7, 0.7, 0.7)
-	swatch.custom_minimum_size = Vector2(160, 44)
-	box.add_child(swatch)
+	box.add_child(_thumb_frame(world.good_thumb(item)))
 	var title_label := Label.new()
 	title_label.text = str(spec["name"])
 	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2540,29 +2544,6 @@ func _refresh_report() -> void:
 	box.add_child(_small("Close", func() -> void: report_panel.visible = false))
 	report_panel.size = Vector2(420, 220 + (24 if walked > 0 else 0) + (26 if not gone.is_empty() else 0))
 	report_panel.visible = true
-
-class FixtureSwatch extends Control:
-	var tint := Color(0.55, 0.4, 0.25)
-	var size3 := Vector3(1, 1, 1)
-
-	func _ready() -> void:
-		if custom_minimum_size.y < 8.0:
-			custom_minimum_size = Vector2(160, 64)
-
-	func _draw() -> void:
-		var origin := Vector2(size.x * 0.5, size.y * 0.82)
-		var sx := clampf(size3.x, 0.25, 3.2) * 18.0
-		var sy := clampf(size3.z, 0.25, 3.2) * 12.0
-		var sh := clampf(size3.y, 0.15, 3.2) * 26.0
-		var floor_l := origin + Vector2(-sx, -sy * 0.35)
-		var floor_r := origin + Vector2(sx, -sy * 0.35)
-		var floor_b := origin + Vector2(0, sy * 0.15)
-		var floor_t := origin + Vector2(0, -sy)
-		draw_colored_polygon(PackedVector2Array([floor_b, floor_r, floor_t, floor_l]), tint.darkened(0.45))
-		var top := Vector2(0, -sh)
-		draw_colored_polygon(PackedVector2Array([floor_b, floor_r, floor_r + top, floor_b + top]), tint)
-		draw_colored_polygon(PackedVector2Array([floor_b, floor_l, floor_l + top, floor_b + top]), tint.darkened(0.22))
-		draw_colored_polygon(PackedVector2Array([floor_b + top, floor_l + top, floor_t + top, floor_r + top]), tint.lightened(0.22))
 
 class MoveStick extends Control:
 	const PAD := 193.6 # 176 grown by 10 percent

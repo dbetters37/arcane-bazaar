@@ -156,6 +156,9 @@ var element_color := {
 	"shadow": Color(0.38, 0.3, 0.5),
 }
 
+var thumbs := {}
+var thumb_root: Node
+
 func _ready() -> void:
 	session = Game.session
 	focus = session.player_pos
@@ -2272,6 +2275,96 @@ func _aabb_under(node: Node, xform: Transform3D) -> Dictionary:
 		else:
 			box = box.merge(child_box)
 	return {"found": found, "box": box}
+
+# Order menu pictures: the same models the world builds, rendered once into a
+# small offscreen view and cached by key.
+func piece_thumb(kind: String) -> Texture2D:
+	return _thumb("piece:" + kind, _preview_piece.bind(kind, ""))
+
+func good_thumb(item: String) -> Texture2D:
+	return _thumb("good:" + item, _preview_good.bind(item))
+
+func crop_thumb(crop: String) -> Texture2D:
+	return _thumb("crop:" + crop, _preview_piece.bind("crop_plot_small", crop))
+
+func _preview_piece(kind: String, crop: String) -> Node3D:
+	var spec: Dictionary = session.content["pieces"][kind]
+	var piece := {
+		"id": "thumb_" + kind,
+		"kind": kind,
+		"name": str(spec.get("name", kind)),
+		"area": "shop",
+		"pos": Vector3.ZERO,
+		"rot": 0,
+		"floor": 0,
+		"w": float(spec.get("w", 1)),
+		"d": float(spec.get("d", 1)),
+		"h": float(spec.get("h", 1)),
+		"blocks": false,
+	}
+	if spec.has("stove"):
+		piece["stove"] = {"recipe": "healing_potion", "keep": 0, "made": 0}
+	if spec.has("plot"):
+		piece["plot"] = {"slots": int(spec.get("slots", 2)), "crop": crop, "planted": crop, "days": 0, "tended": true, "dry": 0, "ripe": crop != "", "left": 0, "fert": false}
+	if spec.has("compost"):
+		piece["compost"] = {"capacity": int(spec.get("capacity", 40)), "made": 0}
+	var node := _piece_node(piece)
+	node.position = Vector3.ZERO
+	node.rotation = Vector3.ZERO
+	for child in node.get_children():
+		if child is Label3D or child is CollisionObject3D:
+			child.free()
+	return node
+
+func _preview_good(item: String) -> Node3D:
+	var root := Node3D.new()
+	_add_good(root, {"kind": "display"}, item, Vector3.ZERO, 0)
+	return root
+
+func _thumb(key: String, build: Callable) -> Texture2D:
+	if thumbs.has(key):
+		return thumbs[key]
+	if thumb_root == null:
+		thumb_root = Node.new()
+		thumb_root.name = "thumbs"
+		add_child(thumb_root)
+	var vp := SubViewport.new()
+	vp.size = Vector2i(320, 200)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_2X
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	thumb_root.add_child(vp)
+	var we := WorldEnvironment.new()
+	var look := Environment.new()
+	look.background_mode = Environment.BG_CLEAR_COLOR
+	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	look.ambient_light_color = Color(0.7, 0.7, 0.72)
+	look.ambient_light_energy = 0.9
+	we.environment = look
+	vp.add_child(we)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-42, 28, 0)
+	light.light_energy = 1.1
+	vp.add_child(light)
+	var model: Node3D = build.call()
+	vp.add_child(model)
+	var measured: Dictionary = _aabb_under(model, model.transform)
+	var box: AABB = measured["box"] if bool(measured["found"]) else AABB(Vector3(-0.5, 0, -0.5), Vector3.ONE)
+	var shot := Camera3D.new()
+	shot.fov = 30.0
+	vp.add_child(shot)
+	var center := box.get_center()
+	var radius := maxf(box.size.length() * 0.5, 0.05)
+	var dir := Vector3(0.5, 0.55, 1.0).normalized()
+	var dist := radius / sin(deg_to_rad(shot.fov * 0.5)) * 0.82
+	shot.near = maxf(0.01, dist - radius * 2.0)
+	shot.far = dist + radius * 3.0
+	shot.look_at_from_position(center + dir * dist, center, Vector3.UP)
+	shot.current = true
+	var tex := vp.get_texture()
+	thumbs[key] = tex
+	return tex
 
 func _set_label(root: Node3D, text: String) -> void:
 	var label := root.get_node_or_null("tag")

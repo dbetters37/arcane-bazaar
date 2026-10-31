@@ -1887,7 +1887,7 @@
       "areas": [
         "meadow"
       ],
-      "blurb": "Room for 2 plants. Grows wheat or pumpkins."
+      "blurb": "Room for 2 plants."
     },
     "crop_plot_medium": {
       "name": "Medium crop plot",

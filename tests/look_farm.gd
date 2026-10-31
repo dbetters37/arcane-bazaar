@@ -87,6 +87,10 @@ func _go() -> void:
 	world.hud._select_catalog_tab("seeds")
 	world.hud.refresh()
 	await _shot("/tmp/farm_seeds.png")
+	for tab in ["restock", "shelves", "furniture"]:
+		world.hud._select_catalog_tab(tab)
+		world.hud.refresh()
+		await _shot("/tmp/order_%s.png" % tab)
 	quit(0)
 
 func _shot(path: String) -> void:
