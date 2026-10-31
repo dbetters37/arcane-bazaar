@@ -292,9 +292,11 @@ func _play(delta: float) -> void:
 		else:
 			session.toggle_selection(str(res["id"]), false)
 	elif Game.just("attack") and not _typing():
-		if _over_ui():
+		# Left click is bound to attack too. A click on any menu button belongs to
+		# that button; only the on-screen Attack button means attack.
+		if bool(Game.touch_edge.get("attack", false)):
 			_attack_button()
-		else:
+		elif not _over_ui():
 			_pointer_use(get_viewport().get_mouse_position())
 	if Input.is_action_just_pressed("look") and build_mode and not _over_ui():
 		var picked := _nearest_piece(_ground_hit(), 2.2)
