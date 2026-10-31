@@ -1110,7 +1110,6 @@ func _remember_shelf(session_script) -> void:
 	var loc: String = "loc:" + shop.shelf_id
 	expect(shop.ledger.remove(loc, "wooden_charm", 4), "the charms are sold off the shelf")
 	expect(shop.ledger.count(loc, "wooden_charm") == 0, "the shelf ledger is empty of charms")
-	shop._unboard(shelf, "wooden_charm", 4)
 	shop._ensure_boards(shelf)
 	var boards: Array = shelf["display"]["boards"]
 	expect(str(boards[0]["item"]) == "wooden_charm" and int(boards[0]["qty"]) == 0, "an empty board remembers the charms")
@@ -1599,6 +1598,7 @@ func _spirit_skills(session_script) -> void:
 	_tending(session_script)
 	_unlocks(session_script)
 	_disappointed(session_script)
+	_sale_unshelves(session_script)
 
 func _meadow_spot(shop, kind: String, tries: Array) -> String:
 	for at in tries:
@@ -1865,6 +1865,41 @@ func _disappointed(session_script) -> void:
 	shop.ledger.add("loc:" + shop.shelf_id, "healing_potion", 4)
 	var other := {"item": "healing_potion", "tags": ["potion"]}
 	expect(shop._wanted_item(other) == "healing_potion", "a customer heading for an item that vanished names that item")
+
+func _sale_unshelves(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	for piece in shop.pieces:
+		if piece.has("display"):
+			shop.ledger.locations.erase("loc:" + str(piece["id"]))
+	var shelf: Dictionary = shop.get_piece(shop.shelf_id)
+	shop.ledger.add("loc:" + shop.shelf_id, "healing_potion", 6)
+	var drawn := func() -> int:
+		shop.shelf_face(shelf)
+		var n := 0
+		for board in shelf["display"]["boards"]:
+			if str(board.get("item", "")) == "healing_potion":
+				n += int(board.get("qty", 0))
+		return n
+	expect(drawn.call() == 6, "six potions are drawn on the shelf (%d)" % drawn.call())
+	shop.start_day()
+	shop.spawn_cd = 999.0
+	shop.spawn_test_customer()
+	var c: Dictionary = shop.customers.back()
+	var picked := -1
+	for _i in 800:
+		shop.spawn_cd = 999.0
+		shop.tick(0.1)
+		if picked < 0 and not (c.get("basket", []) as Array).is_empty():
+			picked = drawn.call()
+		if str(c["phase"]) == "leave":
+			break
+	expect(picked == 5, "the potion leaves the shelf when the customer picks it up (%d)" % picked)
+	expect(shop.ledger.count("loc:" + shop.shelf_id, "healing_potion") == 5, "the sale takes it out of stock")
+	var in_hands: int = shop._in_hand(shop.shelf_id, "healing_potion")
+	expect(drawn.call() == 5 - in_hands, "after checkout the shelf shows stock minus baskets (%d, %d in hands)" % [drawn.call(), in_hands])
+	var tops: Array = shop.board_tops("shelf", 1.6)
+	expect(float(tops[0]) > float(tops[tops.size() - 1]), "the first stock goes on the top board, at eye level")
 
 func _shelf_fronts(session_script) -> void:
 	var shop = session_script.new()
@@ -2219,14 +2254,16 @@ func _walkouts(session_script) -> void:
 	var board: Dictionary = shelf["display"]["boards"][0]
 	board["item"] = "healing_potion"
 	board["qty"] = 1
-	shop._unboard(shelf, "healing_potion", 1)
+	shop._ensure_boards(shelf)
+	shop._check_sold_out("healing_potion")
 	var told := false
 	for line in shop.messages:
 		if str(line).contains("out of Healing Potion"):
 			told = true
 	expect(told and shop.day_sold_out == ["healing_potion"], "selling the last one on display announces it")
 	board["qty"] = 1
-	shop._unboard(shelf, "healing_potion", 1)
+	shop._ensure_boards(shelf)
+	shop._check_sold_out("healing_potion")
 	expect(shop.day_sold_out.size() == 1, "a sell-out is announced once a day")
 	shop.end_day()
 	var report: Dictionary = shop.day_reports.back()

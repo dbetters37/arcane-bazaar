@@ -987,10 +987,10 @@ func _slot_world(piece: Dictionary, local: Vector3) -> Vector3:
 func _good_height(piece: Dictionary) -> float:
 	var kind := str(piece["kind"])
 	if kind == "short_shelf":
-		return 0.16
+		return 0.24
 	if kind == "display":
 		return 0.28
-	return 0.16
+	return 0.26
 
 func _add_good(root: Node3D, piece: Dictionary, item: String, at: Vector3, index: int) -> void:
 	var holder := Node3D.new()

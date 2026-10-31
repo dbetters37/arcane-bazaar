@@ -955,13 +955,15 @@ func _nav_stamp(piece: Dictionary) -> Dictionary:
 	return piece
 
 func board_tops(kind: String, h: float) -> Array:
+	# Measured from the upward faces of the shelf models, so goods stand on the wood instead of inside it.
+	# Highest board first: the first stock goes at eye level, where a sale is easy to see.
 	var fractions: Array = [0.96]
 	if kind == "short_shelf":
-		fractions = [0.30, 0.62]
+		fractions = [0.54, 0.08]
 	elif kind == "shelf":
-		fractions = [0.26, 0.46, 0.66]
+		fractions = [0.68, 0.35, 0.07]
 	elif kind == "display":
-		fractions = [0.94]
+		fractions = [1.0]
 	var tops: Array = []
 	for fraction in fractions:
 		tops.append(h * float(fraction))
@@ -5194,23 +5196,6 @@ func _shelf_full_reason(piece: Dictionary, item: String) -> String:
 			return "That shelf of %s is full." % str(content["items"].get(item, {}).get("name", item))
 	return "Each shelf already holds something else."
 
-func _unboard(piece: Dictionary, item: String, qty: int) -> void:
-	if not piece.has("display") or qty <= 0:
-		return
-	_ensure_boards(piece)
-	var left := qty
-	for board in piece["display"]["boards"]:
-		if str(board.get("item", "")) != item:
-			continue
-		var take := mini(left, int(board.get("qty", 0)))
-		board["qty"] = int(board.get("qty", 0)) - take
-		left -= take
-		if int(board.get("qty", 0)) <= 0 and int(board.get("pending", 0)) <= 0:
-			board["qty"] = 0
-		if left <= 0:
-			break
-	_check_sold_out(item)
-
 func on_display(item: String) -> int:
 	var n := 0
 	for piece in pieces:
@@ -6014,6 +5999,7 @@ func _complete_sale(c: Dictionary) -> void:
 	var total := 0
 	var xp := 0
 	var names: Array = []
+	var touched: Array = []
 	for line in c.get("basket", []):
 		var piece := get_piece(str(line["display_id"]))
 		var item := str(line["item"])
@@ -6025,7 +6011,7 @@ func _complete_sale(c: Dictionary) -> void:
 			removed += 1
 		if removed <= 0:
 			continue
-		_unboard(piece, item, removed)
+		touched.append([piece, item])
 		var price := int(line["price"])
 		total += price * removed
 		var spec: Dictionary = content["items"].get(_base(item), {})
@@ -6036,6 +6022,10 @@ func _complete_sale(c: Dictionary) -> void:
 		if sales.size() > 40:
 			sales.pop_front()
 	_release_hold(c)
+	# The boards already stopped drawing what was in the basket, so they follow the ledger now.
+	for pair in touched:
+		_ensure_boards(pair[0])
+		_check_sold_out(str(pair[1]))
 	if total <= 0:
 		_leave_disappointed(c)
 		c["gone"] = false
