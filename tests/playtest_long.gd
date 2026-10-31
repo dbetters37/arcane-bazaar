@@ -27,6 +27,9 @@ var day_tally := {}
 var run := {"spawned": 0, "paid": 0, "walkouts": 0, "angry": 0, "stuck_w": 0, "boxes": 0, "box_gold": 0, "noshop": 0}
 var ten := {}
 var msg_kinds := {}
+var farm_ids: Array = []
+var farmer_id := ""
+var hand_tended := 0
 
 func _init() -> void:
 	call_deferred("_run")
@@ -70,6 +73,7 @@ func _run() -> void:
 			for c in shop.customers:
 				print("   LINGER %s phase %s pos (%.1f,%.1f) dest (%.1f,%.1f) path %d patience %.0f basket %d gone %s" % [c["id"], c["phase"], c["pos"].x, c["pos"].z, c["dest"].x, c["dest"].z, (c.get("path", []) as Array).size(), float(c["patience"]), (c.get("basket", []) as Array).size(), c.get("gone")])
 		_report(day)
+		_farm_report(day)
 		if day % 10 == 0:
 			_ten_report(day)
 			_reset_ten()
@@ -159,6 +163,13 @@ func _hire() -> void:
 			var res: Dictionary = shop.send_forager(str(w["id"]), "healing_potion", 24)
 			if not bool(res.get("ok", false)):
 				_note("forager refused: %s" % res.get("error", ""))
+		elif pick not in PICKS and farmer_id == "" and not farm_ids.is_empty():
+			var fres: Dictionary = shop.assign_farmer(str(w["id"]))
+			if bool(fres.get("ok", false)):
+				farmer_id = str(w["id"])
+				print("FARMER %s" % w["name"])
+			else:
+				_note("farmer refused: %s" % fres.get("error", ""))
 		elif pick == "kappa":
 			var res2: Dictionary = shop.assign_cook(str(w["id"]), str(shop.stoves()[0]["id"]))
 			if not bool(res2.get("ok", false)):
@@ -182,6 +193,7 @@ func _morning(day: int) -> void:
 			for i in (row[2] as Array).size():
 				piece["display"]["boards"][i]["item"] = str(row[2][i])
 			print("BUILD day %d %s for %s" % [day, row[0], row[2]])
+	_farm_morning(day)
 	var restocker: bool = not shop.get_worker_by_spirit("oni").is_empty()
 	for shelf_id in plan.keys():
 		var piece: Dictionary = shop.get_piece(str(shelf_id))
@@ -204,6 +216,69 @@ func _morning(day: int) -> void:
 			if not restocker:
 				_hand_stock(piece, i, item)
 	shop.tick(3.0)
+
+func _farm_morning(day: int) -> void:
+	if OS.get_environment("LONG_FARM") == "":
+		return
+	if farm_ids.is_empty() and day >= 2:
+		var spots: Array = []
+		for x in [-6, -3, 0, 3, 6]:
+			for z in [-6, -3, 3, 6]:
+				spots.append(Vector3(x, 0, z))
+		for kind in ["crop_plot_medium", "crop_plot_medium", "crop_plot_large", "compost_bin"]:
+			for at in spots:
+				var res: Dictionary = shop.place_piece(kind, "meadow", at)
+				if bool(res.get("ok", false)):
+					spots.erase(at)
+					if kind != "compost_bin":
+						farm_ids.append(str(res["id"]))
+					break
+		print("FARM BUILT day %d plots %d gold %d" % [day, farm_ids.size(), shop.ledger.gold])
+		var crops := ["wheat", "pumpkin", "brambleberry"]
+		for i in farm_ids.size():
+			shop.set_plot_crop(str(farm_ids[i]), crops[i % crops.size()])
+		if farmer_id == "":
+			for w in shop.workers:
+				if str(w.get("role", "")) == "" and str(w["spirit_id"]) not in PICKS and str(w["spirit_id"]) != "kitsune":
+					if bool(shop.assign_farmer(str(w["id"])).get("ok", false)):
+						farmer_id = str(w["id"])
+						print("FARMER %s" % w["name"])
+						break
+	if farm_ids.is_empty():
+		return
+	for id in farm_ids:
+		var plot: Dictionary = shop.get_piece(str(id))
+		var crop := str(plot["plot"]["crop"])
+		if shop.seed_count(crop) < shop.seeds_needed(plot) * 2 and shop.ledger.gold > shop.packet_price(crop) + 200:
+			shop.buy_seeds(crop, 2)
+		if farmer_id == "":
+			if shop.plot_stage(plot) == "ripe":
+				shop.harvest_plot(str(id))
+			if shop.plot_stage(plot) == "empty":
+				shop.plant_plot(str(id))
+			elif shop.needs_tending(plot) and OS.get_environment("LONG_NO_HAND") == "":
+				shop.tend_plot(str(id))
+				hand_tended += 1
+	if shop.fertilizer_count() > 0:
+		for id in farm_ids:
+			shop.fertilize_plot(str(id))
+	var cands: Array = shop.compost_candidates()
+	var bins: Array = shop.compost_bins()
+	if not bins.is_empty():
+		for row in cands:
+			if str(row["item"]) in ["herb", "wildflower", "sweetgrass"] and int(row["qty"]) > 12:
+				shop.compost_add(str(bins[0]["id"]), str(row["item"]), int(row["qty"]) - 12)
+
+func _farm_report(day: int) -> void:
+	if farm_ids.is_empty():
+		return
+	var bits: Array = []
+	for id in farm_ids:
+		var plot: Dictionary = shop.get_piece(str(id))
+		var bed: Dictionary = plot["plot"]
+		bits.append("%s:%s d%d dry%d%s" % [bed["crop"], shop.plot_stage(plot), int(bed.get("days", 0)), int(bed.get("dry", 0)), " F" if bool(bed.get("fert", false)) else ""])
+	var fw: Dictionary = shop.get_worker(farmer_id) if farmer_id != "" else {}
+	print("FARM day %d | %s | harvested %s lost %d | seeds %s | fert %d | farmer %s %s lvl %d | hand-tended %d" % [day, ", ".join(bits), shop.stats.get("harvested", {}), int(shop.stats.get("crops_lost", 0)), shop.seeds, shop.fertilizer_count(), fw.get("name", "-"), fw.get("farm", {}), shop.skill_level(fw, "farming") if not fw.is_empty() else 0, hand_tended])
 
 func _hand_stock(piece: Dictionary, board_i: int, item: String) -> void:
 	shop.tick(2.0)
