@@ -1552,6 +1552,7 @@ func _spirit_skills(session_script) -> void:
 	_recipe_tiers(session_script)
 	_shelf_fronts(session_script)
 	_farming(session_script)
+	_tending(session_script)
 
 func _meadow_spot(shop, kind: String, tries: Array) -> String:
 	for at in tries:
@@ -1595,7 +1596,11 @@ func _farming(session_script) -> void:
 	expect(not bool(shop.harvest_plot(small_id)["ok"]), "an unripe plot can't be harvested")
 	for _i in 250:
 		shop.tick(1.0)
-	expect(shop.plot_stage(small) == "ripe", "wheat ripens during the day")
+	expect(shop.plot_stage(small) == "growing", "crops don't ripen during the day")
+	shop.start_day()
+	shop.end_day()
+	shop.start_day()
+	expect(shop.plot_stage(small) == "ripe", "wheat planted and tended ripens after one night")
 	var before: int = shop.chest_count("wheat")
 	var picked: Dictionary = shop.harvest_plot(small_id)
 	expect(bool(picked["ok"]) and shop.chest_count("wheat") - before == 4 and shop.plot_stage(small) == "empty", "a ripe small plot of wheat gives 4 wheat to the shop chest")
@@ -1653,6 +1658,68 @@ func _farming(session_script) -> void:
 	herb_bed["plot"]["planted"] = ""
 	herb_bed["plot"]["ripe"] = false
 	expect(bool(shop.plant_plot(small_id, "herb")["ok"]) and shop.plot_stage(herb_bed) == "growing", "meadow herbs can be planted in a plot")
+
+func _tending(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.earn(5000)
+	var spots: Array = []
+	for x in [-6, -3, 0, 3, 6]:
+		for z in [-6, -3, 3, 6]:
+			spots.append(Vector3(x, 0, z))
+	var a_id := _meadow_spot(shop, "crop_plot_small", spots)
+	var b_id := _meadow_spot(shop, "crop_plot_small", spots)
+	var a: Dictionary = shop.get_piece(a_id)
+	var b: Dictionary = shop.get_piece(b_id)
+	expect(shop.crop_days("wheat") == 1 and shop.crop_days("pumpkin") == 2 and shop.crop_days("mushroom") == 3, "crops take one to three days to grow")
+	var all_in_range := true
+	for crop in shop.crop_ids():
+		all_in_range = all_in_range and shop.crop_days(str(crop)) >= 1 and shop.crop_days(str(crop)) <= 3
+	expect(all_in_range, "every seed takes between one and three days")
+	shop.buy_seeds("pumpkin")
+	shop.plant_plot(a_id, "pumpkin")
+	shop.plant_plot(b_id, "pumpkin")
+	expect(not shop.needs_tending(a) and not bool(shop.tend_plot(a_id)["ok"]), "planting counts as that day's tending")
+	shop.start_day()
+	shop.end_day()
+	shop.start_day()
+	expect(shop.plot_stage(a) == "growing" and int(a["plot"]["days"]) == 1 and shop.needs_tending(a), "a pumpkin grows a day overnight and needs tending again")
+	expect(bool(shop.tend_plot(a_id)["ok"]) and not shop.needs_tending(a), "the player can tend a plot by hand")
+	shop.end_day()
+	shop.start_day()
+	expect(shop.plot_stage(a) == "ripe", "the tended pumpkin is ripe after its second day")
+	expect(shop.plot_stage(b) == "growing" and int(b["plot"]["days"]) == 1 and int(b["plot"]["dry"]) == 1, "an untended plot doesn't grow and starts wilting")
+	var seeds_before: int = shop.seed_count("pumpkin")
+	shop.end_day()
+	shop.start_day()
+	expect(shop.plot_stage(b) == "empty" and shop.seed_count("pumpkin") == seeds_before and int(shop.stats.get("crops_lost", 0)) == 1, "a crop left untended two days in a row dies and its seeds are lost")
+	var died := false
+	for line in shop.messages:
+		died = died or str(line).contains("died")
+	expect(died, "the morning message says the crop died")
+	shop.harvest_plot(a_id)
+	shop.plant_plot(a_id, "pumpkin")
+	shop.plant_plot(b_id, "pumpkin")
+	shop.end_day()
+	shop.start_day()
+	var farmer: Dictionary = shop.get_worker_by_spirit("kitsune")
+	shop.set_spirit_job(str(farmer["id"]), "farm")
+	var saw_label := false
+	for _i in 400:
+		shop.spawn_cd = 999.0
+		shop.tick(0.5)
+		saw_label = saw_label or str(farmer.get("label", "")).contains("tend")
+		if not shop.needs_tending(a) and not shop.needs_tending(b):
+			break
+	expect(not shop.needs_tending(a) and not shop.needs_tending(b) and saw_label, "the farmer tends every growing plot each day")
+	expect(int(farmer["farm"].get("tended", 0)) == 2, "the farmer counts the plots tended")
+	shop.end_day()
+	shop.start_day()
+	expect(shop.plot_stage(a) == "ripe" and shop.plot_stage(b) == "ripe", "with a farmer tending them both pumpkins ripen")
+	var old := {"id": "p_old", "kind": "crop_plot_small", "area": "meadow", "pos": {"x": 40, "y": 0, "z": 40}, "plot": {"slots": 2, "crop": "wheat", "planted": "wheat", "grow_t": 30.0, "ripe": false, "left": 0, "fert": false}}
+	shop._restore_piece(old)
+	var moved: Dictionary = shop.get_piece("p_old")
+	expect(not moved.is_empty() and not moved["plot"].has("grow_t") and int(moved["plot"]["days"]) == 0 and bool(moved["plot"]["tended"]), "plots from older saves switch to daily tending without losing the crop")
 
 func _shelf_fronts(session_script) -> void:
 	var shop = session_script.new()

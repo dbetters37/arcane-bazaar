@@ -35,9 +35,11 @@ func _go() -> void:
 	for crop in shop.seed_kinds():
 		shop.buy_seeds(str(crop), 3)
 	shop.plant_plot(str(plots[0]["id"]), "pumpkin")
-	plots[0]["plot"]["grow_t"] = 60.0
+	plots[0]["plot"]["days"] = 1
+	plots[0]["plot"]["tended"] = false
+	plots[0]["plot"]["dry"] = 1
 	shop.plant_plot(str(plots[1]["id"]), "wheat")
-	plots[1]["plot"]["grow_t"] = 160.0
+	plots[1]["plot"]["tended"] = false
 	shop.plant_plot(str(plots[2]["id"]), "brambleberry")
 	plots[2]["plot"]["ripe"] = true
 	plots[2]["plot"]["fert"] = true
@@ -71,7 +73,7 @@ func _go() -> void:
 	world.cam.global_position = mid + Vector3(2.5, 2.4, -3.0)
 	world.cam.look_at(base + Vector3(2.5, 0.3, 1.2), Vector3.UP)
 	await _shot("/tmp/farm_close.png")
-	world.hud.open_farm(str(plots[2]["id"]))
+	world.hud.open_farm(str(plots[0]["id"]))
 	world.hud.refresh()
 	await _shot("/tmp/farm_plot_panel.png")
 	world.hud.open_farm(str(bin["id"]))

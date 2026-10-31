@@ -804,6 +804,7 @@ func refresh_farm() -> void:
 		bits.append(session.plot_stage(piece))
 		bits.append(str(piece["plot"].get("crop", "")))
 		bits.append(str(piece["plot"].get("fert", false)))
+		bits.append("%s:%s:%s" % [piece["plot"].get("days", 0), piece["plot"].get("tended", false), piece["plot"].get("dry", 0)])
 		bits.append(session.fertilizer_count() > 0)
 		bits.append(str(session.seeds))
 		for w in session.workers:
@@ -843,11 +844,8 @@ func _wrap(label: Label) -> Label:
 	label.custom_minimum_size = Vector2(560, 0)
 	return label
 
-func _game_hours(real_seconds: float) -> String:
-	var hours := real_seconds * float(session.content["economy"].get("clock_scale", 48)) / 3600.0
-	if hours < 1.0:
-		return "under an hour"
-	return "about %d hour%s" % [roundi(hours), "" if roundi(hours) == 1 else "s"]
+func _days_text(n: int) -> String:
+	return "%d day%s" % [n, "" if n == 1 else "s"]
 
 func _plot_status_text(plot: Dictionary) -> String:
 	var bed: Dictionary = plot["plot"]
@@ -858,8 +856,16 @@ func _plot_status_text(plot: Dictionary) -> String:
 		lines.append("Nothing planted. Next crop: %s." % str(pick.get("name", "none")))
 	elif stage == "growing":
 		var spec: Dictionary = session.crop_spec(str(bed["planted"]))
-		var left := float(spec.get("grow", 240)) - float(bed.get("grow_t", 0.0))
-		lines.append("%s growing, %d%%. Ripe in %s, or by morning." % [str(spec.get("name", "")), roundi(session.plot_progress(plot) * 100.0), _game_hours(left)])
+		var total: int = session.crop_days(str(bed["planted"]))
+		var done := int(bed.get("days", 0))
+		var tended := bool(bed.get("tended", false))
+		lines.append("%s growing, %d of %s tended." % [str(spec.get("name", "")), done, _days_text(total)])
+		if tended:
+			lines.append("Tended today. %s" % ("Ripe tomorrow morning." if done + 1 >= total else "It grows another day tonight."))
+		elif int(bed.get("dry", 0)) > 0:
+			lines.append("Wilting. Nobody tended it yesterday, and it dies tonight unless someone tends it today.")
+		else:
+			lines.append("Not tended today. It won't grow tonight, and two days without tending kills it.")
 	else:
 		var spec: Dictionary = session.crop_spec(str(bed["planted"]))
 		var due := int(bed.get("left", 0))
@@ -872,7 +878,7 @@ func _plot_status_text(plot: Dictionary) -> String:
 		lines.append("Not fertilized. %d fertilizer ready." % session.fertilizer_count())
 	var tenders: Array = session.farmers()
 	if tenders.is_empty():
-		lines.append("No farmer. Plant and pick by hand, or make a spirit the farmer below.")
+		lines.append("No farmer. Tend it by hand every day, or make a spirit the farmer below.")
 	else:
 		for w in tenders:
 			lines.append("%s, Farming %d  ·  %s" % [w["name"], session.skill_level(w, "farming"), session.forage_status(w)])
@@ -881,7 +887,7 @@ func _plot_status_text(plot: Dictionary) -> String:
 func _build_plot_panel(plot: Dictionary) -> void:
 	var bed: Dictionary = plot["plot"]
 	_farm_head("%s  ·  %d plants" % [str(plot.get("name", "Crop plot")), int(bed["slots"])])
-	farm_box.add_child(_wrap(_caption("Farmers plant the chosen crop, spread fertilizer from the compost bin and carry the harvest to the shop chest. Fertilizer gives 25% more at Farming 1, rising to double at Farming 99.")))
+	farm_box.add_child(_wrap(_caption("Crops only grow on days someone tends them, and a crop left untended two days in a row dies with its seeds. Farmers tend every plot each day, plant the chosen crop, spread fertilizer from the compost bin and carry the harvest to the shop chest. Fertilizer gives 25% more at Farming 1, rising to double at Farming 99.")))
 	farm_status = _wrap(Label.new())
 	farm_status.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
 	farm_box.add_child(farm_status)
@@ -895,7 +901,7 @@ func _build_plot_panel(plot: Dictionary) -> void:
 	for crop in session.crop_ids():
 		var cid := str(crop)
 		var spec: Dictionary = session.crop_spec(cid)
-		var text := "%s  ·  %d in the tin\n%d a harvest  ·  ripe in %s" % [str(spec["name"]), session.seed_count(cid), int(bed["slots"]) * int(spec.get("yield", 1)), _game_hours(float(spec.get("grow", 240)))]
+		var text := "%s  ·  %d in the tin\n%d a harvest  ·  ripe in %s" % [str(spec["name"]), session.seed_count(cid), int(bed["slots"]) * int(spec.get("yield", 1)), _days_text(session.crop_days(cid))]
 		var b := _small(text, _pick_plot_crop.bind(cid))
 		b.custom_minimum_size = Vector2(270, 64)
 		b.toggle_mode = true
@@ -908,11 +914,13 @@ func _build_plot_panel(plot: Dictionary) -> void:
 	var need: int = session.seeds_needed(plot)
 	var plant := _small("Plant (%d seeds)" % need, _plot_action.bind("plant"))
 	plant.disabled = stage != "empty" or not session.is_crop(current) or session.seed_count(current) < need
+	var tend := _small("Tend", _plot_action.bind("tend"))
+	tend.disabled = not session.needs_tending(plot)
 	var pick := _small("Harvest", _plot_action.bind("harvest"))
 	pick.disabled = stage != "ripe"
 	var feed := _small("Fertilize", _plot_action.bind("fertilize"))
 	feed.disabled = stage == "ripe" or bool(bed.get("fert", false)) or session.fertilizer_count() <= 0
-	for b in [plant, pick, feed]:
+	for b in [plant, tend, pick, feed]:
 		(b as Button).custom_minimum_size = Vector2(150, 48)
 		acts.add_child(b)
 	farm_box.add_child(acts)
@@ -957,6 +965,10 @@ func _plot_action(what: String) -> void:
 			res = session.plant_plot(farm_id)
 			if bool(res.get("ok", false)):
 				toast("Planted %d seeds from the seed tin." % int(res.get("used", 0)))
+		"tend":
+			res = session.tend_plot(farm_id)
+			if bool(res.get("ok", false)):
+				toast("Tended. It grows another day tonight.")
 		"harvest":
 			res = session.harvest_plot(farm_id)
 			if bool(res.get("ok", false)):
@@ -2230,7 +2242,7 @@ func _paint_catalog_tabs() -> void:
 	elif catalog_tab == "farming":
 		catalog_blurb.text = "Farming. Carry the box through the otherworld door and set it down in the meadow."
 	elif catalog_tab == "seeds":
-		catalog_blurb.text = "Seeds. Packets go straight into the seed tin. Each plot square takes one seed."
+		catalog_blurb.text = "Seeds. Packets go into the seed tin. Each plot square takes one seed. Crops need tending every day."
 	else:
 		catalog_blurb.text = "Furniture. Counters and fittings. Display is its own tab."
 
@@ -2343,7 +2355,7 @@ func _seed_card(crop: String) -> Panel:
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
 	var about := Label.new()
-	about.text = "In the tin: %d\n%d a square  ·  ripe in %s" % [session.seed_count(crop), int(spec.get("yield", 1)), _game_hours(float(spec.get("grow", 240)))]
+	about.text = "In the tin: %d\n%d a square  ·  ripe in %s" % [session.seed_count(crop), int(spec.get("yield", 1)), _days_text(session.crop_days(crop))]
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.custom_minimum_size = Vector2(160, 0)
 	about.add_theme_font_size_override("font_size", 13)

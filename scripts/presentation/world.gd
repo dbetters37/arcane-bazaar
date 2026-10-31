@@ -604,7 +604,7 @@ func _sync_pieces() -> void:
 			sig += ":" + _stock_bits("loc:" + str(piece["id"]))
 			sig += ":" + session.shelf_face(piece)
 		if piece.has("plot"):
-			sig += ":%s%d%s" % [str(piece["plot"].get("planted", "")), floori(session.plot_progress(piece) * 4.0), str(piece["plot"].get("fert", false))]
+			sig += ":%s%d%s%d" % [str(piece["plot"].get("planted", "")), floori(session.plot_progress(piece) * 4.0), str(piece["plot"].get("fert", false)), int(piece["plot"].get("dry", 0)) * 2 + int(bool(piece["plot"].get("tended", false)))]
 		if piece.has("compost"):
 			sig += ":%d" % floori(_compost_fill(piece) * 4.0)
 	sig += "|" + str(session.selection)
@@ -1677,7 +1677,12 @@ func plot_label(piece: Dictionary) -> String:
 			return "empty"
 		"ripe":
 			return "%s ripe" % str(session.crop_spec(str(bed["planted"])).get("name", ""))
-	return "%s growing" % str(session.crop_spec(str(bed["planted"])).get("name", ""))
+	var name := str(session.crop_spec(str(bed["planted"])).get("name", ""))
+	if bool(bed.get("tended", false)):
+		return "%s growing" % name
+	if int(bed.get("dry", 0)) > 0:
+		return "%s wilting, tend it" % name
+	return "%s needs tending" % name
 
 func _plot_slots(n: int, w: float, d: float) -> Array:
 	var cols := 2 if n <= 4 else 4
@@ -1729,7 +1734,8 @@ func _build_plot(root: Node3D, piece: Dictionary) -> void:
 		return
 	var grow: float = session.plot_progress(piece)
 	var ripe: bool = session.plot_stage(piece) == "ripe"
-	var leaf := _plain_mat(Color(0.32, 0.6, 0.26))
+	var wilting := int(bed.get("dry", 0)) > 0 and not ripe
+	var leaf := _plain_mat(Color(0.55, 0.47, 0.24) if wilting else Color(0.32, 0.6, 0.26))
 	var tone: Array = session.crop_spec(planted).get("color", [0.8, 0.7, 0.3])
 	var crop_mat := _plain_mat(Color(float(tone[0]), float(tone[1]), float(tone[2])), 0.7)
 	for spot in _plot_slots(int(bed["slots"]), w, d):

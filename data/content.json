@@ -2683,7 +2683,7 @@
     "crops": {
       "wheat": {
         "name": "Wheat",
-        "grow": 240,
+        "days": 1,
         "yield": 2,
         "seed_cost": 1,
         "color": [
@@ -2694,7 +2694,7 @@
       },
       "pumpkin": {
         "name": "Pumpkin",
-        "grow": 420,
+        "days": 2,
         "yield": 1,
         "seed_cost": 2,
         "color": [
@@ -2705,7 +2705,7 @@
       },
       "herb": {
         "name": "Meadow Herb",
-        "grow": 200,
+        "days": 1,
         "yield": 1,
         "seed_cost": 1,
         "color": [
@@ -2716,7 +2716,7 @@
       },
       "wildflower": {
         "name": "Wildflower",
-        "grow": 200,
+        "days": 2,
         "yield": 1,
         "seed_cost": 1,
         "color": [
@@ -2727,7 +2727,7 @@
       },
       "sweetgrass": {
         "name": "Sweetgrass",
-        "grow": 160,
+        "days": 1,
         "yield": 1,
         "seed_cost": 1,
         "color": [
@@ -2738,7 +2738,7 @@
       },
       "brambleberry": {
         "name": "Brambleberry",
-        "grow": 300,
+        "days": 2,
         "yield": 2,
         "seed_cost": 2,
         "color": [
@@ -2749,7 +2749,7 @@
       },
       "mushroom": {
         "name": "Whisper Mushroom",
-        "grow": 360,
+        "days": 3,
         "yield": 1,
         "seed_cost": 3,
         "color": [
@@ -2775,6 +2775,7 @@
     ],
     "per_fertilizer": 2,
     "fertilizer_min": 1.25,
-    "fertilizer_max": 2.0
+    "fertilizer_max": 2.0,
+    "dies_after": 2
   }
 }

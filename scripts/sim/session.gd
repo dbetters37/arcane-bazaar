@@ -403,7 +403,7 @@ func _spawn(kind: String, area: String, pos: Vector3, rot: int, floor: int, free
 		piece["stove"] = {"recipe": "healing_potion", "keep": COOK_KEEP, "made": 0}
 	if spec.has("plot"):
 		var first: Array = crop_ids()
-		piece["plot"] = {"slots": int(spec.get("slots", 2)), "crop": str(first[0]) if not first.is_empty() else "", "planted": "", "grow_t": 0.0, "ripe": false, "left": 0, "fert": false}
+		piece["plot"] = {"slots": int(spec.get("slots", 2)), "crop": str(first[0]) if not first.is_empty() else "", "planted": "", "days": 0, "tended": false, "dry": 0, "ripe": false, "left": 0, "fert": false}
 	if spec.has("compost"):
 		piece["compost"] = {"capacity": int(spec["capacity"]), "made": 0}
 		ledger.set_capacity("loc:" + piece["id"], int(spec["capacity"]))
@@ -893,6 +893,11 @@ func _restore_piece(snap: Dictionary) -> void:
 		ledger.set_capacity("loc:" + str(piece["id"]), int(piece["storage"]["capacity"]))
 	if piece.has("compost"):
 		ledger.set_capacity("loc:" + str(piece["id"]), int(piece["compost"]["capacity"]))
+	if piece.has("plot") and not piece["plot"].has("days"):
+		piece["plot"].erase("grow_t")
+		piece["plot"]["days"] = 0
+		piece["plot"]["tended"] = str(piece["plot"].get("planted", "")) != ""
+		piece["plot"]["dry"] = 0
 	if piece.has("display"):
 		_ensure_boards(piece)
 	if piece.has("station"):
@@ -1153,7 +1158,6 @@ func _regen(dt: float) -> void:
 		if float(plant["regen_t"]) >= float(plant["regen"]):
 			plant["regen_t"] = 0.0
 			plant["amount"] = int(plant["amount"]) + 1
-	_grow_plots(dt)
 
 # --- spirits / workforce ---------------------------------------------------
 
@@ -1242,7 +1246,7 @@ const JOB_MENU := [
 	{"id": "restock", "name": "Restocker", "hint": "Carries boxes to shelves that need stock."},
 	{"id": "forage", "name": "Gatherer", "hint": "Gathers ingredients through the otherworld door."},
 	{"id": "cook", "name": "Cook", "hint": "Cooks at the kitchen stove."},
-	{"id": "farm", "name": "Farmer", "hint": "Plants, fertilizes and harvests the crop plots in the meadow."},
+	{"id": "farm", "name": "Farmer", "hint": "Tends the crop plots in the meadow every day so they grow, and plants, fertilizes and harvests them."},
 	{"id": "harvest", "name": "Harvester", "hint": "Harvests wood and herbs in the meadow."},
 	{"id": "mine", "name": "Miner", "hint": "Mines stone and ore in the meadow."},
 	{"id": "haul", "name": "Hauler", "hint": "Moves goods between storage and stations."},
@@ -1493,7 +1497,7 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 			w["work_t"] = 0.0
 		elif kind == "fetch_ingredients":
 			_arrive_fetch_ingredients(w)
-		elif kind in ["farm_harvest", "farm_plant", "farm_fertilize"]:
+		elif kind in ["farm_harvest", "farm_plant", "farm_fertilize", "farm_tend"]:
 			w["phase"] = "farm"
 			w["work_t"] = 0.0
 		elif kind == "farm_fetch":
@@ -3055,8 +3059,28 @@ func plot_progress(plot: Dictionary) -> float:
 		return 0.0
 	if bool(bed.get("ripe", false)):
 		return 1.0
-	var grow := maxf(1.0, float(crop_spec(str(bed["planted"])).get("grow", 240)))
-	return clampf(float(bed.get("grow_t", 0.0)) / grow, 0.0, 1.0)
+	var done := float(bed.get("days", 0)) + (0.5 if bool(bed.get("tended", false)) else 0.0)
+	return clampf(done / float(crop_days(str(bed["planted"]))), 0.0, 0.99)
+
+func crop_days(crop: String) -> int:
+	return maxi(1, int(crop_spec(crop).get("days", 1)))
+
+func dies_after() -> int:
+	return maxi(1, int(content.get("farming", {}).get("dies_after", 2)))
+
+func needs_tending(plot: Dictionary) -> bool:
+	return plot_stage(plot) == "growing" and not bool(plot["plot"].get("tended", false))
+
+func tend_plot(plot_id: String) -> Dictionary:
+	var plot := get_piece(plot_id)
+	if plot.is_empty() or not plot.has("plot"):
+		return {"ok": false, "error": "That is not a crop plot."}
+	if plot_stage(plot) != "growing":
+		return {"ok": false, "error": "Nothing is growing there to tend."}
+	if bool(plot["plot"].get("tended", false)):
+		return {"ok": false, "error": "That plot has been tended today."}
+	plot["plot"]["tended"] = true
+	return {"ok": true, "error": ""}
 
 func plot_yield(plot: Dictionary, level: int) -> int:
 	var bed: Dictionary = plot["plot"]
@@ -3091,7 +3115,9 @@ func plant_plot(plot_id: String, crop: String = "") -> Dictionary:
 	seeds[crop] = seed_count(crop) - need
 	bed["crop"] = crop
 	bed["planted"] = crop
-	bed["grow_t"] = 0.0
+	bed["days"] = 0
+	bed["tended"] = true
+	bed["dry"] = 0
 	bed["ripe"] = false
 	bed["left"] = 0
 	return {"ok": true, "used": need, "error": ""}
@@ -3122,7 +3148,9 @@ func harvest_plot(plot_id: String) -> Dictionary:
 func _clear_plot(plot: Dictionary) -> void:
 	var bed: Dictionary = plot["plot"]
 	bed["planted"] = ""
-	bed["grow_t"] = 0.0
+	bed["days"] = 0
+	bed["tended"] = false
+	bed["dry"] = 0
 	bed["ripe"] = false
 	bed["left"] = 0
 	bed["fert"] = false
@@ -3223,12 +3251,34 @@ func take_fertilizer(bin_id: String) -> Dictionary:
 	var moved := ledger.transfer(loc, "loc:" + str(chest["id"]), "fertilizer", have)
 	return {"ok": moved > 0, "qty": moved, "error": "" if moved > 0 else "The shop chests are full."}
 
+# A growing plot only advances on a day someone tended it. Left untended for
+# dies_after days in a row, the crop dies and its seeds are gone.
 func _farm_overnight() -> void:
 	var ripened := 0
+	var wilted: Array = []
+	var died: Array = []
 	for plot in plots():
-		if plot_stage(plot) == "growing":
-			plot["plot"]["ripe"] = true
-			ripened += 1
+		var bed: Dictionary = plot["plot"]
+		if plot_stage(plot) != "growing":
+			bed["tended"] = false
+			continue
+		var crop := str(bed["planted"])
+		if bool(bed.get("tended", false)):
+			bed["days"] = int(bed.get("days", 0)) + 1
+			bed["dry"] = 0
+			if int(bed["days"]) >= crop_days(crop):
+				bed["ripe"] = true
+				ripened += 1
+		else:
+			bed["dry"] = int(bed.get("dry", 0)) + 1
+			var name := str(crop_spec(crop).get("name", crop))
+			if int(bed["dry"]) >= dies_after():
+				stats["crops_lost"] = int(stats.get("crops_lost", 0)) + 1
+				_clear_plot(plot)
+				died.append(name)
+			else:
+				wilted.append(name)
+		bed["tended"] = false
 	var per := maxi(1, int(content.get("farming", {}).get("per_fertilizer", 2)))
 	var rotted := 0
 	var made := 0
@@ -3257,15 +3307,10 @@ func _farm_overnight() -> void:
 		_post("Overnight the compost rotted %d scraps into %d fertilizer." % [rotted, made])
 	if ripened > 0:
 		_post("%d crop plot%s ripened overnight." % [ripened, "" if ripened == 1 else "s"])
-
-func _grow_plots(dt: float) -> void:
-	for plot in plots():
-		var bed: Dictionary = plot["plot"]
-		if plot_stage(plot) != "growing":
-			continue
-		bed["grow_t"] = float(bed.get("grow_t", 0.0)) + dt
-		if float(bed["grow_t"]) >= float(crop_spec(str(bed["planted"])).get("grow", 240)):
-			bed["ripe"] = true
+	if not wilted.is_empty():
+		_post("Nobody tended the %s yesterday, so %s wilting. Tend %s today or %s." % [", ".join(wilted), "it is" if wilted.size() == 1 else "they are", "it" if wilted.size() == 1 else "them", "it dies" if wilted.size() == 1 else "they die"])
+	if not died.is_empty():
+		_post("The %s died after going untended, and the seeds are lost." % ", ".join(died))
 
 func farmers() -> Array:
 	var out: Array = []
@@ -3338,6 +3383,8 @@ func _farm_pick(w: Dictionary, want: String) -> Dictionary:
 		match want:
 			"ripe":
 				ok = stage == "ripe"
+			"tend":
+				ok = needs_tending(plot)
 			"plant":
 				ok = stage == "empty" and is_crop(str(plot["plot"].get("crop", ""))) and seed_count(str(plot["plot"]["crop"])) >= seeds_needed(plot)
 			"fert":
@@ -3370,7 +3417,11 @@ func _farm_step(w: Dictionary) -> void:
 		if _forage_deposit(w):
 			w["job"] = "farm"
 			return
-	var plot := _farm_pick(w, "ripe")
+	var plot := _farm_pick(w, "tend")
+	if not plot.is_empty():
+		_farm_goto(w, "farm_tend", plot, "off to tend the %s" % str(crop_spec(str(plot["plot"]["planted"])).get("name", "crops")).to_lower())
+		return
+	plot = _farm_pick(w, "ripe")
 	if not plot.is_empty():
 		_farm_goto(w, "farm_harvest", plot, "off to harvest")
 		return
@@ -3402,7 +3453,7 @@ func _farm_step(w: Dictionary) -> void:
 	w["job"] = "farm"
 	w["phase"] = "idle"
 	w["task"] = {}
-	w["label"] = "no crop plots" if plots().is_empty() else "watching the crops grow"
+	w["label"] = "no crop plots" if plots().is_empty() else "the crops are tended for today"
 	for bed in plots():
 		var crop := str(bed["plot"].get("crop", ""))
 		if plot_stage(bed) == "empty" and is_crop(crop) and seed_count(crop) < seeds_needed(bed):
@@ -3429,6 +3480,8 @@ func _farm_seconds(w: Dictionary, kind: String, plot: Dictionary) -> float:
 		t = 0.6 * float(plot["plot"]["slots"])
 	elif kind == "farm_fertilize":
 		t = 1.2
+	elif kind == "farm_tend":
+		t = 0.5 * float(plot["plot"]["slots"])
 	return maxf(0.4, t / skill_factor(w, "farming"))
 
 func _do_farm(w: Dictionary, dt: float) -> void:
@@ -3442,11 +3495,11 @@ func _do_farm(w: Dictionary, dt: float) -> void:
 	var bed: Dictionary = plot["plot"]
 	var carry := "carry:" + str(w["id"])
 	var stage := plot_stage(plot)
-	if (kind == "farm_harvest" and stage != "ripe") or (kind == "farm_plant" and stage != "empty") or (kind == "farm_fertilize" and (stage == "ripe" or bool(bed.get("fert", false)))):
+	if (kind == "farm_harvest" and stage != "ripe") or (kind == "farm_plant" and stage != "empty") or (kind == "farm_fertilize" and (stage == "ripe" or bool(bed.get("fert", false)))) or (kind == "farm_tend" and not needs_tending(plot)):
 		w["phase"] = "idle"
 		w["task"] = {}
 		return
-	w["label"] = {"farm_harvest": "harvesting", "farm_plant": "planting", "farm_fertilize": "spreading fertilizer"}.get(kind, "farming")
+	w["label"] = {"farm_harvest": "harvesting", "farm_plant": "planting", "farm_fertilize": "spreading fertilizer", "farm_tend": "tending"}.get(kind, "farming")
 	w["work_t"] = float(w["work_t"]) + dt
 	w["progress_t"] = 0.0
 	if float(w["work_t"]) < _farm_seconds(w, kind, plot):
@@ -3454,6 +3507,12 @@ func _do_farm(w: Dictionary, dt: float) -> void:
 	w["work_t"] = 0.0
 	w["work_xp"] = int(w["work_xp"]) + 1
 	match kind:
+		"farm_tend":
+			bed["tended"] = true
+			w["farm"]["tended"] = int(w["farm"].get("tended", 0)) + 1
+			add_skill_xp(w, "farming", SKILL_XP_GATHER)
+			w["phase"] = "idle"
+			w["task"] = {}
 		"farm_plant":
 			if not bool(plant_plot(str(plot["id"])).get("ok", false)):
 				w["phase"] = "idle"
