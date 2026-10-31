@@ -4,7 +4,10 @@ var world
 var session
 var bar: Label
 var alerts: Label
+var alerts_box: PanelContainer
 var toast_label: Label
+const TOAST_SECONDS := 4.0
+var toast_left := 0.0
 var notebook: Panel
 var pages := {}
 var page_box: VBoxContainer
@@ -111,10 +114,19 @@ func setup(owner) -> void:
 	_farm_panel()
 	_profile_panel()
 	toast_label = Label.new()
-	toast_label.position = Vector2(24, 640)
+	toast_label.position = Vector2(24 + MoveStick.WIDE + 16, 640)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toast_label.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	toast_label.add_theme_color_override("font_color", Color(0.98, 0.86, 0.55))
 	toast_label.add_theme_font_size_override("font_size", 18)
+	var toast_style := StyleBoxFlat.new()
+	toast_style.bg_color = Color(0.11, 0.09, 0.08, 0.88)
+	toast_style.set_corner_radius_all(6)
+	toast_style.content_margin_left = 10
+	toast_style.content_margin_right = 10
+	toast_style.content_margin_top = 4
+	toast_style.content_margin_bottom = 4
+	toast_label.add_theme_stylebox_override("normal", toast_style)
+	toast_label.visible = false
 	add_child(toast_label)
 
 func _bar() -> void:
@@ -159,7 +171,8 @@ func _clock() -> void:
 	clock_label.offset_bottom = 88
 	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	clock_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	clock_label.add_theme_font_size_override("font_size", 22)
+	clock_label.add_theme_font_size_override("font_size", 19)
+	clock_label.add_theme_constant_override("line_spacing", -3)
 	clock_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	clock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(clock_label)
@@ -435,7 +448,7 @@ func _gather_card(w: Dictionary) -> Panel:
 	var out := str(w.get("role", "")) == "forage"
 	var defn: Dictionary = session.spirits[str(w["spirit_id"])]
 	var card := Panel.new()
-	card.custom_minimum_size = Vector2(340, 390)
+	card.custom_minimum_size = Vector2(440, 390)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.2, 0.16, 0.12, 1) if out else Color(0.16, 0.13, 0.11, 1)
 	style.border_color = Color(0.55, 0.78, 0.45) if out else Color(0.42, 0.34, 0.26)
@@ -472,11 +485,11 @@ func _gather_card(w: Dictionary) -> Panel:
 	for product in session.forage_products():
 		var pid := str(product)
 		var label := str(session.content["items"][pid]["name"])
-		var b := _small(label.replace("Crystal ", "").replace("Wooden ", "").replace("Healing ", "").replace("Spirit ", "").replace("Iron ", ""), _pick_gather.bind(wid, pid))
-		b.custom_minimum_size = Vector2(98, 40)
+		var b := _small(label, _pick_gather.bind(wid, pid))
+		b.custom_minimum_size = Vector2(128, 40)
 		b.toggle_mode = true
 		b.set_pressed_no_signal(pid == current)
-		b.modulate = Color(1.0, 0.94, 0.7) if pid == current else Color(0.72, 0.68, 0.62)
+		b.modulate = Color(1.0, 0.94, 0.7) if pid == current else Color(0.86, 0.82, 0.76)
 		b.tooltip_text = label
 		b.disabled = bool(w["suspended"])
 		picks.add_child(b)
@@ -1634,29 +1647,48 @@ func _press_shelf_return(board_i: int) -> void:
 	shelf_number_sig = ""
 
 func _alerts() -> void:
+	# The log sits on a dark backdrop that grows with the text, so it reads over a bright floor.
+	alerts_box = PanelContainer.new()
+	alerts_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	alerts_box.offset_left = -300
+	alerts_box.offset_top = 100
+	alerts_box.offset_right = -12
+	alerts_box.offset_bottom = 100
+	alerts_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	alerts_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var alert_style := StyleBoxFlat.new()
+	alert_style.bg_color = Color(0.11, 0.09, 0.08, 0.55)
+	alert_style.set_corner_radius_all(6)
+	alert_style.content_margin_left = 8
+	alert_style.content_margin_right = 8
+	alert_style.content_margin_top = 4
+	alert_style.content_margin_bottom = 4
+	alerts_box.add_theme_stylebox_override("panel", alert_style)
+	add_child(alerts_box)
 	alerts = Label.new()
-	alerts.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	alerts.offset_left = -300
-	alerts.offset_top = 100
-	alerts.offset_right = -12
-	alerts.offset_bottom = 280
+	alerts.custom_minimum_size.x = 272
 	alerts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	alerts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	alerts.max_lines_visible = 8
-	alerts.clip_text = true
-	alerts.clip_contents = true
 	alerts.add_theme_font_size_override("font_size", 15)
 	alerts.add_theme_constant_override("outline_size", 5)
 	alerts.add_theme_color_override("font_outline_color", Color(0.12, 0.08, 0.05, 0.9))
 	alerts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alerts.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
-	add_child(alerts)
+	alerts_box.add_child(alerts)
+
+func _dark_panel(panel: Control) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 1)
+	style.set_corner_radius_all(8)
+	panel.add_theme_stylebox_override("panel", style)
 
 func _notebook() -> void:
 	notebook = Panel.new()
-	notebook.position = Vector2(180, 70)
-	notebook.size = Vector2(760, 560)
+	notebook.position = Vector2(180, 92)
+	notebook.size = Vector2(760, 538)
 	notebook.visible = false
+	_dark_panel(notebook)
 	add_child(notebook)
 	var tabs := HBoxContainer.new()
 	tabs.position = Vector2(12, 8)
@@ -1664,10 +1696,15 @@ func _notebook() -> void:
 	for page in ["overview", "stock", "spirits", "craft", "research", "contracts", "prices"]:
 		tabs.add_child(_small(str(page).capitalize(), _show_page.bind(str(page))))
 	tabs.add_child(_small("Refresh", func() -> void: _show_page(current_page)))
+	var page_scroll := ScrollContainer.new()
+	page_scroll.position = Vector2(12, 52)
+	page_scroll.size = Vector2(736, 476)
+	page_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	notebook.add_child(page_scroll)
 	page_box = VBoxContainer.new()
-	page_box.position = Vector2(12, 48)
-	page_box.size = Vector2(730, 490)
-	notebook.add_child(page_box)
+	page_box.custom_minimum_size.x = 720
+	page_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page_scroll.add_child(page_box)
 
 func _build_rail() -> void:
 	build_scroll = ScrollContainer.new()
@@ -1684,6 +1721,7 @@ func _pause() -> void:
 	pause_panel.position = Vector2(460, 180)
 	pause_panel.size = Vector2(320, 280)
 	pause_panel.visible = false
+	_dark_panel(pause_panel)
 	add_child(pause_panel)
 	var box := VBoxContainer.new()
 	box.position = Vector2(16, 16)
@@ -1707,6 +1745,7 @@ func _map() -> void:
 	map_panel.position = Vector2(360, 80)
 	map_panel.size = Vector2(520, 420)
 	map_panel.visible = false
+	_dark_panel(map_panel)
 	add_child(map_panel)
 
 func _combat() -> void:
@@ -1851,11 +1890,27 @@ func toast_text(text: String) -> void:
 func toast(text: String) -> void:
 	if toast_label != null:
 		toast_label.text = text
+		toast_label.visible = text != ""
+		toast_label.reset_size()
+		toast_left = TOAST_SECONDS
 
 func _toggle_book() -> void:
 	notebook.visible = not notebook.visible
 	if notebook.visible:
 		_show_page(current_page)
+
+func _process(delta: float) -> void:
+	if toast_left > 0.0:
+		toast_left -= delta
+		if toast_left <= 0.0 and toast_label != null:
+			toast_label.visible = false
+
+func _area_name(area: String) -> String:
+	if area == "shop":
+		return "Shop"
+	if area == "expedition":
+		return "Expedition"
+	return str(session.content.get("regions", {}).get(area, {}).get("name", area.capitalize()))
 
 func refresh() -> void:
 	bar.text = "v%s   Gold %d   Lv %d  xp %d/%d   Rep %d   %s" % [
@@ -1865,7 +1920,7 @@ func refresh() -> void:
 		session.shop_xp,
 		session._xp_need(),
 		session.reputation,
-		session.view_area,
+		_area_name(session.view_area),
 	]
 	if clock_label != null:
 		clock_label.text = session.clock_label()
@@ -1900,6 +1955,8 @@ func refresh() -> void:
 	for msg in session.messages.slice(maxi(0, session.messages.size() - 2), session.messages.size()):
 		lines.append(str(msg))
 	alerts.text = "\n".join(lines)
+	alerts_box.visible = alerts.text != ""
+	alerts_box.reset_size()
 	_refresh_build()
 	_refresh_map()
 	_refresh_combat()
@@ -1972,10 +2029,10 @@ func _page_overview() -> void:
 	for key in keys:
 		if int(counts[key]) <= 0:
 			continue
-		page_box.add_child(_line("%s  %d" % [key, int(counts[key])]))
+		page_box.add_child(_line("%s  %d" % [_item_name(str(key)), int(counts[key])]))
 	page_box.add_child(_caption("Goals"))
 	for goal in session.goals:
-		page_box.add_child(_line("Keep %d %s" % [int(goal["qty"]), goal["item"]]))
+		page_box.add_child(_line("Keep %d %s" % [int(goal["qty"]), _item_name(str(goal["item"]))]))
 	page_box.add_child(_caption("Hours"))
 	var open_box := SpinBox.new()
 	open_box.min_value = 0
@@ -1985,12 +2042,14 @@ func _page_overview() -> void:
 	close_box.min_value = 0
 	close_box.max_value = 24
 	close_box.value = float(session.hours["close"])
-	page_box.add_child(open_box)
-	page_box.add_child(close_box)
+	page_box.add_child(_labelled("Opens at (hour, 0 to 23)", open_box))
+	page_box.add_child(_labelled("Closes at (hour, 1 to 24)", close_box))
 	var always := CheckButton.new()
 	always.text = "Open all day"
+	always.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	always.button_pressed = bool(session.hours["always"])
 	var closed := CheckButton.new()
+	closed.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	closed.text = "Closed for now"
 	closed.button_pressed = bool(session.hours["closed"])
 	page_box.add_child(always)
@@ -2008,17 +2067,24 @@ func _page_stock() -> void:
 	for piece in session.pieces:
 		if piece.has("display"):
 			var id := str(piece["id"])
-			var item_edit := LineEdit.new()
-			item_edit.text = str(piece["display"].get("item", ""))
-			item_edit.placeholder_text = "item id"
+			var current := str(piece["display"].get("item", ""))
+			var pick := OptionButton.new()
+			var goods: Array = session.stock_kinds()
+			if current != "" and not goods.has(current):
+				goods.append(current)
+			for i in goods.size():
+				pick.add_item(_item_name(str(goods[i])))
+				pick.set_item_metadata(i, str(goods[i]))
+				if str(goods[i]) == current:
+					pick.select(i)
 			var qty := SpinBox.new()
 			qty.min_value = 0
 			qty.max_value = 24
 			qty.value = float(piece["display"].get("target", 0))
-			page_box.add_child(_line("%s holds %d" % [piece["name"], session._count_at("loc:" + id, str(piece["display"].get("item", "")))]))
-			page_box.add_child(item_edit)
-			page_box.add_child(qty)
-			page_box.add_child(_small("Set shelf", _apply_shelf.bind(id, item_edit, qty)))
+			page_box.add_child(_line("%s holds %d" % [piece["name"], session._count_at("loc:" + id, current)]))
+			page_box.add_child(_labelled("Restock with", pick))
+			page_box.add_child(_labelled("Keep this many on it", qty))
+			page_box.add_child(_small("Set shelf", _apply_shelf.bind(id, pick, qty)))
 		if piece.has("station"):
 			page_box.add_child(_line("%s  %s  %s" % [piece["name"], piece["station"].get("repeat", ""), piece["station"].get("paused", "")]))
 
@@ -2102,15 +2168,17 @@ func _page_research() -> void:
 func _page_contracts() -> void:
 	for c in session.contracts:
 		var cid := str(c["id"])
-		page_box.add_child(_line("%s  %s x%d %s  %s" % [c["title"], c["item"], int(c["qty"]), c["quality"], c["state"]]))
+		page_box.add_child(_line("%s: %d %s, %s quality (%s)" % [c["title"], int(c["qty"]), _item_name(str(c["item"])), c["quality"], c["state"]]))
 		if str(c["state"]) == "offered":
 			page_box.add_child(_small("Accept", _accept_contract.bind(cid)))
 		elif str(c["state"]) == "accepted":
 			page_box.add_child(_small("Deliver", _deliver_contract.bind(cid)))
 
 func _page_prices() -> void:
-	page_box.add_child(_caption("Prices follow ingredients, quality, and your markup. The floor is half of fair. Customers walk away above triple."))
-	for item_id in ["wooden_charm", "plank", "healing_potion", "iron_blade", "lantern", "spirit_staff"]:
+	var note := _caption("Prices follow ingredients, quality, and your markup. The floor is half of fair. Customers walk away above triple.")
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page_box.add_child(note)
+	for item_id in session.stock_kinds():
 		if not session.content["items"].has(item_id):
 			continue
 		var iid: String = str(item_id)
@@ -2118,9 +2186,9 @@ func _page_prices() -> void:
 		edit.min_value = 1
 		edit.max_value = 999
 		edit.value = float(session.price_of(iid))
-		page_box.add_child(_line("%s fair %d now %d" % [session.content["items"][iid]["name"], session.fair_price(iid), session.price_of(iid)]))
-		page_box.add_child(edit)
-		page_box.add_child(_small("Set price", _set_item_price.bind(iid, edit)))
+		var row := _labelled("%s  (fair %d, now %d)" % [session.content["items"][iid]["name"], session.fair_price(iid), session.price_of(iid)], edit)
+		row.add_child(_small("Set price", _set_item_price.bind(iid, edit)))
+		page_box.add_child(row)
 	var markup := SpinBox.new()
 	markup.min_value = 0.5
 	markup.max_value = 2.5
@@ -2172,6 +2240,19 @@ func _refresh_combat() -> void:
 	for foe in session.combat.get("enemies", []):
 		if bool(foe.get("alive", false)):
 			combat_box.add_child(_line("%s  %d" % [foe["name"], int(foe["hp"])]))
+
+func _item_name(item: String) -> String:
+	return str(session.content["items"].get(session._base(item), {}).get("name", item.replace("_", " ").capitalize()))
+
+func _labelled(text: String, field: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var label := _line(text)
+	label.custom_minimum_size.x = 260
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	row.add_child(label)
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(field)
+	return row
 
 func _line(text: String) -> Label:
 	var l := Label.new()
@@ -2383,7 +2464,7 @@ func _seed_card(crop: String) -> Panel:
 	title_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	box.add_child(title_label)
 	var price := Label.new()
-	price.text = "%d gold a packet of %d" % [session.packet_price(crop), session.SEED_PACKET]
+	price.text = "%d gold · %d seeds" % [session.packet_price(crop), session.SEED_PACKET]
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
 	var about := Label.new()
@@ -2495,8 +2576,11 @@ func _buy_stock(item: String, qty: SpinBox) -> void:
 func _pick_build(kind: String) -> void:
 	world.build_kind = kind
 
-func _apply_shelf(id: String, item_edit: LineEdit, qty: SpinBox) -> void:
-	toast_text(session.set_display(id, item_edit.text.strip_edges(), int(qty.value)))
+func _apply_shelf(id: String, pick: OptionButton, qty: SpinBox) -> void:
+	if pick.selected < 0:
+		return
+	var res: String = session.set_display(id, str(pick.get_item_metadata(pick.selected)), int(qty.value))
+	toast_text("Shelf set: %s, keep %d." % [pick.get_item_text(pick.selected), int(qty.value)] if res == "ok" else res)
 
 func _assign_job(wid: String, job: String) -> void:
 	var res: Dictionary = session.assign_job(wid, job)

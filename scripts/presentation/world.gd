@@ -741,7 +741,10 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		label.modulate = Color(0.95, 0.91, 0.84)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true
-		label.pixel_size = 0.004
+		label.fixed_size = true
+		label.pixel_size = 0.0009
+		label.outline_size = 8
+		label.outline_modulate = Color(0.12, 0.08, 0.05, 0.85)
 		root.add_child(label)
 	return root
 
@@ -1217,7 +1220,10 @@ func _swing_door(piece: Dictionary) -> Node3D:
 	label.modulate = Color(0.95, 0.91, 0.84)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
-	label.pixel_size = 0.004
+	label.fixed_size = true
+	label.pixel_size = 0.0009
+	label.outline_size = 8
+	label.outline_modulate = Color(0.12, 0.08, 0.05, 0.85)
 	root.add_child(label)
 	return root
 
@@ -1336,6 +1342,8 @@ func _show_bubble(id: String, text: String, at: Vector3, left: float) -> void:
 		words.add_theme_font_size_override("font_size", 20)
 		box.add_child(words)
 		hud.add_child(box)
+		# Under every panel, so an open menu is never covered by a customer talking.
+		hud.move_child(box, 0)
 		bubbles[id] = box
 	var words_label: Label = box.get_node("words")
 	words_label.text = text
@@ -1393,7 +1401,12 @@ func _actor(id: String, color: Color, height: float, spirit_id: String = "", mod
 	label.position = Vector3(0, height + 0.8, 0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
-	label.pixel_size = 0.004
+	# The same size on screen at any distance: a customer brushing past the camera
+	# used to fill the view with their tag, and far ones were unreadable.
+	label.fixed_size = true
+	label.pixel_size = 0.0011
+	label.outline_size = 10
+	label.outline_modulate = Color(0.12, 0.08, 0.05, 0.9)
 	label.modulate = Color(0.95, 0.91, 0.84)
 	root.add_child(label)
 	return root
@@ -2993,7 +3006,10 @@ func _place_shop_switch() -> void:
 	tag.position = plate.position + Vector3(0, 0.45, 0.1)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
-	tag.pixel_size = 0.004
+	tag.fixed_size = true
+	tag.pixel_size = 0.0009
+	tag.outline_size = 8
+	tag.outline_modulate = Color(0.12, 0.08, 0.05, 0.85)
 	tag.modulate = Color(0.95, 0.91, 0.84)
 	shop.add_child(tag)
 
