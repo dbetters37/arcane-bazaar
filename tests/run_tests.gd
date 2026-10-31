@@ -130,7 +130,8 @@ func _ledger_roundtrip(session_script) -> void:
 		if str(piece["kind"]) == "wall" and str(piece["area"]) == "shop" and int(piece["rot"]) % 2 == 0:
 			back_wall = maxf(back_wall, float((piece["pos"] as Vector3).z))
 	expect(absf(portal_at.x) < 0.02 and absf(portal_at.z - back_wall) < 0.02, "the impossible door is flush with the back wall")
-	expect(str(s.get_piece(s.shelf_id)["display"]["item"]) == "wooden_charm", "starter shelf sells charms")
+	expect(str(s.get_piece(s.shelf_id)["display"]["item"]) == "healing_potion", "the starter shelf is for healing potions, a level 1 good")
+	s.get_piece(s.shelf_id)["display"]["item"] = "wooden_charm"
 	expect(s.choose_spirit("oni") == "no grant", "no duplicate or early unlock")
 	var before: int = int(s.ledger.gold)
 	var placed: Dictionary = s.place_piece("decor", "meadow", Vector3(20, 0, 20))
@@ -148,6 +149,7 @@ func _ledger_roundtrip(session_script) -> void:
 func _production(session_script) -> void:
 	var s = session_script.new()
 	s.new_game("kitsune")
+	s.get_piece(s.shelf_id)["display"]["item"] = "wooden_charm"
 	var sigil: Dictionary = s.place_piece("sigil_wood", "meadow", Vector3(18, 0, 16))
 	var mill: Dictionary = s.place_piece("sawmill", "meadow", Vector3(10, 0, 6))
 	var bench: Dictionary = s.place_piece("bench", "meadow", Vector3(10, 0, 12))
@@ -238,6 +240,7 @@ func _production(session_script) -> void:
 func _edges(session_script) -> void:
 	var s = session_script.new()
 	s.new_game("kitsune")
+	s.shop_level = 30
 	var placed: Dictionary = s.place_piece("sigil_wood", "meadow", Vector3(18, 0, 16))
 	expect(bool(placed["ok"]), "sigil for storage test")
 	for piece in s.pieces:
@@ -255,6 +258,7 @@ func _edges(session_script) -> void:
 	expect(carry == int(s.stats["harvested"].get("wood", 0)), "carried wood matches the harvest when nothing could be stored")
 	var blocked = session_script.new()
 	blocked.new_game("black_dog")
+	blocked.shop_level = 30
 	blocked.place_piece("sigil_wood", "meadow", Vector3(20, 0, -16))
 	var cells: Array = []
 	var origin: Vector3 = blocked.workers[0]["pos"]
@@ -278,6 +282,7 @@ func _edges(session_script) -> void:
 	expect(int(blocked.stats["harvested"].get("wood", 0)) <= wood_at_stuck + 1, "stuck spirit does not keep harvesting")
 	var missing = session_script.new()
 	missing.new_game("kappa")
+	missing.shop_level = 30
 	var gold0: int = int(missing.ledger.gold)
 	missing.place_piece("sawmill", "meadow", Vector3(8, 0, 8))
 	missing.tick(2.0)
@@ -298,6 +303,7 @@ func _edges(session_script) -> void:
 	expect(missing.ledger.count("loc:" + store_id, "plank") == 3, "moving storage keeps its inventory")
 	var looped = session_script.new()
 	looped.new_game("owl")
+	looped.shop_level = 30
 	var gold_loop: int = int(looped.ledger.gold)
 	looped.register_recipe("loop_a", {"id": "loop_a", "name": "Loop A", "station": "bench", "magical": false, "time": 1.0, "in": {"loop_b_item": 1}, "out": "loop_a_item", "qty": 1})
 	looped.register_recipe("loop_b", {"id": "loop_b", "name": "Loop B", "station": "bench", "magical": false, "time": 1.0, "in": {"loop_a_item": 1}, "out": "loop_b_item", "qty": 1})
@@ -310,6 +316,7 @@ func _edges(session_script) -> void:
 	expect(looped.ledger.gold == gold_loop, "planner does not spend gold")
 	var gap = session_script.new()
 	gap.new_game("yuki_onna")
+	gap.shop_level = 30
 	gap.unlocked["recipe:potion"] = true
 	gap.set_goal("healing_potion", 4)
 	gap.tick(2.0)
@@ -329,6 +336,7 @@ func _edges(session_script) -> void:
 	expect(refused, "customers refuse a price above three times fair")
 	var hours = session_script.new()
 	hours.new_game("selkie")
+	hours.shop_level = 30
 	hours.place_piece("sawmill", "meadow", Vector3(8, 0, 8))
 	hours.grant("loc:" + _meadow_store(hours), "wood", 6)
 	hours.set_hours(8, 20, false, true)
@@ -338,6 +346,7 @@ func _edges(session_script) -> void:
 	expect(int(hours.stats["crafted"].get("plank", 0)) > crafted_before, "crafting continues while the shop is closed")
 	var view = session_script.new()
 	view.new_game("tengu")
+	view.shop_level = 30
 	view.place_piece("sigil_wood", "meadow", Vector3(16, 0, 14))
 	view.view_area = "shop"
 	view.camera_mode = "iso"
@@ -348,6 +357,7 @@ func _edges(session_script) -> void:
 	expect(int(view.stats["harvested"].get("wood", 0)) > before_h, "meadow work continues while the shop is on screen")
 	var contract = session_script.new()
 	contract.new_game("phoenix")
+	contract.shop_level = 30
 	expect(contract.accept_contract("village_charms") == "ok", "contract accepted")
 	contract.grant("loc:" + _meadow_store(contract), "wooden_charm", 2)
 	var gold_c: int = int(contract.ledger.gold)
@@ -356,6 +366,7 @@ func _edges(session_script) -> void:
 	expect(contract.deliver_contract("village_charms") != "ok", "a finished contract does not pay again")
 	var district = session_script.new()
 	district.new_game("oni")
+	district.shop_level = 30
 	var a: Dictionary = district.place_piece("sigil_stone", "meadow", Vector3(-16, 0, 12))
 	district.unlocked["sigil:stone"] = true
 	a = district.place_piece("sigil_stone", "meadow", Vector3(-16, 0, 12))
@@ -371,6 +382,7 @@ func _edges(session_script) -> void:
 func _combat(session_script) -> void:
 	var prod = session_script.new()
 	prod.new_game("kitsune")
+	prod.shop_level = 30
 	prod.place_piece("sawmill", "meadow", Vector3(8, 0, 8))
 	prod.grant("loc:" + _meadow_store(prod), "wood", 8)
 	var started: Dictionary = prod.start_expedition("meadow", ["kitsune"], {"hp": 400, "damage": 1, "count": 1})
@@ -382,6 +394,7 @@ func _combat(session_script) -> void:
 	expect(bool(prod.combat.get("active", false)), "the long fight is still going")
 	var win = session_script.new()
 	win.new_game("kitsune")
+	win.shop_level = 30
 	win.place_piece("sigil_wood", "meadow", Vector3(18, 0, 14))
 	var job_before := str(win.workers[0]["job"])
 	expect(bool(win.start_expedition("meadow", ["kitsune"])["ok"]), "meadow guardian fight")
@@ -406,6 +419,7 @@ func _combat(session_script) -> void:
 	expect(win.owned.has("kitsune"), "victory does not remove the spirit")
 	var loss = session_script.new()
 	loss.new_game("kitsune")
+	loss.shop_level = 30
 	var gold_loss: int = int(loss.ledger.gold)
 	loss.grant("loc:" + _meadow_store(loss), "wood", 4)
 	expect(bool(loss.start_expedition("meadow", ["kitsune"])["ok"]), "defeat expedition")
@@ -425,6 +439,7 @@ func _combat(session_script) -> void:
 func _storefront(session_script) -> void:
 	var dark = session_script.new()
 	dark.new_game("kitsune")
+	dark.shop_level = 30
 	dark.grant("loc:" + dark.shelf_id, "wooden_charm", 2)
 	for i in range(24):
 		dark.tick(1.0)
@@ -432,6 +447,7 @@ func _storefront(session_script) -> void:
 	expect(not dark.light_on, "the front light begins off")
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	var goods: Array = shop.stock_kinds()
 	var shelves: Array = shop.shelves_kinds()
 	var furniture: Array = shop.furniture_kinds()
@@ -482,6 +498,7 @@ func _storefront(session_script) -> void:
 	expect(absf(shop.hour() - 8.0) < 0.05, "the next day starts at 8:00")
 	var rush = session_script.new()
 	rush.new_game("selkie")
+	rush.shop_level = 30
 	rush.grant("loc:" + rush.shelf_id, "wooden_charm", 3)
 	rush.start_day()
 	var saw := false
@@ -493,6 +510,7 @@ func _storefront(session_script) -> void:
 	expect(saw, "customers walk in after the light is on")
 	var held = session_script.new()
 	held.new_game("kitsune")
+	held.shop_level = 30
 	held.grant("loc:" + held.shelf_id, "wooden_charm", 1)
 	held.start_day()
 	held.spawn_test_customer()
@@ -502,6 +520,7 @@ func _storefront(session_script) -> void:
 	expect(held._available(held.get_piece(held.shelf_id), "wooden_charm") == 1, "closing the shop frees the reserved charm")
 	var doors = session_script.new()
 	doors.new_game("kitsune")
+	doors.shop_level = 30
 	expect(doors.nav_for("shop").is_blocked(0, -6, 0), "a shut front door blocks the doorway")
 	expect(doors.use_nearest_door(Vector3(0, 0, -4.2), "shop", 3.6) == "open", "the door button opens the front door")
 	expect(not doors.nav_for("shop").is_blocked(0, -6, 0), "an open front door leaves a gap")
@@ -521,6 +540,7 @@ func _storefront(session_script) -> void:
 	doors.drop_carried(Vector3(-1, 0, -2))
 	var buyer = session_script.new()
 	buyer.new_game("kitsune")
+	buyer.shop_level = 30
 	var purse: int = int(buyer.ledger.gold)
 	var stock: Dictionary = buyer.order_stock("wooden_charm", 4)
 	expect(bool(stock.get("ok", false)), "charm stock can be ordered (%s)" % str(stock.get("error", "")))
@@ -548,6 +568,7 @@ func _storefront(session_script) -> void:
 	expect(buyer.ledger.gold > purse - buyer.wholesale_price("wooden_charm") * 6, "the sale paid gold back")
 	var boards = session_script.new()
 	boards.new_game("kitsune")
+	boards.shop_level = 30
 	boards.ledger.gold = 500
 	var pack: Dictionary = boards.order_stock("wooden_charm", 18)
 	expect(boards.box_mark(boards.get_delivery(str(pack["id"]))) == "12/12", "a box stops at twelve and the side reads 12/12")
@@ -569,6 +590,7 @@ func _storefront(session_script) -> void:
 	expect(int(row["display"]["boards"][1]["qty"]) == 6 and str(row["display"]["boards"][1]["item"]) == "wooden_charm", "the rest starts the next shelf of the same item")
 	var marked = session_script.new()
 	marked.new_game("kitsune")
+	marked.shop_level = 30
 	marked.ledger.gold = 400
 	var eight: Dictionary = marked.order_stock("wooden_charm", 8)
 	expect(marked.box_mark(marked.get_delivery(str(eight["id"]))) == "8/12", "eight charms in a box of twelve read 8/12")
@@ -603,6 +625,7 @@ func _storefront(session_script) -> void:
 	expect(not bool(one.get("ok", false)), "stocking refuses when every shelf is taken")
 	var fly = session_script.new()
 	fly.new_game("kitsune")
+	fly.shop_level = 30
 	fly.ledger.gold = 80
 	var carton: Dictionary = fly.order_stock("wooden_charm", 2)
 	expect(fly.grab_box(str(carton["id"])) == "ok", "the animation box is carried")
@@ -617,6 +640,7 @@ func _storefront(session_script) -> void:
 func _save(session_script) -> void:
 	var s = session_script.new()
 	s.new_game("hoo")
+	s.shop_level = 30
 	var store := _meadow_store(s)
 	s.grant("loc:" + store, "wood", 2)
 	s.place_piece("sawmill", "meadow", Vector3(9, 0, 7))
@@ -671,6 +695,7 @@ func _input_wood(s) -> int:
 func _shoppers(session_script) -> void:
 	var crowd = session_script.new()
 	crowd.new_game("kitsune")
+	crowd.shop_level = 30
 	crowd.grant("loc:" + crowd.shelf_id, "wooden_charm", 6)
 	crowd.start_day()
 	var old_gap := 18.0 * (70.0 / float(crowd.reputation + 30))
@@ -711,6 +736,7 @@ func _shoppers(session_script) -> void:
 	expect((walker["pos"] as Vector3).z > -5.0, "the customer is inside after the door")
 	var pace = session_script.new()
 	pace.new_game("kitsune")
+	pace.shop_level = 30
 	pace.grant("loc:" + pace.shelf_id, "wooden_charm", 2)
 	pace.start_day()
 	pace.spawn_test_customer()
@@ -721,6 +747,7 @@ func _shoppers(session_script) -> void:
 	expect(moved <= 2.6 * 0.7 * 0.9 * 1.0 + 0.2, "customer speed is another 10 percent slower (moved %.2f)" % moved)
 	var far = session_script.new()
 	far.new_game("kitsune")
+	far.shop_level = 30
 	far.grant("loc:" + far.shelf_id, "wooden_charm", 2)
 	far.start_day()
 	far.player_pos = Vector3(-20, 0, 20)
@@ -751,6 +778,7 @@ func _shoppers(session_script) -> void:
 	expect(far.ledger.gold > purse, "the sale adds the price in gold")
 	var multi = session_script.new()
 	multi.new_game("kitsune")
+	multi.shop_level = 30
 	multi.grant("loc:" + multi.shelf_id, "wooden_charm", 3)
 	multi.grant("loc:" + multi.shelf_id, "healing_potion", 2)
 	multi.start_day()
@@ -779,6 +807,7 @@ func _shoppers(session_script) -> void:
 	expect(left, "the customer walks out after paying")
 	var bare = session_script.new()
 	bare.new_game("kitsune")
+	bare.shop_level = 30
 	bare.start_day()
 	bare.tick(0.2)
 	expect(bare.customers.size() >= 1, "a customer still appears when the shelves are empty")
@@ -831,6 +860,7 @@ func _stick() -> void:
 func _edit_shelves(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.grant("loc:" + shop.shelf_id, "wooden_charm", 4)
 	shop._ensure_boards(shop.get_piece(shop.shelf_id))
 	var before: Vector3 = shop.get_piece(shop.shelf_id)["pos"]
@@ -932,6 +962,7 @@ func _top_box_id(shop) -> String:
 func _falling_boxes(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.ledger.gold = 20000
 	var bought: Dictionary = shop.order_stock_boxes("healing_potion", 6)
 	expect(bool(bought.get("ok", false)) and shop.deliveries.size() == 6, "six bought boxes all stay")
@@ -981,6 +1012,7 @@ func _falling_boxes(session_script) -> void:
 func _full_boxes(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.ledger.gold = 800
 	var purse: int = int(shop.ledger.gold)
 	var bought: Dictionary = shop.order_stock_boxes("healing_potion", 1)
@@ -1032,6 +1064,7 @@ func _board_qty(shop, item: String) -> int:
 func _shelf_solidity(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	var shelf: Dictionary = shop.get_piece(shop.shelf_id)
 	expect(bool(shelf.get("blocks", false)), "a shelf takes up floor space")
 	shop.grant("loc:" + shop.shelf_id, "wooden_charm", 6)
@@ -1067,6 +1100,7 @@ func _shelf_solidity(session_script) -> void:
 func _remember_shelf(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.ledger.gold = 500
 	var charms: Dictionary = shop.order_stock("wooden_charm", 4)
 	expect(shop.grab_box(str(charms["id"])) == "ok", "the charm box is carried onto the shelf")
@@ -1113,6 +1147,7 @@ func _remember_shelf(session_script) -> void:
 func _restock_crew(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.get_piece(shop.shelf_id)["display"]["item"] = "wooden_charm"
 	expect(shop.shop_level == 1 and shop.raise_level() == 2, "the level button raises the shop by one")
 	expect(shop.grants_pending == 1, "level 2 offers a second spirit")
 	expect(shop.choose_spirit("oni") == "ok", "the second spirit can be hired")
@@ -1175,6 +1210,7 @@ func _restock_crew(session_script) -> void:
 func _shelf_numbers(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.ledger.gold = 800
 	var charms: Dictionary = shop.order_stock("wooden_charm", 6)
 	expect(shop.grab_box(str(charms["id"])) == "ok", "a charm box is in hand for the shelf numbers")
@@ -1209,6 +1245,8 @@ func _shelf_numbers(session_script) -> void:
 func _return_holds(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
+	shop.get_piece(shop.shelf_id)["display"]["item"] = "wooden_charm"
 	shop.raise_level()
 	shop.choose_spirit("oni")
 	shop.get_worker_by_spirit("kitsune")["suspended"] = true
@@ -1246,6 +1284,7 @@ func _shop_chest(shop) -> String:
 func _storage_chest(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.ledger.gold = 5000
 	var chest := _shop_chest(shop)
 	expect(chest != "", "the shop has a storage chest")
@@ -1283,6 +1322,7 @@ func _storage_chest(session_script) -> void:
 func _foraging(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.ledger.gold = 5000
 	var chest := _shop_chest(shop)
 	var kinds := {}
@@ -1356,6 +1396,8 @@ func _foraging(session_script) -> void:
 func _spirit_jobs(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
+	shop.get_piece(shop.shelf_id)["display"]["item"] = "wooden_charm"
 	shop.raise_level()
 	shop.choose_spirit("oni")
 	shop.raise_level()
@@ -1402,6 +1444,7 @@ func _spirit_jobs(session_script) -> void:
 func _storefront_outside(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	var reg: Dictionary = shop._first_kind("register")
 	var counter: Dictionary = shop._first_kind("counter")
 	expect(float(reg.get("perch", 0.0)) == float(counter["h"]) and (reg["pos"] as Vector3).distance_to(counter["pos"]) < 0.05, "the register sits on the counter")
@@ -1450,6 +1493,7 @@ func _storefront_outside(session_script) -> void:
 func _spirit_skills(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.raise_level()
 	shop.choose_spirit("kappa")
 	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
@@ -1553,6 +1597,7 @@ func _spirit_skills(session_script) -> void:
 	_shelf_fronts(session_script)
 	_farming(session_script)
 	_tending(session_script)
+	_unlocks(session_script)
 
 func _meadow_spot(shop, kind: String, tries: Array) -> String:
 	for at in tries:
@@ -1564,6 +1609,7 @@ func _meadow_spot(shop, kind: String, tries: Array) -> String:
 func _farming(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.ledger.earn(5000)
 	var kinds: Array = shop.farm_kinds()
 	expect(kinds.has("crop_plot_small") and kinds.has("crop_plot_medium") and kinds.has("crop_plot_large") and kinds.has("compost_bin") and kinds.has("fence") and kinds.has("scarecrow"), "the Farming tab sells plots in three sizes, a compost bin and outdoor fittings (%s)" % str(kinds))
@@ -1662,6 +1708,7 @@ func _farming(session_script) -> void:
 func _tending(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.ledger.earn(5000)
 	var spots: Array = []
 	for x in [-6, -3, 0, 3, 6]:
@@ -1721,9 +1768,68 @@ func _tending(session_script) -> void:
 	var moved: Dictionary = shop.get_piece("p_old")
 	expect(not moved.is_empty() and not moved["plot"].has("grow_t") and int(moved["plot"]["days"]) == 0 and bool(moved["plot"]["tended"]), "plots from older saves switch to daily tending without losing the crop")
 
+func _unlocks(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.earn(100000)
+	var goods: Array = shop.stock_kinds()
+	goods.sort()
+	expect(goods == ["blossom_wreath", "healing_potion"], "only healing potions and blossom wreaths can be ordered at level 1 (%s)" % str(goods))
+	expect(shop.cook_recipes() == ["healing_potion"] or (shop.cook_recipes().size() <= 2 and not shop.cook_recipes().has("wooden_charm")), "the stove only offers unlocked goods (%s)" % str(shop.cook_recipes()))
+	expect(not shop.forage_products().has("wooden_charm"), "gatherers only gather for unlocked goods")
+	var refused: Dictionary = shop.order_stock_boxes("wooden_charm", 1)
+	expect(not bool(refused["ok"]) and str(refused["error"]).contains("level 2"), "a locked good can't be ordered and says when it unlocks")
+	expect(shop.seed_kinds().is_empty() and not bool(shop.buy_seeds("herb")["ok"]), "no seeds before level 5")
+	var goods_levels := {}
+	var seed_levels := {}
+	for item in shop.content["items"].keys():
+		if str(shop.content["items"][item].get("cat", "")) == "product":
+			var lv: int = shop.goods_level(str(item))
+			goods_levels[lv] = int(goods_levels.get(lv, 0)) + 1
+	for crop in shop.crop_ids():
+		var lv2: int = shop.crop_level(str(crop))
+		seed_levels[lv2] = int(seed_levels.get(lv2, 0)) + 1
+	var one_each := true
+	for lv in goods_levels.keys():
+		if int(lv) > 1 and int(goods_levels[lv]) != 1:
+			one_each = false
+	expect(int(goods_levels.get(1, 0)) == 2 and one_each, "after level 1 each level unlocks one good (%s)" % str(goods_levels))
+	expect(int(seed_levels.get(5, 0)) == 2 and shop.crop_level("herb") == 5 and shop.crop_level("sweetgrass") == 5, "meadow herb and sweetgrass seeds unlock at level 5")
+	var every_third := true
+	for lv in seed_levels.keys():
+		if int(lv) != 5 and (int(seed_levels[lv]) != 1 or (int(lv) - 5) % 3 != 0):
+			every_third = false
+	expect(every_third, "after that a new seed unlocks every 3 levels (%s)" % str(seed_levels))
+	var clash := false
+	for lv in seed_levels.keys():
+		if goods_levels.has(lv):
+			clash = true
+	expect(not clash, "goods and seeds never unlock on the same level")
+	expect(shop.goods_level("pumpkin_bread") > shop.crop_level("wheat"), "pumpkin bread unlocks after wheat seeds")
+	var levels: Array = goods_levels.keys() + seed_levels.keys()
+	levels.sort()
+	expect(int(levels.back()) <= shop.spirits.size(), "everything unlocks before the shop runs out of levels (%d of %d)" % [int(levels.back()), shop.spirits.size()])
+	shop.raise_level()
+	expect(shop.stock_kinds().has("wooden_charm") and bool(shop.order_stock_boxes("wooden_charm", 1)["ok"]), "reaching level 2 unlocks the wooden charm")
+	var told := false
+	for line in shop.messages:
+		told = told or (str(line).contains("Level 2 unlocks") and str(line).contains("Wooden Charm"))
+	expect(told, "the level up message names what unlocked")
+	while shop.shop_level < 5:
+		shop.raise_level()
+	var sold: Array = shop.seed_kinds()
+	sold.sort()
+	expect(sold == ["herb", "sweetgrass"] and bool(shop.buy_seeds("herb")["ok"]) and not bool(shop.buy_seeds("wheat")["ok"]), "level 5 opens the Seeds tab with meadow herb and sweetgrass (%s)" % str(sold))
+	var plot_id := _meadow_spot(shop, "crop_plot_small", [Vector3(-6, 0, -6), Vector3(6, 0, 6), Vector3(-3, 0, 3)])
+	expect(str(shop.get_piece(plot_id)["plot"]["crop"]) in ["herb", "sweetgrass"], "a new plot starts on a crop you can buy seeds for")
+	while shop.shop_level < 8:
+		shop.raise_level()
+	expect(shop.seed_kinds().has("wheat") and not shop.seed_kinds().has("wildflower"), "wheat seeds arrive at level 8")
+
 func _shelf_fronts(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	shop.ledger.earn(100000)
 	var shelf: Dictionary = {}
 	for piece in shop.pieces:
@@ -1762,6 +1868,7 @@ func _shelf_fronts(session_script) -> void:
 func _battle_skills(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	expect(shop.start_levels("oni")["strength"] > shop.start_levels("kitsune")["strength"] and shop.start_levels("kitsune")["magic"] > shop.start_levels("oni")["magic"], "brutes start stronger and foxes start with more magic")
 	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
 	fox["skills"]["health"] = 0
@@ -1802,6 +1909,8 @@ func _battle_skills(session_script) -> void:
 func _kitchen_cooking(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
+	shop.get_piece(shop.shelf_id)["display"]["item"] = "wooden_charm"
 	var chest := _shop_chest(shop)
 	var loc := "loc:" + chest
 	var stoves: Array = shop.stoves()
@@ -1888,6 +1997,7 @@ func _kitchen_cooking(session_script) -> void:
 	expect(bool(back.audit()["ok"]), "the ledger audits clean after cooking")
 	var foraged = session_script.new()
 	foraged.new_game("kitsune")
+	foraged.shop_level = 30
 	var fw: Dictionary = foraged.get_worker_by_spirit("kitsune")
 	foraged.send_forager(str(fw["id"]), "healing_potion", 2)
 	foraged.assign_cook(str(fw["id"]), str(foraged.stoves()[0]["id"]))
@@ -1897,6 +2007,8 @@ func _kitchen_cooking(session_script) -> void:
 func _chest_restocker(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
+	shop.get_piece(shop.shelf_id)["display"]["item"] = "wooden_charm"
 	shop.ledger.gold = 5000
 	var chest := _shop_chest(shop)
 	var loc := "loc:" + chest
@@ -1933,6 +2045,7 @@ func _chest_restocker(session_script) -> void:
 func _day_spending(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	var before: int = shop.ledger.gold
 	shop.order_stock_boxes("wooden_charm", 1)
 	var cost: int = before - shop.ledger.gold
@@ -1955,6 +2068,7 @@ func _day_spending(session_script) -> void:
 func _shelf_inventory(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	var loc: String = "loc:" + shop.shelf_id
 	shop.grant(loc, "wooden_charm", 5)
 	shop._ensure_boards(shop.get_piece(shop.shelf_id))
@@ -2038,6 +2152,7 @@ func _shaman_gait() -> void:
 func _walkouts(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	for piece in shop.pieces:
 		if piece.has("display"):
 			shop._ensure_boards(piece)
@@ -2084,6 +2199,7 @@ func _walkouts(session_script) -> void:
 func _mining_skill(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	var ores_ok := true
 	for item in ["stone", "iron_ore", "gold_ore", "crystal", "ember_ore"]:
 		if shop.skill_for_item(item) != "mining":
@@ -2108,6 +2224,7 @@ func _mining_skill(session_script) -> void:
 func _recipe_tiers(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
+	shop.shop_level = 30
 	var gather_skills := ["gathering", "climbing", "chopping", "digging", "mining"]
 	var two_each := true
 	var singles := {}

@@ -10,6 +10,7 @@ func _go() -> void:
 	var game = root.get_node("Game")
 	var shop = game.session
 	shop.new_game("kitsune")
+	shop.shop_level = 20
 	shop.ledger.gold = 5000
 	var gate: Vector3 = shop.meadow_gate
 	var base := gate + Vector3(0, 0, 5)
@@ -80,6 +81,7 @@ func _go() -> void:
 	world.hud.refresh()
 	await _shot("/tmp/farm_compost_panel.png")
 	world.hud.close_farm()
+	shop.shop_level = 1
 	world.hud._toggle_catalog()
 	world.hud._select_catalog_tab("farming")
 	world.hud.refresh()

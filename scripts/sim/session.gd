@@ -301,7 +301,7 @@ func _build_starter() -> void:
 	meadow_portal_id = str(back["id"])
 	var shelf := _spawn("shelf", "shop", Vector3(-4, 0, 2), 0, 0, true)
 	shelf_id = str(shelf["id"])
-	shelf["display"]["item"] = "wooden_charm"
+	shelf["display"]["item"] = "healing_potion"
 	shelf["display"]["target"] = BOARD_LIMIT
 	_spawn("counter", "shop", Vector3(2, 0, -2), 0, 0, true)
 	_spawn("register", "shop", Vector3(2, 0, -2), 0, 0, true)
@@ -402,8 +402,7 @@ func _spawn(kind: String, area: String, pos: Vector3, rot: int, floor: int, free
 	if spec.has("stove"):
 		piece["stove"] = {"recipe": "healing_potion", "keep": COOK_KEEP, "made": 0}
 	if spec.has("plot"):
-		var first: Array = crop_ids()
-		piece["plot"] = {"slots": int(spec.get("slots", 2)), "crop": str(first[0]) if not first.is_empty() else "", "planted": "", "days": 0, "tended": false, "dry": 0, "ripe": false, "left": 0, "fert": false}
+		piece["plot"] = {"slots": int(spec.get("slots", 2)), "crop": _default_crop(), "planted": "", "days": 0, "tended": false, "dry": 0, "ripe": false, "left": 0, "fert": false}
 	if spec.has("compost"):
 		piece["compost"] = {"capacity": int(spec["capacity"]), "made": 0}
 		ledger.set_capacity("loc:" + piece["id"], int(spec["capacity"]))
@@ -2741,12 +2740,12 @@ func stoves() -> Array:
 func cook_recipes() -> Array:
 	var out: Array = []
 	for key in content.get("cooking", {}).keys():
-		if not product_ingredients(str(key)).is_empty():
+		if not product_ingredients(str(key)).is_empty() and goods_unlocked(str(key)):
 			out.append(str(key))
 	return out
 
 func cook_ready(product: String) -> bool:
-	return bool(content.get("cooking", {}).get(product, {}).get("ready", false)) and not product_ingredients(product).is_empty()
+	return bool(content.get("cooking", {}).get(product, {}).get("ready", false)) and not product_ingredients(product).is_empty() and goods_unlocked(product)
 
 func stove_cook(stove_id: String) -> Dictionary:
 	for w in workers:
@@ -3024,13 +3023,15 @@ func packet_price(crop: String) -> int:
 	return int(crop_spec(crop).get("seed_cost", 1)) * SEED_PACKET
 
 func seed_kinds() -> Array:
-	var out: Array = crop_ids().duplicate()
+	var out: Array = crop_ids().filter(func(c) -> bool: return crop_unlocked(str(c)))
 	out.sort_custom(func(a, b) -> bool: return packet_price(str(a)) < packet_price(str(b)) or (packet_price(str(a)) == packet_price(str(b)) and str(crop_spec(str(a))["name"]) < str(crop_spec(str(b))["name"])))
 	return out
 
 func buy_seeds(crop: String, packets: int = 1) -> Dictionary:
 	if not is_crop(crop):
 		return {"ok": false, "error": "Nobody sells seeds for that."}
+	if not crop_unlocked(crop):
+		return {"ok": false, "error": "%s seeds unlock at shop level %d." % [crop_spec(crop)["name"], crop_level(crop)]}
 	if packets < 1:
 		return {"ok": false, "error": "nothing to order"}
 	var cost := packet_price(crop) * packets
@@ -3639,7 +3640,7 @@ func forage_products() -> Array:
 	var out: Array = []
 	for key in content["items"].keys():
 		var need := product_ingredients(str(key))
-		if need.is_empty():
+		if need.is_empty() or not goods_unlocked(str(key)):
 			continue
 		# Plot-only crops like wheat have no wild plant, so a gatherer could never fill these.
 		var wild := true
@@ -4654,10 +4655,60 @@ func stock_kinds() -> Array:
 	var out: Array = []
 	for item_id in content["items"].keys():
 		var spec: Dictionary = content["items"][item_id]
-		if str(spec.get("cat", "")) == "product":
+		if str(spec.get("cat", "")) == "product" and goods_unlocked(str(item_id)):
 			out.append(str(item_id))
 	out.sort()
 	return out
+
+func goods_level(item: String) -> int:
+	return int(content["items"].get(item, {}).get("level", 1))
+
+func goods_unlocked(item: String) -> bool:
+	return shop_level >= goods_level(item)
+
+func crop_level(crop: String) -> int:
+	return int(crop_spec(crop).get("level", 1))
+
+func crop_unlocked(crop: String) -> bool:
+	return shop_level >= crop_level(crop)
+
+func _default_crop() -> String:
+	var best := ""
+	for crop in crop_ids():
+		if best == "" or crop_level(str(crop)) < crop_level(best):
+			best = str(crop)
+	return best
+
+# What the next shop levels add to the Order menu, soonest first.
+func upcoming_unlocks() -> Array:
+	var out: Array = []
+	for item_id in content["items"].keys():
+		var spec: Dictionary = content["items"][item_id]
+		if str(spec.get("cat", "")) == "product" and not goods_unlocked(str(item_id)):
+			out.append({"level": goods_level(str(item_id)), "kind": "goods", "id": str(item_id), "name": str(spec["name"])})
+	for crop in crop_ids():
+		if not crop_unlocked(str(crop)):
+			out.append({"level": crop_level(str(crop)), "kind": "seeds", "id": str(crop), "name": str(crop_spec(str(crop))["name"])})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["level"]) < int(b["level"]) or (int(a["level"]) == int(b["level"]) and str(a["name"]) < str(b["name"])))
+	return out
+
+func unlocks_at(level: int) -> Array:
+	var names: Array = []
+	for item_id in content["items"].keys():
+		var spec: Dictionary = content["items"][item_id]
+		if str(spec.get("cat", "")) == "product" and goods_level(str(item_id)) == level:
+			names.append(str(spec["name"]))
+	var seeds_now: Array = []
+	for crop in crop_ids():
+		if crop_level(str(crop)) == level:
+			seeds_now.append("%s seeds" % crop_spec(str(crop))["name"])
+	seeds_now.sort()
+	return names + seeds_now
+
+func _post_unlocks(level: int) -> void:
+	var names := unlocks_at(level)
+	if not names.is_empty():
+		_post("Level %d unlocks %s in the Order menu." % [level, " and ".join(names)])
 
 func wholesale_price(item: String) -> int:
 	return maxi(1, int(floor(float(fair_price(item)) * 0.5)))
@@ -4672,6 +4723,8 @@ func order_stock(item: String, qty: int = 1) -> Dictionary:
 		return {"ok": false, "error": "unknown item"}
 	if str(content["items"][item].get("cat", "")) != "product":
 		return {"ok": false, "error": "not sold in boxes"}
+	if not goods_unlocked(item):
+		return {"ok": false, "error": "%s unlocks at shop level %d." % [content["items"][item]["name"], goods_level(item)]}
 	var spec: Dictionary = content["items"][item]
 	var cost := wholesale_price(item) * qty
 	if ledger.gold < cost:
@@ -4692,6 +4745,8 @@ func order_stock_boxes(item: String, boxes: int = 1) -> Dictionary:
 		return {"ok": false, "error": "unknown item"}
 	if str(content["items"][item].get("cat", "")) != "product":
 		return {"ok": false, "error": "not sold in boxes"}
+	if not goods_unlocked(item):
+		return {"ok": false, "error": "%s unlocks at shop level %d." % [content["items"][item]["name"], goods_level(item)]}
 	var spec: Dictionary = content["items"][item]
 	var cost := box_price(item) * boxes
 	if ledger.gold < cost:
@@ -6795,6 +6850,7 @@ func add_shop_xp(amount: int) -> void:
 		grants_pending += 1
 		guard += 1
 		_post("The shop reached level %d. Choose a spirit to join you." % shop_level)
+		_post_unlocks(shop_level)
 
 func _xp_need() -> int:
 	var past := shop_level - 1
@@ -6832,6 +6888,7 @@ func raise_level() -> int:
 		_post("The shop reached level %d. Choose a spirit to join you." % shop_level)
 	else:
 		_post("The shop reached level %d." % shop_level)
+	_post_unlocks(shop_level)
 	return shop_level
 
 func grant(loc: String, item: String, qty: int) -> void:

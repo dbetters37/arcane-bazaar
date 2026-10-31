@@ -60,7 +60,7 @@ func _go() -> void:
 		quit(1)
 		return
 	var restock_names := _label_texts(world.hud.catalog_grid)
-	if not restock_names.has("Wooden Charm") or restock_names.has("Shelf"):
+	if not restock_names.has("Healing Potion") or not restock_names.has("Blossom Wreath") or restock_names.has("Wooden Charm") or restock_names.has("Shelf"):
 		print("SMOKE_FAIL restock tab ", restock_names)
 		quit(1)
 		return
@@ -100,6 +100,14 @@ func _go() -> void:
 		print("SMOKE_FAIL Seeds tab")
 		quit(1)
 		return
+	var locked_text := "\n".join(_label_texts(world.hud.catalog_grid))
+	if locked_text.find("Seeds unlock at shop level 5") < 0:
+		print("SMOKE_FAIL seeds before level 5 ", locked_text)
+		quit(1)
+		return
+	world.session.shop_level = 30
+	world.hud._select_catalog_tab("seeds")
+	await process_frame
 	var seed_names := _label_texts(world.hud.catalog_grid)
 	if not seed_names.has("Wheat seeds") or not seed_names.has("Pumpkin seeds") or not seed_names.has("Whisper Mushroom seeds") or seed_names.has("Small crop plot"):
 		print("SMOKE_FAIL seeds tab ", seed_names)
@@ -112,6 +120,7 @@ func _go() -> void:
 		quit(1)
 		return
 	world.session.buy_seeds("pumpkin")
+	world.session.shop_level = 1
 	var plot_res: Dictionary = {}
 	for at in [Vector3(-5, 0, 4), Vector3(5, 0, 4), Vector3(-5, 0, -4), Vector3(5, 0, -4)]:
 		plot_res = world.session.place_piece("crop_plot_medium", "meadow", at)
@@ -140,7 +149,7 @@ func _go() -> void:
 		quit(1)
 		return
 	restock_names = _label_texts(world.hud.catalog_grid)
-	if not restock_names.has("Wooden Charm") or restock_names.has("Shelf"):
+	if not restock_names.has("Healing Potion") or not restock_names.has("Blossom Wreath") or restock_names.has("Wooden Charm") or restock_names.has("Shelf"):
 		print("SMOKE_FAIL restock tab after switch ", restock_names)
 		quit(1)
 		return
@@ -228,7 +237,7 @@ func _go() -> void:
 		return
 	var spin := SpinBox.new()
 	spin.value = 2
-	world.hud._buy_stock("wooden_charm", spin)
+	world.hud._buy_stock("healing_potion", spin)
 	spin.free()
 	if game.session.deliveries.is_empty():
 		print("SMOKE_FAIL stock buy")
@@ -250,7 +259,7 @@ func _go() -> void:
 		quit(1)
 		return
 	var shelf: Dictionary = game.session.get_piece(game.session.shelf_id)
-	var before_n: int = game.session.ledger.count("loc:" + game.session.shelf_id, "wooden_charm")
+	var before_n: int = game.session.ledger.count("loc:" + game.session.shelf_id, "healing_potion")
 	game.session.player_pos = shelf["pos"] + Vector3(0, 0, 1.4)
 	world._teleport_player()
 	var origin2: Vector3 = shelf["pos"] + Vector3(0, 2.0, 1.6)
@@ -271,10 +280,10 @@ func _go() -> void:
 		quit(1)
 		return
 	for i in 900:
-		if game.session.ledger.count("loc:" + game.session.shelf_id, "wooden_charm") >= before_n + 2:
+		if game.session.ledger.count("loc:" + game.session.shelf_id, "healing_potion") >= before_n + 2:
 			break
 		await process_frame
-	if game.session.ledger.count("loc:" + game.session.shelf_id, "wooden_charm") < before_n + 2:
+	if game.session.ledger.count("loc:" + game.session.shelf_id, "healing_potion") < before_n + 2:
 		print("SMOKE_FAIL shelf was not restocked")
 		quit(1)
 		return
@@ -417,6 +426,7 @@ func _go() -> void:
 		print("SMOKE_FAIL otherworld vegetation ", grown, "/", game.session.plants.size(), " sprites ", painted, " trees ", timbered, " rocks ", rocky)
 		quit(1)
 		return
+	game.session.shop_level = 30
 	if not await _press(world, "Gather") or not world.hud.gather_panel.visible:
 		print("SMOKE_FAIL Gather button")
 		quit(1)

@@ -807,6 +807,7 @@ func refresh_farm() -> void:
 		bits.append("%s:%s:%s" % [piece["plot"].get("days", 0), piece["plot"].get("tended", false), piece["plot"].get("dry", 0)])
 		bits.append(session.fertilizer_count() > 0)
 		bits.append(str(session.seeds))
+		bits.append(session.shop_level)
 		for w in session.workers:
 			bits.append("%s:%s:%s" % [w["id"], w.get("role", ""), w["suspended"]])
 	else:
@@ -900,6 +901,8 @@ func _build_plot_panel(plot: Dictionary) -> void:
 	var current := str(bed.get("crop", ""))
 	for crop in session.crop_ids():
 		var cid := str(crop)
+		if not session.crop_unlocked(cid) and cid != current and session.seed_count(cid) <= 0:
+			continue
 		var spec: Dictionary = session.crop_spec(cid)
 		var text := "%s  ·  %d in the tin\n%d a harvest  ·  ripe in %s" % [str(spec["name"]), session.seed_count(cid), int(bed["slots"]) * int(spec.get("yield", 1)), _days_text(session.crop_days(cid))]
 		var b := _small(text, _pick_plot_crop.bind(cid))
@@ -2236,13 +2239,13 @@ func _paint_catalog_tabs() -> void:
 	if catalog_blurb == null:
 		return
 	if catalog_tab == "restock":
-		catalog_blurb.text = "Goods. These arrive in a box. Carry it to a shelf and unload it."
+		catalog_blurb.text = "Goods. These arrive in a box. Carry it to a shelf and unload it." + _next_unlock_text("goods")
 	elif catalog_tab == "shelves":
 		catalog_blurb.text = "Display. These hold goods, and stock sits on the boards."
 	elif catalog_tab == "farming":
 		catalog_blurb.text = "Farming. Carry the box through the otherworld door and set it down in the meadow."
 	elif catalog_tab == "seeds":
-		catalog_blurb.text = "Seeds. Packets go into the seed tin. Each plot square takes one seed. Crops need tending every day."
+		catalog_blurb.text = "Seeds go in the seed tin, one per plot square. Tend crops daily." + _next_unlock_text("seeds")
 	else:
 		catalog_blurb.text = "Furniture. Counters and fittings. Display is its own tab."
 
@@ -2258,7 +2261,7 @@ func _refresh_catalog() -> void:
 		return
 	var width := get_viewport().get_visible_rect().size.x
 	catalog_grid.columns = 2 if width < 900.0 else 4
-	var sig := "%s:%d:%d:%s" % [catalog_tab, session.ledger.gold, session.unlocked.size(), str(session.seeds) if catalog_tab == "seeds" else ""]
+	var sig := "%s:%d:%d:%d:%s" % [catalog_tab, session.ledger.gold, session.unlocked.size(), session.shop_level, str(session.seeds) if catalog_tab == "seeds" else ""]
 	if sig == catalog_sig:
 		return
 	catalog_sig = sig
@@ -2281,6 +2284,11 @@ func _refresh_catalog() -> void:
 	elif catalog_tab == "seeds":
 		for crop in session.seed_kinds():
 			catalog_grid.add_child(_seed_card(str(crop)))
+		if session.seed_kinds().is_empty():
+			var wait := _line("Seeds unlock at shop level %d. Meadow Herb and Sweetgrass come first." % _first_seed_level())
+			wait.custom_minimum_size = Vector2(600, 0)
+			wait.autowrap_mode = TextServer.AUTOWRAP_OFF
+			catalog_grid.add_child(wait)
 	else:
 		var kinds: Array = session.furniture_kinds()
 		for kind in kinds:
@@ -2326,6 +2334,26 @@ func _catalog_card(kind: String) -> Panel:
 	box.add_child(qty)
 	box.add_child(_small("Buy", _buy_fixture.bind(kind, qty)))
 	return card
+
+func _first_seed_level() -> int:
+	var low := 99
+	for crop in session.crop_ids():
+		low = mini(low, session.crop_level(str(crop)))
+	return low
+
+func _next_unlock_text(kind: String) -> String:
+	var at := -1
+	var names: Array = []
+	for row in session.upcoming_unlocks():
+		if str(row["kind"]) != kind:
+			continue
+		if at < 0:
+			at = int(row["level"])
+		if int(row["level"]) == at:
+			names.append(str(row["name"]))
+	if names.is_empty():
+		return ""
+	return "  Next: %s%s at level %d." % [" and ".join(names), " seeds" if kind == "seeds" else "", at]
 
 func _seed_card(crop: String) -> Panel:
 	var spec: Dictionary = session.crop_spec(crop)
