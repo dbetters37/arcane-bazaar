@@ -1,6 +1,8 @@
 # Status
 
-Updated 30 Oct 2026, 9:32 PM Eastern. Download: [ShamanShop-1.2.65.apk](https://gofile.io/d/UvdS9Tfz) (336,881,959 bytes, SHA-256 `eb365d9c607e05dd2b5654b6406b703d770361103ed9b2f5bd98a0a19c283bb2`, MD5 `02273f8485b94b5167bc8e8fa7e098f7`). Package `com.shamanshop.meadow`, version 1.2.65 (code 68). The gold line shows `v1.2.65` when this build is the one running. The Camera tab is gone from the top row. In its place, a square button just left of the day and clock panel at the top right shows a camera inside a turning arrow; tap it to switch between the over-the-shoulder and overhead views.
+Updated 30 Oct 2026, 9:37 PM Eastern. Download: [ShamanShop-1.2.66.apk](https://gofile.io/d/qOGo8qUD) (336,888,010 bytes, SHA-256 `4ab40230afbc4131494ff93fdddb5efdf577a4d9762087269490377e53581e42`, MD5 `77831b39855808c07cdb474bb4daf449`). Package `com.shamanshop.meadow`, version 1.2.66 (code 69). The gold line shows `v1.2.66` when this build is the one running. All people now stand at about the same height. Every model used to be scaled so its bounding box was 1.65 m (villagers) or 1.7 m (the shaman), but the models have different proportions, hair, hats and poses, so head heights ranged from 1.30 m (Barnaby) to 1.57 m (Ren), with Bram, Theron and the young villager also a head taller than the shaman. Each person is now scaled by the height of their head bone: the shaman's is unchanged, and each villager lands within 3 cm of it. `tests/look_heights.gd` renders the lineup.
+
+1.2.65: The Camera tab is gone from the top row. In its place, a square button just left of the day and clock panel at the top right shows a camera inside a turning arrow; tap it to switch between the over-the-shoulder and overhead views.
 
 1.2.64: The shaman moves 30 percent slower: full joystick speed is now 3.78 meters per second instead of 5.4. The run animation still matches the ground covered.
 

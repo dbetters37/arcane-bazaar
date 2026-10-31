@@ -58,6 +58,10 @@ var stove_glow := {}
 var walk_rates := {}
 
 const SHAMAN_SPEED := 3.78
+# Every person is sized by where their head sits, so the shaman and the villagers stand eye to eye.
+const HEAD_HEIGHT := 1.48
+# Villagers vary by up to this much either side, so a crowd does not look cloned.
+const HEAD_SPREAD := 0.03
 var route: MeshInstance3D
 var show_perf := false
 var perf: Label
@@ -476,7 +480,7 @@ func _make_player() -> void:
 	shape.position = Vector3(0, 0.9, 0)
 	player.add_child(shape)
 	add_child(player)
-	_attach_glb(player, "res://assets/impact/characters/shaman.glb", 1.7, "Idle")
+	_attach_glb(player, "res://assets/impact/characters/shaman.glb", 1.7, "Idle", false, Vector3.ZERO, HEAD_HEIGHT)
 	_teleport_player()
 
 func _teleport_player() -> void:
@@ -1337,6 +1341,12 @@ func _actor_node(id: String) -> Node3D:
 		return node
 	return null
 
+func villager_head(path: String) -> float:
+	if not VILLAGERS.has(path):
+		return 0.0
+	var step := float(absi(hash(path.get_file())) % 7 - 3) / 3.0
+	return HEAD_HEIGHT + HEAD_SPREAD * step
+
 func _actor(id: String, color: Color, height: float, spirit_id: String = "", model_override: String = "") -> Node3D:
 	if actors.has(id):
 		var existing: Node3D = actors[id]
@@ -1353,7 +1363,7 @@ func _actor(id: String, color: Color, height: float, spirit_id: String = "", mod
 	# In the tree before the mesh, so the walk cycle can be measured in meters.
 	add_child(root)
 	actors[id] = root
-	if not _attach_glb(root, model_path, height, "Idle"):
+	if not _attach_glb(root, model_path, height, "Idle", false, Vector3.ZERO, villager_head(model_path)):
 		var mesh := MeshInstance3D.new()
 		var cap := CapsuleMesh.new()
 		cap.radius = 0.28
@@ -1931,7 +1941,7 @@ func _sync_exhibits() -> void:
 			hired = true
 	exhibit_dog.visible = not hired
 
-func _attach_glb(root: Node3D, path: String, height: float, clip: String, center_xz: bool = false, fit_size: Vector3 = Vector3.ZERO) -> bool:
+func _attach_glb(root: Node3D, path: String, height: float, clip: String, center_xz: bool = false, fit_size: Vector3 = Vector3.ZERO, head_h: float = 0.0) -> bool:
 	if path == "":
 		return false
 	# An exported pack keeps the imported scene, not the source .glb. On a phone
@@ -1969,6 +1979,13 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String, center
 				oz = -(box.position.z + box.size.z * 0.5) * scale_v.z
 			inst.position = Vector3(ox, -box.position.y * scale_v.y, oz)
 			var fitted_size := Vector3(box.size.x * scale_v.x, box.size.y * scale_v.y, box.size.z * scale_v.z)
+			if head_h > 0.0:
+				var head_now := _head_height(root, inst)
+				if head_now > 0.1:
+					var k := head_h / head_now
+					inst.scale *= k
+					inst.position *= k
+					fitted_size *= k
 			root.set_meta("fitted_height", fitted_size.y)
 			root.set_meta("fitted_size", fitted_size)
 	_cache_walk_rate(root, path)
@@ -2120,6 +2137,29 @@ func _clip_for_speed(root: Node3D, anim: AnimationPlayer, speed: float) -> Dicti
 	if run_clip != "" and speed > walk_rate * 1.65:
 		return {"clip": run_clip, "mps": run_rate}
 	return {"clip": walk_clip, "mps": walk_rate}
+
+# Height of the head bone above the feet, in the rest pose. Hats, horns, raised arms and
+# held props make the bounding box a poor guide to how tall a person looks.
+func _head_height(root: Node3D, inst: Node3D) -> float:
+	var skel := _find_skeleton(inst)
+	if skel == null:
+		return -1.0
+	var bone := skel.find_bone("Head")
+	if bone < 0:
+		for b in skel.get_bone_count():
+			var bone_name := skel.get_bone_name(b).to_lower()
+			if bone_name.contains("head") and not bone_name.contains("end") and not bone_name.contains("top"):
+				bone = b
+				break
+	if bone < 0:
+		return -1.0
+	var xf := Transform3D.IDENTITY
+	var n: Node = skel
+	while n != null and n != root:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return (xf * skel.get_bone_global_rest(bone)).origin.y
 
 func _cache_walk_rate(root: Node3D, path: String) -> void:
 	var model := root.get_node_or_null("model") as Node3D

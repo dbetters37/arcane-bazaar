@@ -1599,6 +1599,7 @@ func _spirit_skills(session_script) -> void:
 	_unlocks(session_script)
 	_disappointed(session_script)
 	_sale_unshelves(session_script)
+	_people_heights()
 
 func _meadow_spot(shop, kind: String, tries: Array) -> String:
 	for at in tries:
@@ -1865,6 +1866,23 @@ func _disappointed(session_script) -> void:
 	shop.ledger.add("loc:" + shop.shelf_id, "healing_potion", 4)
 	var other := {"item": "healing_potion", "tags": ["potion"]}
 	expect(shop._wanted_item(other) == "healing_potion", "a customer heading for an item that vanished names that item")
+
+func _people_heights() -> void:
+	var world_script = load("res://scripts/presentation/world.gd")
+	var view = world_script.new()
+	var paths: Array = ["res://assets/impact/characters/shaman.glb"] + Array(view.VILLAGERS)
+	var heads: Array = []
+	for i in paths.size():
+		var holder := Node3D.new()
+		var head: float = view.HEAD_HEIGHT if i == 0 else view.villager_head(str(paths[i]))
+		view._attach_glb(holder, str(paths[i]), 1.7 if i == 0 else 1.65, "Idle", false, Vector3.ZERO, head)
+		heads.append(view._head_height(holder, holder.get_node("model")))
+		holder.free()
+	var lo: float = heads.min()
+	var hi: float = heads.max()
+	expect(hi - lo <= view.HEAD_SPREAD * 2.0 + 0.01, "the shaman and every villager stand within a few centimeters at the head (%.2f to %.2f)" % [lo, hi])
+	expect(absf(float(heads[0]) - view.HEAD_HEIGHT) < 0.01, "the shaman's head is at the shared height (%.2f)" % float(heads[0]))
+	view.free()
 
 func _sale_unshelves(session_script) -> void:
 	var shop = session_script.new()
