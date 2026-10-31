@@ -157,6 +157,7 @@ var element_color := {
 }
 
 var thumbs := {}
+var bubbles := {}
 var thumb_root: Node
 
 func _ready() -> void:
@@ -620,6 +621,8 @@ func _sync_pieces() -> void:
 		var root: Node3D = areas[key]
 		for child in root.get_children():
 			if str(child.name).begins_with("piece_"):
+				# Out of the tree now, so the rebuilt piece can take the same name.
+				root.remove_child(child)
 				child.queue_free()
 	for piece in session.pieces:
 		var parent: Node3D = areas.get(str(piece["area"]), null)
@@ -1222,6 +1225,7 @@ func _pulse_door_root(parent: Node) -> void:
 
 func _sync_actors(delta: float) -> void:
 	var keep := {}
+	var talking := {}
 	var area := shown_area
 	if area != "expedition":
 		for w in session.workers:
@@ -1254,6 +1258,9 @@ func _sync_actors(delta: float) -> void:
 			_face_model(node2, face_at)
 			_set_label(node2, session.customer_blurb(c))
 			_sync_pay_coin(node2, c)
+			if float(c.get("say_t", 0.0)) > 0.0 and str(c.get("say", "")) != "":
+				talking[str(c["id"])] = true
+				_show_bubble(str(c["id"]), str(c["say"]), node2.global_position + Vector3(0, 2.75, 0), float(c["say_t"]))
 		for sigil in session.sigils:
 			if str(sigil["area"]) != area:
 				continue
@@ -1288,6 +1295,43 @@ func _sync_actors(delta: float) -> void:
 		if not keep.has(id):
 			actors[id].queue_free()
 			actors.erase(id)
+	for id in bubbles.keys():
+		if not talking.has(id):
+			bubbles[id].queue_free()
+			bubbles.erase(id)
+
+func _show_bubble(id: String, text: String, at: Vector3, left: float) -> void:
+	var box: PanelContainer = bubbles.get(id, null)
+	if box == null or not is_instance_valid(box):
+		box = PanelContainer.new()
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.98, 0.96, 0.9, 0.95)
+		style.border_color = Color(0.35, 0.26, 0.18)
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(10)
+		style.content_margin_left = 12
+		style.content_margin_right = 12
+		style.content_margin_top = 6
+		style.content_margin_bottom = 6
+		box.add_theme_stylebox_override("panel", style)
+		var words := Label.new()
+		words.name = "words"
+		words.add_theme_color_override("font_color", Color(0.22, 0.16, 0.1))
+		words.add_theme_font_size_override("font_size", 20)
+		box.add_child(words)
+		hud.add_child(box)
+		bubbles[id] = box
+	var words_label: Label = box.get_node("words")
+	words_label.text = text
+	box.reset_size()
+	if cam == null or cam.is_position_behind(at):
+		box.visible = false
+		return
+	box.visible = true
+	var spot := cam.unproject_position(at)
+	box.position = spot - Vector2(box.size.x * 0.5, box.size.y)
+	box.modulate.a = clampf(left / 0.6, 0.0, 1.0)
 
 func _actor_node(id: String) -> Node3D:
 	var node: Variant = actors.get(id, null)

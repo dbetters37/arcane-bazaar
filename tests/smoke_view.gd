@@ -480,7 +480,7 @@ func _go() -> void:
 		return
 	var shop_root: Node = world.areas["shop"]
 	if shop_root.get_node_or_null("piece_" + str(stove["id"])) == null or not world.stove_glow.has(str(stove["id"])):
-		print("SMOKE_FAIL the stove has no model in the kitchen")
+		print("SMOKE_FAIL the stove has no model in the kitchen ", shop_root.get_node_or_null("piece_" + str(stove["id"])) != null, " glow ", world.stove_glow.keys(), " id ", stove["id"], " shown ", world.shown_area)
 		quit(1)
 		return
 	world.hud.close_stove()

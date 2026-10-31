@@ -1598,6 +1598,7 @@ func _spirit_skills(session_script) -> void:
 	_farming(session_script)
 	_tending(session_script)
 	_unlocks(session_script)
+	_disappointed(session_script)
 
 func _meadow_spot(shop, kind: String, tries: Array) -> String:
 	for at in tries:
@@ -1825,6 +1826,45 @@ func _unlocks(session_script) -> void:
 	while shop.shop_level < 8:
 		shop.raise_level()
 	expect(shop.seed_kinds().has("wheat") and not shop.seed_kinds().has("wildflower"), "wheat seeds arrive at level 8")
+
+func _disappointed(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	for piece in shop.pieces:
+		if piece.has("display"):
+			shop.ledger.locations.erase("loc:" + str(piece["id"]))
+	shop.start_day()
+	shop.spawn_cd = 999.0
+	shop.spawn_test_customer()
+	var c: Dictionary = shop.customers.back()
+	var sulked := false
+	for _i in 400:
+		shop.spawn_cd = 999.0
+		shop.tick(0.1)
+		if str(c["phase"]) == "sulk":
+			sulked = true
+			break
+	expect(sulked, "a customer who finds nothing stops before leaving (%s)" % str(c["phase"]))
+	var said := str(c.get("say", ""))
+	var want := str(c.get("wanted", ""))
+	expect(said.begins_with("Aww, I came here for ") and want != "" and said.ends_with(str(shop.content["items"][want]["name"])), "they say what they came for (%s)" % said)
+	expect(shop.goods_unlocked(want), "what they wanted is a good the shop could sell (%s)" % want)
+	var stood: Vector3 = c["pos"]
+	for _i in 10:
+		shop.spawn_cd = 999.0
+		shop.tick(0.1)
+	expect(str(c["phase"]) == "sulk" and (c["pos"] as Vector3).distance_to(stood) < 0.01, "they stay put for a moment")
+	for _i in 20:
+		shop.spawn_cd = 999.0
+		shop.tick(0.1)
+	expect(str(c["phase"]) == "leave" and float(c["say_t"]) > 0.0, "then they walk out, still saying it")
+	for _i in 60:
+		shop.spawn_cd = 999.0
+		shop.tick(0.1)
+	expect(float(c.get("say_t", 0.0)) <= 0.0, "the words fade after a few seconds")
+	shop.ledger.add("loc:" + shop.shelf_id, "healing_potion", 4)
+	var other := {"item": "healing_potion", "tags": ["potion"]}
+	expect(shop._wanted_item(other) == "healing_potion", "a customer heading for an item that vanished names that item")
 
 func _shelf_fronts(session_script) -> void:
 	var shop = session_script.new()

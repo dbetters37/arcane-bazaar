@@ -5631,11 +5631,53 @@ func _walk_out(c: Dictionary, impatient: bool = false) -> void:
 		if reputation > floor_rep:
 			reputation -= 1
 
+const SULK_SECONDS := 1.5
+const SAY_SECONDS := 4.0
+
+# A customer who leaves empty handed stops, says what they came for, then goes.
+func _leave_disappointed(c: Dictionary) -> void:
+	var want := _wanted_item(c)
+	_walk_out(c)
+	if want == "":
+		return
+	c["wanted"] = want
+	c["say"] = "Aww, I came here for %s" % str(content["items"][want]["name"])
+	c["say_t"] = SAY_SECONDS
+	c["phase"] = "sulk"
+	c["sulk_t"] = SULK_SECONDS
+
+func _wanted_item(c: Dictionary) -> String:
+	var heading := _base(str(c.get("item", "")))
+	if heading != "" and content["items"].has(heading):
+		return heading
+	var tags: Array = c.get("tags", [])
+	var best: Array = []
+	var best_score := -1
+	for item in stock_kinds():
+		var id := str(item)
+		if on_display(id) > 0:
+			continue
+		var score := 0
+		for tag in content["items"][id].get("tags", []):
+			if tags.has(tag):
+				score += 2
+				break
+		if day_sold_out.has(id):
+			score += 1
+		if score > best_score:
+			best_score = score
+			best = [id]
+		elif score == best_score:
+			best.append(id)
+	if best.is_empty():
+		return ""
+	return str(best[rng.randi() % best.size()])
+
 func _aim_shelf(c: Dictionary) -> void:
 	var piece := get_piece(str(c.get("display_id", "")))
 	if piece.is_empty():
 		if not _choose_good(c):
-			_walk_out(c)
+			_leave_disappointed(c)
 		return
 	c["phase"] = "to_shelf"
 	c["dest"] = shop_front(piece)
@@ -5776,7 +5818,7 @@ func customer_blurb(c: Dictionary) -> String:
 		return "%s\npicking up %d" % [kind, int(c.get("qty", 1))]
 	if phase == "checkout":
 		return "%s\ncheckout" % kind
-	if phase == "leave":
+	if phase == "leave" or phase == "sulk":
 		return "%s\nleaving" % kind
 	if phase == "to_shelf":
 		return "%s\nto the shelf" % kind
@@ -5798,6 +5840,15 @@ func _move_customers(dt: float) -> void:
 		var phase := str(c["phase"])
 		if float(c.get("coin", 0.0)) > 0.0:
 			c["coin"] = maxf(0.0, float(c["coin"]) - dt)
+		if float(c.get("say_t", 0.0)) > 0.0:
+			c["say_t"] = maxf(0.0, float(c["say_t"]) - dt)
+		if phase == "sulk":
+			c["sulk_t"] = float(c.get("sulk_t", 0.0)) - dt
+			if float(c["sulk_t"]) <= 0.0:
+				c["phase"] = "leave"
+				c["path"] = []
+				c["path_i"] = 0
+			continue
 		var holding := not (c.get("basket", []) as Array).is_empty() or int(c.get("qty", 0)) > 0
 		if phase != "leave" and phase != "checkout" and phase != "approach" and phase != "enter" and not holding:
 			c["patience"] = float(c["patience"]) - dt
@@ -5946,7 +5997,7 @@ func _consider_another(c: Dictionary) -> bool:
 func _send_checkout(c: Dictionary, reg: Dictionary) -> void:
 	if (c.get("basket", []) as Array).is_empty():
 		if not _choose_good(c):
-			_walk_out(c)
+			_leave_disappointed(c)
 		return
 	if reg.is_empty():
 		_note_once("Customers are waiting because the shop has no register.")
@@ -5986,7 +6037,7 @@ func _complete_sale(c: Dictionary) -> void:
 			sales.pop_front()
 	_release_hold(c)
 	if total <= 0:
-		_walk_out(c)
+		_leave_disappointed(c)
 		c["gone"] = false
 		return
 	ledger.earn(total)
