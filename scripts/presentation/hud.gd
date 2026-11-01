@@ -74,6 +74,9 @@ var farm_box: VBoxContainer
 var farm_id := ""
 var farm_sig := ""
 var farm_status: Label
+# Sits under every HUD control while a menu is open, so a click on the world closes it.
+var menu_scrim: Control
+var scrim_grace := 0
 
 const PERK_WORDS := {
 	"shop_charm": "Charms customers",
@@ -114,6 +117,7 @@ func setup(owner) -> void:
 	_stove_panel()
 	_farm_panel()
 	_profile_panel()
+	_menu_scrim()
 	toast_label = Label.new()
 	toast_label.position = Vector2(24 + MoveStick.WIDE + 16, 640)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2071,7 +2075,50 @@ func _toggle_book() -> void:
 	if notebook.visible:
 		_show_page(current_page)
 
+func _menu_scrim() -> void:
+	menu_scrim = Control.new()
+	menu_scrim.name = "menu_scrim"
+	menu_scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	menu_scrim.visible = false
+	menu_scrim.gui_input.connect(_scrim_input)
+	add_child(menu_scrim)
+	move_child(menu_scrim, 0)
+
+func _menus() -> Array:
+	return [catalog, gather_panel, stove_panel, profile_panel, notebook, map_panel, storage_panel, farm_panel]
+
+func menu_open() -> bool:
+	for panel in _menus():
+		if panel != null and (panel as Control).visible:
+			return true
+	return false
+
+func close_menus() -> void:
+	catalog.visible = false
+	gather_panel.visible = false
+	notebook.visible = false
+	map_panel.visible = false
+	close_stove()
+	close_profiles()
+	close_storage()
+	close_farm()
+
+func _scrim_input(event: InputEvent) -> void:
+	var press: bool = (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed)
+	if not press:
+		return
+	menu_scrim.accept_event()
+	close_menus()
+	# Left click is also attack, polled after this event. Keep the scrim up for
+	# a few frames so the world still sees the pointer over the UI and ignores it.
+	scrim_grace = 3
+
 func _process(delta: float) -> void:
+	if menu_scrim != null:
+		if scrim_grace > 0:
+			scrim_grace -= 1
+		menu_scrim.visible = menu_open() or scrim_grace > 0
 	if toast_left > 0.0:
 		toast_left -= delta
 		if toast_left <= 0.0 and toast_label != null:
