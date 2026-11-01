@@ -63,6 +63,7 @@ var profile_id := ""
 var profile_sig := ""
 var profile_live := {}
 var job_menu_open := false
+var job_icons = preload("res://scripts/presentation/job_icons.gd").new()
 var stove_panel: Panel
 var stove_box: VBoxContainer
 var stove_id := ""
@@ -1512,10 +1513,25 @@ func _build_profiles() -> void:
 	for w in session.workers:
 		var wid := str(w["id"])
 		var tab := _small(str(w["name"]), open_profile.bind(wid))
-		tab.custom_minimum_size = Vector2(130, 44)
+		tab.custom_minimum_size = Vector2(156, 44)
 		tab.toggle_mode = true
 		tab.set_pressed_no_signal(wid == profile_id)
-		tab.modulate = Color(1.0, 0.94, 0.7) if wid == profile_id else Color(0.8, 0.76, 0.7)
+		tab.self_modulate = Color(1.0, 0.94, 0.7) if wid == profile_id else Color(0.8, 0.76, 0.7)
+		var job: String = session.job_of(w)
+		tab.tooltip_text = session.job_name(job)
+		var badge := TextureRect.new()
+		badge.name = "JobBadge"
+		badge.texture = job_icons.texture_for(job)
+		badge.set_meta("job", job)
+		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		badge.offset_left = -22
+		badge.offset_right = -2
+		badge.offset_top = 2
+		badge.offset_bottom = 22
+		tab.add_child(badge)
 		tabs.add_child(tab)
 	profile_box.add_child(tabs)
 	var w: Dictionary = session.get_worker(profile_id)

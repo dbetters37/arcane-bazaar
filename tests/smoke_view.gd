@@ -498,6 +498,18 @@ func _go() -> void:
 			print("SMOKE_FAIL profile is missing ", want, " ", profile_text.substr(0, 300))
 			quit(1)
 			return
+	var badges: Array = world.hud.profile_panel.find_children("JobBadge", "TextureRect", true, false)
+	if badges.size() != game.session.workers.size():
+		print("SMOKE_FAIL the spirit tabs show %d job badges for %d spirits" % [badges.size(), game.session.workers.size()])
+		quit(1)
+		return
+	for i in badges.size():
+		var badge: TextureRect = badges[i]
+		var want_job: String = game.session.job_of(game.session.workers[i])
+		if badge.texture == null or str(badge.get_meta("job", "")) != want_job:
+			print("SMOKE_FAIL the tab for %s shows the %s badge, not %s" % [game.session.workers[i]["name"], badge.get_meta("job", ""), want_job])
+			quit(1)
+			return
 	var job_button: Button = world.hud.profile_panel.find_child("JobButton", true, false)
 	var first: Dictionary = game.session.get_worker(world.hud.profile_id)
 	if job_button == null or not job_button.text.begins_with(game.session.job_name(game.session.job_of(first))):
