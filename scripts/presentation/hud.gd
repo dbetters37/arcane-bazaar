@@ -2936,7 +2936,7 @@ class MoveStick extends Control:
 	# The finger can start the stick this much higher than the pad is wide.
 	const REACH := 232.32 # PAD grown by 20 percent in height
 	# The finger can also start the stick this much further toward the middle of the screen.
-	const WIDE := 251.68 # PAD grown by 30 percent in width
+	const WIDE := 302.016 # PAD grown by 30 percent in width, then by another 20 percent
 	const TRAVEL := 67.76
 	const RING := 82.28
 	const KNOB := 31.46
