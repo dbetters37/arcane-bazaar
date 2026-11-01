@@ -1,6 +1,8 @@
 # Status
 
-Updated 31 Oct 2026, 8:57 PM Eastern. Download: [ShamanShop-1.2.76.apk](https://gofile.io/d/eehZlIxP) (338,924,162 bytes, SHA-256 `605c5b6e3328e6917c4272b34b75262cf3d5acab74022e8d2ceb5b7bf723acf5`, MD5 `83d9fbdddf2db71172a2a06d5284d7bd`). Package `com.shamanshop.meadow`, version 1.2.76 (code 79). The gold line shows `v1.2.76` when this build is the one running. New: the job list in a spirit's profile (Spirits, then the Job button) shows under each job how many spirits are on it now, such as "2 spirits on this job" or "Nobody on this job yet", and No job shows how many are idle, so it is clear where help is needed. The smoke test checks every job's count against the spirits' real jobs. The web build at the browser link is rebuilt to match.
+Updated 31 Oct 2026, 9:01 PM Eastern. Download: [ShamanShop-1.2.77.apk](https://gofile.io/d/gfxVK0BO) (338,931,468 bytes, SHA-256 `47952c8b940c726f10ff6080216a8754d4d2addc2d11ecbb685ca740025e3990`, MD5 `8ece7b3e9f88214b915e7b5a65d122ac`). Package `com.shamanshop.meadow`, version 1.2.77 (code 80). The gold line shows `v1.2.77` when this build is the one running. New: each spirit's name tab at the top of the Spirits panel has a small round job badge in its top-right corner (coin Counter, box Restocker, leaf Gatherer, pot Cook, sprout Farmer, axe Harvester, pickaxe Miner, cart Hauler, hammer Crafter, book Researcher, moon No job), and hovering the tab names the job. The tabs are a little wider so long names clear the badge. The smoke test checks that every tab's badge matches that spirit's job. The web build at the browser link is rebuilt to match.
+
+1.2.76: The job list shows how many spirits are on each job.
 
 1.2.75: Every menu closes on a click or tap outside it.
 
