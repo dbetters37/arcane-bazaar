@@ -38,11 +38,11 @@ The API key stays in `~/.config/shaman-shop/meshy.key` or `$MESHY_API_KEY`. It i
 
 ## Textures that are not from Meshy yet
 
-Checked on 30 Oct 2026. Every character, spirit, shop fitting and good is a Meshy model with Meshy textures. These are not:
+Checked on 31 Oct 2026. Every character, spirit, shop fitting and good is a Meshy model with Meshy textures, except the display plinth. Its Meshy model, `assets/meshy/downloads/display.glb`, is a flat slab, so the game builds the plinth from boxes. These are not from Meshy:
 
 | What | Files | Meshy route | Status |
 | --- | --- | --- | --- |
-| Tiling surfaces (floors, walls, ground, roads, soil, bark, stone) | 16 in `assets/impact/textures` | Text to Image, 3 credits each, edges blended so they tile | `wood` done; 15 waiting on credits |
+| Tiling surfaces (floors, walls, ground, roads, soil, bark, stone, the plinth's marble) | 17 in `assets/impact/textures`; `marble.png` is made by `tools/make_marble.py` | Text to Image, 3 credits each, edges blended so they tile | `wood` done; 16 waiting on credits (1 credit left on 31 Oct 2026) |
 | Plant billboards in the meadow and on plants | 14 in `assets/impact/vegetation` | Text to Image with background removal, 3 credits each | waiting on credits |
 | Low-poly tree models: birch, broadleaf, pine | `assets/impact/trees/tree-*.png` | Retexture, 10 credits each | waiting on credits |
 | Crate, barrel and birch props | `assets/impact/props` | Retexture, 10 credits each | waiting on credits |
