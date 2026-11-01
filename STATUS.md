@@ -1,6 +1,8 @@
 # Status
 
-Updated 1 Nov 2026, 7:15 AM Eastern. Download: [ShamanShop-1.2.82.apk](https://gofile.io/d/qClsJMQL) (353,139,963 bytes, SHA-256 `a9f2e185bf9397d6a024988ea299f37a7915d52655e1fbc0010afa4aabc45c88`, MD5 `3132795554fd2b9de54fc2de897bbac0`). Package `com.shamanshop.meadow`, version 1.2.82 (code 85). The gold line shows `v1.2.82` when this build is the one running. New: while carrying a box, shelf numbers that cannot take it are red, cannot be pressed, and say why (Has X, Kept for X, or Full); numbers that can take it are outlined green. The web build at the browser link is rebuilt to match.
+Updated 1 Nov 2026, 7:28 AM Eastern. Download: [ShamanShop-1.2.83.apk](https://gofile.io/d/rgMRzLUt) (353,141,343 bytes, SHA-256 `fb171c450828f9725847e74dd07b3e7302d16b8ff0a0d539e736055a6cb34a0c`, MD5 `c37be2cca5457b04a9deae88c49aafc2`). Package `com.shamanshop.meadow`, version 1.2.83 (code 86). The gold line shows `v1.2.83` when this build is the one running. New: the cook stacks the boxes of cooked goods on the floor in the kitchen corner beside the doorway (up to three high), not on the prep counter, and restockers collect them there. The prep counter only holds ingredients. Boxes left on the counter in an older save move to the corner when it loads. The web build at the browser link is rebuilt to match.
+
+1.2.82: Shelf numbers that cannot take the carried box are red and say why.
 
 1.2.81: The move stick has 20 percent more room horizontally.
 
