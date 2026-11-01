@@ -515,6 +515,18 @@ func _go() -> void:
 		print("SMOKE_FAIL the job button does not list the jobs")
 		quit(1)
 		return
+	var staffed := {}
+	for other in game.session.workers:
+		var held: String = game.session.job_of(other)
+		staffed[held] = int(staffed.get(held, 0)) + 1
+	for choice in game.session.job_choices(first):
+		var jid := str(choice["id"])
+		var job_choice: Button = world.hud.profile_panel.find_child("Job_" + jid, true, false)
+		var want_count: String = world.hud.job_count_text(jid, int(staffed.get(jid, 0)))
+		if job_choice == null or not str(job_choice.text).ends_with("\n" + want_count):
+			print("SMOKE_FAIL the %s job does not say how many spirits are on it (%s): %s" % [jid, want_count, job_choice.text if job_choice != null else "no button"])
+			quit(1)
+			return
 	none_button.pressed.emit()
 	await process_frame
 	world.hud.refresh()

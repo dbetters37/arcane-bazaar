@@ -1447,6 +1447,20 @@ func refresh_profiles() -> void:
 			(parts["xp"] as Label).text = "%s xp · %s to level %d" % [_thousands(int(row["xp"])), _thousands(int(row["next"]) - int(row["xp"])), int(row["level"]) + 1]
 		(parts["speed"] as Label).text = "×%.2f %s" % [float(row["speed"]), str(row.get("effect", "speed"))]
 
+func job_counts() -> Dictionary:
+	var counts := {}
+	for other in session.workers:
+		var job: String = session.job_of(other)
+		counts[job] = int(counts.get(job, 0)) + 1
+	return counts
+
+func job_count_text(job: String, n: int) -> String:
+	if job == "" or job == "none":
+		return "%d with no job" % n if n > 0 else "Every spirit has a job"
+	if n == 0:
+		return "Nobody on this job yet"
+	return "%d spirit%s on this job" % [n, "" if n == 1 else "s"]
+
 func _toggle_job_menu() -> void:
 	job_menu_open = not job_menu_open
 	profile_sig = ""
@@ -1556,11 +1570,13 @@ func _build_profiles() -> void:
 		grid.add_theme_constant_override("h_separation", 8)
 		grid.add_theme_constant_override("v_separation", 8)
 		var current: String = session.job_of(w)
+		var staffed := job_counts()
 		for choice in session.job_choices(w):
 			var jid := str(choice["id"])
 			var hint := str(choice["hint"]) if bool(choice["ok"]) else str(choice["why"])
-			var b := _small("%s\n%s" % [str(choice["name"]), hint], _pick_job.bind(jid))
-			b.custom_minimum_size = Vector2(280, 64)
+			var b := _small("%s\n%s\n%s" % [str(choice["name"]), hint, job_count_text(jid, int(staffed.get(jid, 0)))], _pick_job.bind(jid))
+			b.name = "Job_" + jid
+			b.custom_minimum_size = Vector2(280, 86)
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			b.disabled = not bool(choice["ok"])
 			b.toggle_mode = true
