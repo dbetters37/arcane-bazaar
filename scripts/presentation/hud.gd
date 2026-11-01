@@ -826,7 +826,7 @@ func _stove_status_text(stove: Dictionary, cook: Dictionary) -> String:
 		lines.append("No cook yet. Assign a spirit below.")
 	else:
 		lines.append("%s  ·  %s" % [cook["name"], session.forage_status(cook)])
-	lines.append("%s stored: %d of %d (%d boxed on the prep counter)   ·   ingredients in the chest for %d more   ·   made here: %d" % [name, session.cook_stock(product), int(stove["stove"].get("keep", session.COOK_KEEP)), session.prep_box_count(product), session._chest_batches(product), int(stove["stove"].get("made", 0))])
+	lines.append("%s stored: %d of %d (%d boxed by the kitchen door)   ·   ingredients in the chest for %d more   ·   made here: %d" % [name, session.cook_stock(product), int(stove["stove"].get("keep", session.COOK_KEEP)), session.pack_box_count(product), session._chest_batches(product), int(stove["stove"].get("made", 0))])
 	var prep: Dictionary = session.prep_table()
 	if not prep.is_empty():
 		var bag: Dictionary = session.ledger.locations.get(session.prep_loc(prep), {})
@@ -857,7 +857,7 @@ func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:
 	close.custom_minimum_size = Vector2(92, 44)
 	head.add_child(close)
 	stove_box.add_child(head)
-	var blurb := _caption("The hauler sets ingredients on the prep counter. The cook takes whatever it can cook from there, cooks it here, and packs the results into boxes on the counter for the restocker.")
+	var blurb := _caption("The hauler sets ingredients on the prep counter. The cook takes whatever it can cook from there, cooks it here, and stacks the results in boxes by the kitchen door for the restocker.")
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	blurb.custom_minimum_size = Vector2(600, 0)
 	stove_box.add_child(blurb)

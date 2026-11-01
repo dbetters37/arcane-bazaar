@@ -2099,7 +2099,7 @@ func _kitchen_cooking(session_script) -> void:
 		if shop.cook_stock("healing_potion") >= 6 and shop.ledger.total("carry:" + wid) == 0:
 			break
 	expect(saw_cooking and cooked_in_kitchen, "the cook works the stove in the kitchen")
-	expect(shop.prep_box_count("healing_potion") == 6 and shop.chest_count("herb") == 0 and shop.chest_count("wildflower") == 0, "with no hauler the cook fetches from the chest and boxes six potions on the prep counter (%d boxed, %d herbs, %d wildflowers)" % [shop.prep_box_count("healing_potion"), shop.chest_count("herb"), shop.chest_count("wildflower")])
+	expect(shop.pack_box_count("healing_potion") == 6 and shop.chest_count("herb") == 0 and shop.chest_count("wildflower") == 0, "with no hauler the cook fetches from the chest and boxes six potions by the kitchen door (%d boxed, %d herbs, %d wildflowers)" % [shop.pack_box_count("healing_potion"), shop.chest_count("herb"), shop.chest_count("wildflower")])
 	expect(int(stove["stove"]["made"]) == 6 and int(w["cook"]["made"]) == 6, "the stove and the cook count what they made")
 	var hints := 0
 	for line in shop.messages:
@@ -2238,14 +2238,25 @@ func _prep_counter(session_script) -> void:
 		if ckind == "fetch_prep":
 			cook_took_prep = true
 		max_on_prep = maxi(max_on_prep, shop.ledger.total(ploc))
-		if shop.prep_box_count("healing_potion") >= 6 and shop.ledger.total("carry:" + str(cook["id"])) == 0:
+		if shop.pack_box_count("healing_potion") >= 6 and shop.ledger.total("carry:" + str(cook["id"])) == 0:
 			break
 	expect(hauled_to_prep and max_on_prep > 0, "the hauler carries the stove's ingredients to the prep counter (%d at most)" % max_on_prep)
 	expect(max_on_prep <= 2 * shop.PREP_BATCHES, "the hauler keeps only a few batches out on the counter (%d)" % max_on_prep)
 	expect(cook_took_prep and not cook_at_chest, "with a hauler the cook takes from the prep counter, never the chest")
-	expect(shop.prep_box_count("healing_potion") == 6 and shop.chest_count("herb") == 0 and shop.chest_count("wildflower") == 0, "six herbs and six wildflowers become six potions boxed on the prep counter (%d)" % shop.prep_box_count("healing_potion"))
-	var boxes: Array = shop.prep_boxes(prep)
-	expect(boxes.size() == 1 and int(boxes[0]["qty"]) == 6 and absf(float((boxes[0]["rest"] as Vector3).y) - shop.prep_top(prep)) < 0.01, "the potions share one box sitting on the counter top")
+	expect(shop.pack_box_count("healing_potion") == 6 and shop.chest_count("herb") == 0 and shop.chest_count("wildflower") == 0, "six herbs and six wildflowers become six potions boxed by the kitchen door (%d)" % shop.pack_box_count("healing_potion"))
+	var boxes: Array = shop.pack_boxes()
+	var corner: Vector3 = shop.pack_spot()
+	expect(boxes.size() == 1 and int(boxes[0]["qty"]) == 6 and absf(float((boxes[0]["rest"] as Vector3).y) - corner.y) < 0.01, "the potions share one box on the kitchen floor")
+	expect(shop._prep_under(corner.x, corner.z).is_empty() and shop.in_kitchen(corner) and corner.x < shop.KITCHEN_MIN.x + 1.0 and corner.z < shop.KITCHEN_MIN.y + 1.0, "the box stack is in the kitchen corner by the doorway, not on the prep counter")
+	var counter_boxes := 0
+	for box in shop.deliveries:
+		if box.has("rest") and not shop._prep_under((box["rest"] as Vector3).x, (box["rest"] as Vector3).z).is_empty():
+			counter_boxes += 1
+	expect(counter_boxes == 0, "the cook never puts a box on the prep counter")
+	var door_path: Dictionary = shop.nav_for("shop").find_path(Vector3(4, 0, 2.2), Vector3(12, 0, 4), 0, 0)
+	expect(bool(door_path["ok"]), "the box stack leaves the kitchen doorway clear")
+	var stand_path: Dictionary = shop.nav_for("shop").find_path(Vector3(4, 0, 2.2), shop.pack_stand(), 0, 0)
+	expect(bool(stand_path["ok"]) and shop.in_kitchen(shop.pack_stand()), "spirits can walk up to the box stack")
 	for _i in 60:
 		shop.tick(0.2)
 	expect(str(cook["label"]) == "the stock is full", "the cook stops once the target is boxed (%s)" % cook["label"])
@@ -2254,11 +2265,11 @@ func _prep_counter(session_script) -> void:
 	shop.set_stove_recipe(sid, "healing_potion", 24)
 	for _i in 1500:
 		shop.tick(0.2)
-		if shop.prep_box_count("forest_stew") >= 2 and shop.ledger.total("carry:" + str(cook["id"])) == 0:
+		if shop.pack_box_count("forest_stew") >= 2 and shop.ledger.total("carry:" + str(cook["id"])) == 0:
 			break
-	expect(shop.prep_box_count("forest_stew") == 2 and shop.ledger.count(ploc, "mushroom") == 0, "the cook senses another recipe on the counter and cooks it too (%d stews)" % shop.prep_box_count("forest_stew"))
-	boxes = shop.prep_boxes(prep)
-	expect(boxes.size() == 2 and str(boxes[1]["item"]) == "forest_stew" and absf(float((boxes[1]["rest"] as Vector3).y) - shop.prep_top(prep) - shop.CARTON_H) < 0.01, "a different good starts its own box on top")
+	expect(shop.pack_box_count("forest_stew") == 2 and shop.ledger.count(ploc, "mushroom") == 0, "the cook senses another recipe on the counter and cooks it too (%d stews)" % shop.pack_box_count("forest_stew"))
+	boxes = shop.pack_boxes()
+	expect(boxes.size() == 2 and str(boxes[1]["item"]) == "forest_stew" and absf(float((boxes[1]["rest"] as Vector3).y) - corner.y - shop.CARTON_H) < 0.01, "a different good starts its own box on top")
 	# Packing straight into the boxes: fill the open one, then stack a new one when it is full.
 	var pack = session_script.new()
 	pack.new_game("kitsune")
@@ -2267,26 +2278,33 @@ func _prep_counter(session_script) -> void:
 	var carry := "carry:" + str(pw["id"])
 	pack.ledger.set_capacity(carry, 100)
 	pack.ledger.add(carry, "healing_potion", 1)
-	pw["task"] = {"kind": "pack", "prep_id": str(pt["id"])}
+	pw["task"] = {"kind": "pack", "at": "boxes"}
 	pack._arrive_pack(pw)
-	var pb: Array = pack.prep_boxes(pt)
+	var pb: Array = pack.pack_boxes()
 	expect(pb.size() == 1 and int(pb[0]["qty"]) == 1, "with no box started the cook makes one and puts the first good in it")
 	pack.ledger.add(carry, "healing_potion", 4)
-	pw["task"] = {"kind": "pack", "prep_id": str(pt["id"])}
+	pw["task"] = {"kind": "pack", "at": "boxes"}
 	pack._arrive_pack(pw)
-	pb = pack.prep_boxes(pt)
+	pb = pack.pack_boxes()
 	expect(pb.size() == 1 and int(pb[0]["qty"]) == 5, "an open box is added to")
 	pack.ledger.add(carry, "healing_potion", 9)
-	pw["task"] = {"kind": "pack", "prep_id": str(pt["id"])}
+	pw["task"] = {"kind": "pack", "at": "boxes"}
 	pack._arrive_pack(pw)
-	pb = pack.prep_boxes(pt)
+	pb = pack.pack_boxes()
 	expect(pb.size() == 2 and int(pb[0]["qty"]) == 12 and int(pb[1]["qty"]) == 2 and float((pb[1]["rest"] as Vector3).y) > float((pb[0]["rest"] as Vector3).y) + 0.3, "a full box gets a new box stacked on top (%s)" % str(pb.map(func(b): return int(b["qty"]))))
 	pack.ledger.add(carry, "healing_potion", 40)
-	pw["task"] = {"kind": "pack", "prep_id": str(pt["id"])}
+	pw["task"] = {"kind": "pack", "at": "boxes"}
 	pack._arrive_pack(pw)
-	pb = pack.prep_boxes(pt)
-	expect(pb.size() == pack.PREP_STACK and pack.ledger.count(carry, "healing_potion") == 40 + 14 - 12 * pack.PREP_STACK, "the stack stops at %d boxes and the rest stays in hand" % pack.PREP_STACK)
-	expect(not pack._prep_can_take(pt, carry), "a full stack takes no more")
+	pb = pack.pack_boxes()
+	expect(pb.size() == pack.PACK_STACK and pack.ledger.count(carry, "healing_potion") == 40 + 14 - 12 * pack.PACK_STACK, "the stack stops at %d boxes and the rest stays in hand" % pack.PACK_STACK)
+	expect(not pack._pack_can_take(carry), "a full stack takes no more")
+	pack.ledger.add(carry, "herb", 2)
+	pw["task"] = {"kind": "pack", "at": "boxes"}
+	pack._arrive_pack(pw)
+	expect(pack.ledger.count(carry, "herb") == 2, "ingredients are not left at the box stack")
+	pw["task"] = {"kind": "pack", "at": "counter", "prep_id": str(pt["id"])}
+	pack._arrive_pack(pw)
+	expect(pack.ledger.count(carry, "herb") == 0 and pack.ledger.count(pack.prep_loc(pt), "herb") == 2 and pack.ledger.count(carry, "healing_potion") > 0, "leftover ingredients go back on the prep counter and cooked goods stay in hand")
 	pack.ledger.remove(carry, "healing_potion", pack.ledger.count(carry, "healing_potion"))
 	# A restocker can lift a box off the counter and carry it to a shelf.
 	var shelf: Dictionary = pack.get_piece(pack.shelf_id)
@@ -2298,18 +2316,18 @@ func _prep_counter(session_script) -> void:
 		pack.tick(0.2)
 		if pack._count_at("loc:" + pack.shelf_id, "healing_potion") >= 6:
 			break
-	expect(pack._count_at("loc:" + pack.shelf_id, "healing_potion") >= 6, "the restocker stocks the shelf from a box on the prep counter (%d)" % pack._count_at("loc:" + pack.shelf_id, "healing_potion"))
-	pb = pack.prep_boxes(pt)
+	expect(pack._count_at("loc:" + pack.shelf_id, "healing_potion") >= 6, "the restocker stocks the shelf from a box by the kitchen door (%d)" % pack._count_at("loc:" + pack.shelf_id, "healing_potion"))
+	pb = pack.pack_boxes()
 	var resting := true
 	for box in pb:
-		if float((box["rest"] as Vector3).y) < pack.prep_top(pt) - 0.01:
+		if float((box["rest"] as Vector3).y) < pack.pack_spot().y - 0.01:
 			resting = false
-	expect(pb.size() < pack.PREP_STACK and resting, "the boxes left behind settle onto the counter top")
+	expect(pb.size() < pack.PACK_STACK and resting, "the boxes left behind settle onto the floor")
 	var path := "user://prep_test.json"
 	shop.save_to(path)
 	var back = session_script.new()
 	back.load_from(path)
-	expect(not back.prep_table().is_empty() and back.prep_boxes(back.prep_table()).size() == 2 and back.ledger.free_space(back.prep_loc(back.prep_table())) == back.PREP_CAP, "the prep counter and its boxes survive a save")
+	expect(not back.prep_table().is_empty() and back.pack_boxes().size() == 2 and back.ledger.free_space(back.prep_loc(back.prep_table())) == back.PREP_CAP, "the prep counter and its boxes survive a save")
 	var old: Dictionary = shop.to_dict()
 	for row in old["pieces"]:
 		row.erase("prep")
@@ -2319,7 +2337,17 @@ func _prep_counter(session_script) -> void:
 	var older = session_script.new()
 	older.load_from("user://prep_old.json")
 	expect(not older.prep_table().is_empty() and str(older.prep_table()["name"]) == "Prep counter", "an older save's kitchen counter becomes the prep table")
-	expect(bool(shop.audit()["ok"]) and bool(pack.audit()["ok"]), "the ledger audits clean with goods boxed on the counter")
+	expect(bool(shop.audit()["ok"]) and bool(pack.audit()["ok"]), "the ledger audits clean with goods boxed by the kitchen door")
+	var moved_box: Dictionary = shop.pack_boxes()[0]
+	var counter_top := Vector3((prep["pos"] as Vector3).x, shop.prep_top(prep), (prep["pos"] as Vector3).z)
+	for box in shop.pack_boxes():
+		box["rest"] = counter_top + Vector3(0, float(shop.deliveries.find(box)) * 0.01, 0)
+		box["pos"] = box["rest"]
+	expect(shop.pack_boxes().is_empty(), "boxes put on the counter the old way are not counted as the stack")
+	shop.save_to("user://prep_counter_boxes.json")
+	var moved = session_script.new()
+	moved.load_from("user://prep_counter_boxes.json")
+	expect(moved.pack_boxes().size() == 2 and moved.pack_box_count(str(moved_box["item"])) > 0, "an older save's boxes on the prep counter move to the corner by the kitchen door")
 
 func _chest_restocker(session_script) -> void:
 	var shop = session_script.new()
@@ -2580,7 +2608,7 @@ func _recipe_tiers(session_script) -> void:
 		shop.tick(0.2)
 		if shop.cook_stock("iron_blade") >= 2 and shop.ledger.total("carry:" + str(w["id"])) == 0:
 			break
-	expect(shop.prep_box_count("iron_blade") == 2 and shop.chest_count("wood") == 0 and shop.chest_count("iron_ore") == 0, "two wood and two iron ore become two iron blades")
+	expect(shop.pack_box_count("iron_blade") == 2 and shop.chest_count("wood") == 0 and shop.chest_count("iron_ore") == 0, "two wood and two iron ore become two iron blades")
 	var rocks := 0
 	for plant in shop.plants:
 		if shop.skill_for_item(str(plant["item"])) == "mining":

@@ -25,7 +25,7 @@ func _go() -> void:
 	var prep: Dictionary = shop.prep_table()
 	for i in 4000:
 		shop.tick(0.2)
-		if shop.prep_box_count("healing_potion") >= 14:
+		if shop.pack_box_count("healing_potion") >= 14:
 			break
 	var ploc: String = shop.prep_loc(prep)
 	shop.ledger.add(ploc, "mushroom", 2)
@@ -52,11 +52,14 @@ func _go() -> void:
 	world.cam.global_position = Vector3(10.0, 4.2, 1.6)
 	world.cam.look_at(Vector3(13.6, 0.8, 5.2), Vector3.UP)
 	await _shot("/tmp/prep_kitchen.png")
+	world.cam.global_position = Vector3(11.5, 2.6, 3.6)
+	world.cam.look_at(Vector3(8.6, 0.5, 0.6), Vector3.UP)
+	await _shot("/tmp/prep_door_boxes.png")
 	world.hud.open_stove(str(stove["id"]))
 	world.hud.refresh()
 	await _shot("/tmp/prep_panel.png")
 	var sizes: Array = []
-	for box in shop.prep_boxes(prep):
+	for box in shop.pack_boxes():
 		sizes.append("%s %d" % [box["item"], int(box["qty"])])
 	print("LOOK_PREP boxes=", sizes, " prep=", shop.ledger.locations.get(ploc, {}), " cook=", fox["label"], " hauler=", oni["label"])
 	quit(0)
