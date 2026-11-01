@@ -63,6 +63,8 @@ var deliveries: Array = []
 var carried_box := ""
 var air_stock: Array = []
 var edit_active := false
+# The shaman was set down in the shop only to edit it, so their spot there is not real.
+var player_parked := false
 var edit_snapshot: Array = []
 const BOARD_LIMIT := 12
 const BOX_LIMIT := 12
@@ -469,6 +471,10 @@ func place_piece(kind: String, area: String, pos: Vector3, rot: int = 0, floor: 
 		ghost["d"] = float(spec["w"])
 	if _hits_piece(ghost, ""):
 		return {"ok": false, "error": "blocked"}
+	if bool(spec.get("blocks", false)):
+		var under := _body_under(area, floor, pos, float(ghost["w"]), float(ghost["d"]))
+		if under != "":
+			return {"ok": false, "error": under}
 	var buried := _front_blocker(kind, area, pos, rot, floor, "")
 	if buried != "":
 		return {"ok": false, "error": "that would block the front of the %s" % buried}
@@ -524,6 +530,10 @@ func move_piece(id: String, pos: Vector3, rot: int = -1, floor: int = -1) -> Dic
 		ghost["d"] = float(piece["w"])
 	if _hits_piece(ghost, id):
 		return {"ok": false, "error": "blocked"}
+	if bool(piece.get("blocks", false)):
+		var under := _body_under(str(piece["area"]), floor_use, pos, float(ghost["w"]), float(ghost["d"]))
+		if under != "":
+			return {"ok": false, "error": under}
 	var buried := _front_blocker(str(piece["kind"]), str(piece["area"]), pos, rot_use, floor_use, id)
 	if buried != "":
 		return {"ok": false, "error": "that would block the front of the %s" % buried}
@@ -602,6 +612,9 @@ func edit_place_shelf(id: String, pos: Vector3) -> Dictionary:
 		return {"ok": false, "error": "outside the store"}
 	if _hits_piece(_for_hit(ghost), id):
 		return {"ok": false, "error": "blocked"}
+	var under := _shelf_body_under(piece, ghost)
+	if under != "":
+		return {"ok": false, "error": under}
 	var buried := _front_blocker(str(piece["kind"]), "shop", pos, int(piece["rot"]), int(piece["floor"]), id)
 	if buried != "":
 		return {"ok": false, "error": "that would block the front of the %s" % buried}
@@ -623,6 +636,9 @@ func edit_rotate_shelf(id: String) -> Dictionary:
 		return {"ok": false, "error": "outside the store"}
 	if _hits_piece(_for_hit(ghost), id):
 		return {"ok": false, "error": "blocked"}
+	var under := _shelf_body_under(piece, ghost)
+	if under != "":
+		return {"ok": false, "error": under}
 	if _front_blocker(str(piece["kind"]), "shop", at, turned, int(piece["floor"]), id) != "":
 		return {"ok": false, "error": "blocked"}
 	piece["pos"] = at
@@ -638,6 +654,7 @@ func shelf_spot_open(id: String, pos: Vector3, rot: int) -> bool:
 	pos = shelf_drop_spot(id, pos, rot)
 	var ghost := _shelf_ghost(piece, pos, rot)
 	return _inside_store(ghost) and not _hits_piece(_for_hit(ghost), id) \
+		and _shelf_body_under(piece, ghost) == "" \
 		and _front_blocker(str(piece["kind"]), "shop", pos, rot, int(piece["floor"]), id) == ""
 
 # Where a dragged shelf lands: snapped like a new one, or exactly where it was let go.
@@ -662,6 +679,30 @@ func snap_spot(kind: String, pos: Vector3, rot: int) -> Vector3:
 	if turn % 2 == 0:
 		return Vector3(round(pos.x - side) + side, pos.y, round(pos.z - facing.z * half) + facing.z * half)
 	return Vector3(round(pos.x - facing.x * half) + facing.x * half, pos.y, round(pos.z - side) + side)
+
+const BODY_RADIUS := 0.3
+
+# Who would be shut inside a solid piece set down here, as a sentence; empty when nobody.
+# w and d are the footprint as it lies in the world, already turned.
+func _body_under(area: String, floor: int, pos: Vector3, w: float, d: float) -> String:
+	var hx := w * 0.5 + BODY_RADIUS
+	var hz := d * 0.5 + BODY_RADIUS
+	var inside := func(at: Vector3) -> bool:
+		return absf(at.x - pos.x) < hx and absf(at.z - pos.z) < hz
+	if str(view_area) == area and player_floor == floor and not player_parked and inside.call(player_pos):
+		return "You are standing there."
+	for w2 in workers:
+		if str(w2.get("area", "")) == area and int(w2.get("floor", 0)) == floor and not bool(w2.get("suspended", false)) and inside.call(w2["pos"]):
+			return "%s is standing there." % str(w2.get("name", "A spirit"))
+	if area == "shop":
+		for c in customers:
+			if int(c.get("floor", 0)) == floor and inside.call(c["pos"]):
+				return "A customer is standing there."
+	return ""
+
+func _shelf_body_under(piece: Dictionary, ghost: Dictionary) -> String:
+	var flat := _for_hit(ghost)
+	return _body_under("shop", int(piece["floor"]), ghost["pos"], float(flat["w"]), float(flat["d"]))
 
 func _for_hit(ghost: Dictionary) -> Dictionary:
 	var copy: Dictionary = ghost.duplicate()
@@ -1422,6 +1463,8 @@ func _move_speed(w: Dictionary) -> float:
 	var bonus: Dictionary = defn["bonuses"]
 	var sp := float(defn["base_speed"]) * (1.0 + float(bonus.get("haul_speed", 0.0)))
 	sp *= 1.0 + minf(0.3, float(w["work_xp"]) * 0.002)
+	# Every spirit walks 40 percent slower, and its Speed skill brings that back.
+	sp *= 0.6 * skill_factor(w, "speed")
 	if perks.has("perk:haste"):
 		sp *= 1.12
 	var nav := nav_for(str(w["area"]))
@@ -2492,6 +2535,23 @@ func _try_shop_task(w: Dictionary) -> bool:
 	return false
 
 func _move_toward(w: Dictionary, dest: Vector3, floor: int, dt: float) -> bool:
+	var from_pos: Vector3 = w["pos"]
+	var arrived := _move_along(w, dest, floor, dt)
+	var walked := from_pos.distance_to(w["pos"])
+	if walked > 0.001 and walked < 4.0:
+		_grant_walk_xp(w, walked)
+	return arrived
+
+const WALK_XP_PER_METER := 4.0
+
+func _grant_walk_xp(w: Dictionary, meters: float) -> void:
+	var bank := float(w.get("walk_bank", 0.0)) + meters * WALK_XP_PER_METER
+	var whole := int(bank)
+	w["walk_bank"] = bank - float(whole)
+	if whole > 0:
+		add_skill_xp(w, "speed", whole)
+
+func _move_along(w: Dictionary, dest: Vector3, floor: int, dt: float) -> bool:
 	if w["pos"].distance_to(dest) < 1.15 and int(w["floor"]) == floor and str(w["area"]) == str(w["dest_area"]):
 		w["pos"] = dest
 		w["floor"] = floor

@@ -40,6 +40,8 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_kitchen_cooking(session_script)
 	_prep_counter(session_script)
 	_board_refusal(session_script)
+	_no_trap(session_script)
+	_speed_skill(session_script)
 	_spirit_skills(session_script)
 	_storefront_outside(session_script)
 	_spirit_jobs(session_script)
@@ -354,9 +356,9 @@ func _edges(session_script) -> void:
 	view.view_area = "shop"
 	view.camera_mode = "iso"
 	var before_h := int(view.stats["harvested"].get("wood", 0))
-	view.tick(12.0)
+	view.tick(28.0)
 	view.camera_mode = "third"
-	view.tick(4.0)
+	view.tick(8.0)
 	expect(int(view.stats["harvested"].get("wood", 0)) > before_h, "meadow work continues while the shop is on screen")
 	var contract = session_script.new()
 	contract.new_game("phoenix")
@@ -1541,6 +1543,76 @@ func _storefront_outside(session_script) -> void:
 			break
 	expect(int(back.stats["sold"].get("wooden_charm", 0)) > 0, "customers still check out at the register on the counter")
 
+
+func _no_trap(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.shop_level = 30
+	shop.ledger.earn(5000)
+	shop.snap = false
+	shop.player_pos = Vector3(2, 0, 5)
+	shop.view_area = "shop"
+	var on_you: Dictionary = shop.place_piece("display", "shop", shop.player_pos)
+	expect(not bool(on_you["ok"]) and str(on_you["error"]) == "You are standing there.", "a display cannot be set down on the shaman (%s)" % str(on_you))
+	shop.start_day()
+	shop.spawn_test_customer()
+	var c: Dictionary = shop.customers[0]
+	c["pos"] = Vector3(0, 0, 5)
+	var on_them: Dictionary = shop.place_piece("shelf", "shop", c["pos"])
+	expect(not bool(on_them["ok"]) and str(on_them["error"]) == "A customer is standing there.", "a shelf cannot be set down on a customer (%s)" % str(on_them))
+	var spirit: Dictionary = shop.workers[0]
+	spirit["area"] = "shop"
+	spirit["pos"] = Vector3(4, 0, 1)
+	var on_spirit: Dictionary = shop.place_piece("counter", "shop", spirit["pos"])
+	expect(not bool(on_spirit["ok"]) and str(on_spirit["error"]) == "%s is standing there." % spirit["name"], "furniture cannot be set down on a spirit (%s)" % str(on_spirit))
+	var clear: Dictionary = shop.place_piece("display", "shop", Vector3(4, 0, -3))
+	expect(bool(clear["ok"]), "an empty spot still takes a display (%s)" % str(clear))
+	spirit["area"] = "meadow"
+	spirit["pos"] = Vector3(14, 0, 14)
+	var path_tile: Dictionary = shop.place_piece("road", "meadow", spirit["pos"])
+	expect(bool(path_tile["ok"]), "a path can go under a spirit, since it does not block them (%s)" % str(path_tile))
+	spirit["area"] = "shop"
+	spirit["pos"] = Vector3(4, 0, 1)
+	shop.player_parked = true
+	var parked: Dictionary = shop.place_piece("display", "shop", shop.player_pos)
+	expect(bool(parked["ok"]), "the shaman parked in the shop only for editing does not block a spot")
+	shop.player_parked = false
+	shop.begin_shop_edit()
+	var dragged: Dictionary = shop.edit_place_shelf(shop.shelf_id, c["pos"])
+	expect(not bool(dragged["ok"]) and str(dragged["error"]) == "A customer is standing there.", "dragging a shelf onto a customer is refused (%s)" % str(dragged))
+	expect(not shop.shelf_spot_open(shop.shelf_id, c["pos"], 0), "the drag preview marks a customer as a taken spot")
+	var moved: Dictionary = shop.move_piece(str(clear["id"]), spirit["pos"])
+	expect(not bool(moved["ok"]) and str(moved["error"]).contains("standing there"), "moving a display onto a spirit is refused")
+
+func _speed_skill(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
+	w["skills"]["speed"] = shop.xp_for_level(1)
+	var slow: float = shop._move_speed(w)
+	w["skills"]["speed"] = shop.xp_for_level(99)
+	var fast: float = shop._move_speed(w)
+	w["skills"]["speed"] = shop.xp_for_level(1)
+	expect(fast / slow > 2.4 and absf(fast / slow - (1.0 + 98.0 * 0.015)) < 0.01, "speed level 99 walks about two and a half times level 1 (%.2f)" % (fast / slow))
+	var defn: Dictionary = shop.spirits["kitsune"]
+	var bonus: Dictionary = defn["bonuses"]
+	var raw := float(defn["base_speed"]) * (1.0 + float(bonus.get("haul_speed", 0.0)))
+	raw *= 1.0 + minf(0.3, float(w["work_xp"]) * 0.002)
+	expect(absf(slow - raw * 0.6) < 0.001, "a level 1 spirit walks 40 percent slower than before (%.3f vs %.3f)" % [slow, raw])
+	var before: int = shop.skill_xp(w, "speed")
+	w["area"] = "shop"
+	w["phase"] = "goto"
+	w["dest"] = Vector3(6, 0, 2)
+	w["dest_area"] = "shop"
+	w["dest_floor"] = 0
+	w["path"] = []
+	w["pos"] = Vector3(-2, 0, 2)
+	for _i in 40:
+		shop._move_toward(w, w["dest"], 0, 0.2)
+	var gone: float = (w["pos"] as Vector3).distance_to(Vector3(-2, 0, 2))
+	var gained: int = shop.skill_xp(w, "speed") - before
+	expect(gone > 1.0 and gained >= int(gone * shop.WALK_XP_PER_METER) - 1 and gained <= int(gone * shop.WALK_XP_PER_METER) + 1, "walking earns speed experience for the distance covered (%.2fm, %d xp)" % [gone, gained])
+
 func _spirit_skills(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
@@ -1550,7 +1622,7 @@ func _spirit_skills(session_script) -> void:
 	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
 	var kappa: Dictionary = shop.get_worker_by_spirit("kappa")
 	var ids: Array = shop.skill_ids()
-	expect(ids == ["gathering", "climbing", "chopping", "digging", "mining", "cooking", "farming", "dancing", "health", "strength", "magic"], "every spirit has the same eleven base skills (%s)" % str(ids))
+	expect(ids == ["gathering", "climbing", "chopping", "digging", "mining", "cooking", "farming", "dancing", "speed", "health", "strength", "magic"], "every spirit has the same twelve skills (%s)" % str(ids))
 	var curve_ok: bool = shop.xp_for_level(1) == 0 and shop.xp_for_level(2) == 83 and shop.xp_for_level(99) == 13034431
 	for lv in range(1, 100):
 		if shop.level_for_xp(shop.xp_for_level(lv)) != lv or shop.level_for_xp(shop.xp_for_level(lv) - 1) != maxi(1, lv - 1):
@@ -1564,7 +1636,7 @@ func _spirit_skills(session_script) -> void:
 	expect(all_in_range, "every spirit starts each skill between level 1 and 20")
 	expect(shop.skill_level(kappa, "cooking") > shop.skill_level(fox, "cooking") and shop.start_levels("oni")["mining"] > shop.start_levels("kitsune")["mining"], "a spirit's nature shapes its starting levels")
 	var profile: Array = shop.skill_profile(kappa)
-	expect(profile.size() == 11 and str(profile[4]["name"]) == "Mining" and str(profile[6]["name"]) == "Farming" and str(profile[7]["name"]) == "Dancing" and str(profile[8]["name"]) == "Health" and str(profile[9]["name"]) == "Strength" and str(profile[10]["name"]) == "Magic" and str(profile[5]["name"]) == "Cooking" and int(profile[5]["level"]) == shop.skill_level(kappa, "cooking"), "the profile lists each skill with its level")
+	expect(profile.size() == 12 and str(profile[4]["name"]) == "Mining" and str(profile[6]["name"]) == "Farming" and str(profile[7]["name"]) == "Dancing" and str(profile[8]["name"]) == "Speed" and str(profile[9]["name"]) == "Health" and str(profile[10]["name"]) == "Strength" and str(profile[11]["name"]) == "Magic" and str(profile[5]["name"]) == "Cooking" and int(profile[5]["level"]) == shop.skill_level(kappa, "cooking"), "the profile lists each skill with its level")
 	expect(shop.skill_for_item("herb") == "gathering" and shop.skill_for_item("orchard_apple") == "climbing" and shop.skill_for_item("willow_bark") == "chopping" and shop.skill_for_item("gnarled_root") == "digging" and shop.skill_for_item("wood") == "chopping", "each ingredient is gathered with one skill")
 	var covered := true
 	for key in shop.content["plants"].keys():
@@ -1621,7 +1693,7 @@ func _spirit_skills(session_script) -> void:
 	older.load_from("user://skills_old.json")
 	var ok_old := true
 	for w in older.workers:
-		if not w.has("skills") or (w["skills"] as Dictionary).size() != 11:
+		if not w.has("skills") or (w["skills"] as Dictionary).size() != 12:
 			ok_old = false
 	expect(ok_old, "spirits from a save without skills get their starting levels")
 	var five: Dictionary = shop.to_dict()
@@ -1632,6 +1704,7 @@ func _spirit_skills(session_script) -> void:
 		row["skills"].erase("strength")
 		row["skills"].erase("magic")
 		row["skills"].erase("mining")
+		row["skills"].erase("speed")
 	var f5 := FileAccess.open("user://skills_five.json", FileAccess.WRITE)
 	f5.store_string(JSON.stringify(five))
 	f5.close()
@@ -1641,6 +1714,7 @@ func _spirit_skills(session_script) -> void:
 	expect(grown.skill_level(gk, "cooking") == 99 and grown.skill_level(gk, "farming") == int(grown.start_levels("kappa")["farming"]) and grown.skill_level(gk, "dancing") >= 1, "a save from the five-skill build keeps its levels and adds farming and dancing")
 	expect(shop.start_levels("karakasa")["dancing"] > shop.start_levels("oni")["dancing"], "charming spirits start as better dancers")
 	expect(grown.skill_level(gk, "health") >= 1 and grown.skill_level(gk, "strength") >= 1 and grown.skill_level(gk, "magic") >= 1, "a save from before battle skills gains health, strength and magic")
+	expect(grown.skill_level(gk, "speed") >= 1, "a save from before the speed skill gains it")
 	_battle_skills(session_script)
 	_walkouts(session_script)
 	_mining_skill(session_script)

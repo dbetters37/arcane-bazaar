@@ -2605,6 +2605,11 @@
       "blurb": "Dancing to charm a crowd. Dance work is coming.",
       "base": 1.0
     },
+    "speed": {
+      "name": "Speed",
+      "blurb": "How fast a spirit walks. Trained by walking, and a higher level covers ground faster.",
+      "base": 1.0
+    },
     "health": {
       "name": "Health",
       "blurb": "Raises maximum health in battle by 1 percent a level. Trained by taking hits.",

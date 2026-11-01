@@ -3691,6 +3691,7 @@ func _start_edit() -> void:
 		edit_return_pos = session.player_pos
 		session.view_area = "shop"
 		session.player_pos = Vector3(0, 0, 0.4)
+		session.player_parked = true
 	hud.toast("Editing the shop. Hold a shelf and drag it. The shop is paused.")
 
 func _end_edit(keep: bool) -> void:
@@ -3706,6 +3707,7 @@ func _end_edit(keep: bool) -> void:
 	edit_drag_id = ""
 	if drag_ring != null:
 		drag_ring.visible = false
+	session.player_parked = false
 	if edit_return_area != "":
 		session.view_area = edit_return_area
 		session.player_pos = edit_return_pos
@@ -3801,7 +3803,6 @@ func _edit_release(screen: Vector2) -> void:
 	var from_ui := edit_press_ui
 	var tap := screen.distance_to(edit_press) < 18.0
 	var piece_id := edit_drag_id
-	var open := edit_drag_open
 	var point := edit_drag_point
 	edit_hold = false
 	edit_press_ui = false
@@ -3812,16 +3813,12 @@ func _edit_release(screen: Vector2) -> void:
 	if from_ui:
 		return
 	if dragged:
-		if open:
-			var res: Dictionary = session.edit_place_shelf(piece_id, point)
-			if bool(res.get("ok", false)):
-				edit_selected = piece_id
-			else:
-				_drop_drag_visual(piece_id)
-				hud.toast(_edit_reason(str(res.get("error", ""))))
+		var res: Dictionary = session.edit_place_shelf(piece_id, point)
+		if bool(res.get("ok", false)):
+			edit_selected = piece_id
 		else:
 			_drop_drag_visual(piece_id)
-			hud.toast("That spot is taken.")
+			hud.toast(_edit_reason(str(res.get("error", ""))))
 		return
 	if tap and held != "":
 		edit_selected = held
