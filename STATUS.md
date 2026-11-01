@@ -1,6 +1,8 @@
 # Status
 
-Updated 31 Oct 2026, 9:20 PM Eastern. Download: [ShamanShop-1.2.78.apk](https://gofile.io/d/kM3UstSF) (338,953,433 bytes, SHA-256 `1241adc77d92466a1d146dd315fa342bd9a92e916486d2048d5d77ff132b47b8`, MD5 `b4ab2ea8b65bb19cf034f0b2e79cb116`). Package `com.shamanshop.meadow`, version 1.2.78 (code 81). The gold line shows `v1.2.78` when this build is the one running. New: the Hauler keeps the prep counter stocked with the stove recipe's ingredients, the cook takes whatever it can cook from the counter, cooks it at the stove and packs it into boxes on the counter (new box when none is open, added to an open one, a new box on top when the last is full, three high at most), and restockers carry those boxes to shelves. With no Hauler the cook still uses the chest. Meshy had 1 credit left, so the ingredient bowls use the game's existing plant art and simple shapes. The web build at the browser link is rebuilt to match.
+Updated 31 Oct 2026, 9:48 PM Eastern. Download: [ShamanShop-1.2.79.apk](https://gofile.io/d/AgmpcF7z) (353,124,787 bytes, SHA-256 `2b6756609079b78563972bf9af126d86d783b7ff93c7251d0705b330a94bfe22`, MD5 `b495b5586a6a418fefa1e09e1932a54e`). Package `com.shamanshop.meadow`, version 1.2.79 (code 82). The gold line shows `v1.2.79` when this build is the one running. New: the shop is redesigned with old dark hardwood, cobblestone and timber walls that join at the corners, an old flagstone kitchen, wall torches, a big fireplace, and a rainy street outside with a mossy stone sidewalk, a cobblestone road, a far sidewalk and a row of city shopfronts. Customers walk along the sidewalk. Meshy had 1 credit left, so the ten new surfaces are made by `tools/make_shop_textures.py`. The web build at the browser link is rebuilt to match.
+
+1.2.78: The Hauler stocks the prep counter and the cook packs cooked goods into boxes there.
 
 1.2.77: Each spirit's tab in the Spirits panel has a job badge.
 

@@ -43,6 +43,7 @@ Checked on 31 Oct 2026. Every character, spirit, shop fitting and good is a Mesh
 | What | Files | Meshy route | Status |
 | --- | --- | --- | --- |
 | Tiling surfaces (floors, walls, ground, roads, soil, bark, stone, the plinth's marble) | 17 in `assets/impact/textures`; `marble.png` is made by `tools/make_marble.py` | Text to Image, 3 credits each, edges blended so they tile | `wood` done; 16 waiting on credits (1 credit left on 31 Oct 2026) |
+| Shop and street surfaces: old hardwood, cobble wall, old flagstone, mossy sidewalk, cobble road, old brick, old plaster, old timber, rug, cobweb | 10 in `assets/impact/textures`, each with a `_n.png` normal map, made by `tools/make_shop_textures.py` | Text to Image, 3 credits each | made locally on 31 Oct 2026 because Meshy had 1 credit left |
 | Plant billboards in the meadow and on plants | 14 in `assets/impact/vegetation` | Text to Image with background removal, 3 credits each | waiting on credits |
 | Low-poly tree models: birch, broadleaf, pine | `assets/impact/trees/tree-*.png` | Retexture, 10 credits each | waiting on credits |
 | Crate, barrel and birch props | `assets/impact/props` | Retexture, 10 credits each | waiting on credits |
