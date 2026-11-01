@@ -654,6 +654,10 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	mesh.mesh = box
 	mesh.position = Vector3(0, float(piece["h"]) * 0.5, 0)
 	var kind := str(piece["kind"])
+	# Feet and fittings stand at the piece origin, so a floor tile sinks to
+	# leave only a sliver above it instead of burying the bottom 20 cm.
+	if kind == "floor":
+		mesh.position.y = session.DOCK_FLOOR - float(piece["h"]) * 0.5
 	var col: Color = kind_color.get(kind, Color(0.5, 0.45, 0.4))
 	if kind.begins_with("sigil"):
 		col = Color(0.42, 0.75, 0.62)
@@ -1002,9 +1006,7 @@ func _build_plinth(root: Node3D, piece: Dictionary) -> void:
 			m.albedo_color = m.albedo_color.lightened(0.25)
 	var top_y: float = _board_tops("display", h)[0]
 	var slab := 0.08
-	# Shop floor tiles are solid boxes, so the foot starts below their top to stay visible.
-	var floor_top := float(session.content["pieces"].get("floor", {}).get("h", 0.0))
-	var foot := floor_top + 0.1
+	var foot: float = session.DOCK_FLOOR + 0.1
 	# Bottom up: plinth foot, step, column, capital, brass band, marble top.
 	var parts := [
 		[Vector3(w * 0.9, foot, d * 0.9), 0.0, stone],

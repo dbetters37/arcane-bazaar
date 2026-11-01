@@ -72,7 +72,7 @@ const COOK_KEEP := 24
 # A column holds six, which fills the wall height, then the next column starts beside it.
 const CARTON_H := 0.40
 const CARTON_DROP := 2.4
-const DOCK_FLOOR := 0.20
+const DOCK_FLOOR := 0.012
 const STACK_MAX := 6
 const FALL_GAP := 0.08
 # A good on a shelf occupies this much floor space, so a customer has to step around it.
