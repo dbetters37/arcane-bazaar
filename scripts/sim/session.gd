@@ -5206,12 +5206,10 @@ func stock_board(box_id: String, shelf_id: String, board_i: int) -> Dictionary:
 	var board: Dictionary = boards[board_i]
 	var item := str(box.get("item", ""))
 	var listed := str(board.get("item", ""))
-	if listed != "" and listed != item:
-		var other := str(content["items"].get(listed, {}).get("name", listed))
-		return {"ok": false, "error": "That shelf holds %s." % other}
+	var refusal := board_refusal(item, board)
+	if refusal != "":
+		return {"ok": false, "error": refusal}
 	var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
-	if used >= BOARD_LIMIT:
-		return {"ok": false, "error": "That shelf is full."}
 	box["qty"] = int(box["qty"]) - 1
 	board.erase("held")
 	if listed == "":
@@ -5227,6 +5225,16 @@ func stock_board(box_id: String, shelf_id: String, board_i: int) -> Dictionary:
 		"slot": used,
 	})
 	return {"ok": true, "token": token, "item": item, "board": board_i, "slot": used, "shelf_id": shelf_id, "error": ""}
+
+# Empty when a box of item can go onto board; otherwise the reason it cannot.
+func board_refusal(item: String, board: Dictionary) -> String:
+	var listed := str(board.get("item", ""))
+	if listed != "" and listed != item:
+		var other := str(content["items"].get(listed, {}).get("name", listed))
+		return "That shelf holds %s." % other
+	if int(board.get("qty", 0)) + int(board.get("pending", 0)) >= BOARD_LIMIT:
+		return "That shelf is full."
+	return ""
 
 func return_board(shelf_id: String, board_i: int) -> Dictionary:
 	if carried_box != "":

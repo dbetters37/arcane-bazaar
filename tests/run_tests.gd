@@ -39,6 +39,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_foraging(session_script)
 	_kitchen_cooking(session_script)
 	_prep_counter(session_script)
+	_board_refusal(session_script)
 	_spirit_skills(session_script)
 	_storefront_outside(session_script)
 	_spirit_jobs(session_script)
@@ -2182,6 +2183,25 @@ func _kitchen_cooking(session_script) -> void:
 	foraged.assign_cook(str(fw["id"]), str(foraged.stoves()[0]["id"]))
 	foraged.dismiss_cook(str(fw["id"]))
 	expect(str(fw["role"]) == "shopkeep" and not fw.has("forage"), "a gatherer moved to the stove and dismissed returns to its first job")
+
+func _board_refusal(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	expect(shop.board_refusal("healing_potion", {"item": "", "qty": 0, "pending": 0}) == "", "an empty shelf takes any box")
+	expect(shop.board_refusal("healing_potion", {"item": "healing_potion", "qty": 5, "pending": 1}) == "", "a shelf of the same good can be topped up")
+	expect(shop.board_refusal("healing_potion", {"item": "wooden_charm", "qty": 3, "pending": 0}) == "That shelf holds Wooden Charm.", "a shelf holding another good refuses the box")
+	expect(shop.board_refusal("healing_potion", {"item": "healing_potion", "qty": shop.BOARD_LIMIT - 1, "pending": 1}) == "That shelf is full.", "a full shelf, counting goods in the air, refuses the box")
+	var shelf: Dictionary = shop.get_piece(shop.shelf_id)
+	shop._ensure_boards(shelf)
+	shelf["display"]["boards"][0]["item"] = "wooden_charm"
+	shelf["display"]["boards"][0]["qty"] = 2
+	shop.ledger.add("loc:" + shop.shelf_id, "wooden_charm", 2)
+	var box := {"id": "box_t", "kind": "stock", "item": "healing_potion", "qty": 4}
+	shop.deliveries.append(box)
+	shop.carried_box = "box_t"
+	var res: Dictionary = shop.stock_board("box_t", shop.shelf_id, 0)
+	expect(not bool(res["ok"]) and str(res["error"]) == "That shelf holds Wooden Charm.", "stocking refuses the same shelves the numbers mark")
+	expect(int(box["qty"]) == 4, "a refused box keeps all its goods")
 
 func _prep_counter(session_script) -> void:
 	var shop = session_script.new()

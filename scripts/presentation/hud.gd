@@ -1776,15 +1776,17 @@ func _layout_shelf_numbers() -> void:
 	session._ensure_boards(piece)
 	var boards: Array = piece["display"].get("boards", [])
 	var carrying := false
+	var box_item := ""
 	if session.carried_box != "":
 		var box: Dictionary = session.get_delivery(session.carried_box)
 		carrying = str(box.get("kind", "")) == "stock"
-	var sig := "%s|%d|%s" % [shelf_number_id, boards.size(), "box" if carrying else "hand"]
+		box_item = str(box.get("item", ""))
+	var sig := "%s|%d|%s" % [shelf_number_id, boards.size(), box_item if carrying else "hand"]
 	for board in boards:
-		sig += "|%d|%s" % [int(board.get("qty", 0)), str(board.get("item", ""))]
+		sig += "|%d|%d|%s" % [int(board.get("qty", 0)), int(board.get("pending", 0)), str(board.get("item", ""))]
 	if sig != shelf_number_sig:
 		shelf_number_sig = sig
-		_build_shelf_rows(boards, carrying)
+		_build_shelf_rows(boards, carrying, box_item)
 	shelf_numbers.visible = true
 	# Boards sit close together on screen from a distance, so the buttons form one column
 	# that follows the shelf with a fixed gap instead of sitting on each board.
@@ -1799,6 +1801,7 @@ func _layout_shelf_numbers() -> void:
 		if world.cam.is_position_behind(at):
 			number.visible = false
 			back.visible = false
+			(row["note"] as Label).visible = false
 			continue
 		var screen: Vector2 = world.cam.unproject_position(at)
 		sum_x += screen.x
@@ -1825,8 +1828,11 @@ func _layout_shelf_numbers() -> void:
 		back.visible = show_back
 		if show_back:
 			back.position = number.position + Vector2(60, 0)
+		var note: Label = row["note"]
+		note.visible = note.text != ""
+		note.position = number.position + Vector2(60, 9)
 
-func _build_shelf_rows(boards: Array, carrying: bool) -> void:
+func _build_shelf_rows(boards: Array, carrying: bool, box_item: String = "") -> void:
 	var old: Array = shelf_numbers.get_children()
 	for child in old:
 		shelf_numbers.remove_child(child)
@@ -1839,13 +1845,57 @@ func _build_shelf_rows(boards: Array, carrying: bool) -> void:
 		number.add_theme_font_size_override("font_size", 22)
 		number.pressed.connect(_press_shelf_number.bind(i))
 		shelf_numbers.add_child(number)
+		var refusal: String = session.board_refusal(box_item, boards[i]) if carrying else ""
+		var note := Label.new()
+		note.name = "shelf_note_%d" % i
+		note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		note.add_theme_font_size_override("font_size", 16)
+		note.add_theme_color_override("font_color", Color(1.0, 0.8, 0.74))
+		var note_box := StyleBoxFlat.new()
+		note_box.bg_color = Color(0.32, 0.08, 0.07, 0.9)
+		note_box.set_corner_radius_all(6)
+		note_box.content_margin_left = 8
+		note_box.content_margin_right = 8
+		note_box.content_margin_top = 4
+		note_box.content_margin_bottom = 4
+		note.add_theme_stylebox_override("normal", note_box)
+		note.visible = false
+		if refusal != "":
+			number.disabled = true
+			number.tooltip_text = refusal
+			var shut := StyleBoxFlat.new()
+			shut.bg_color = Color(0.42, 0.1, 0.09, 0.92)
+			shut.border_color = Color(0.9, 0.36, 0.3)
+			shut.set_border_width_all(2)
+			shut.set_corner_radius_all(6)
+			number.add_theme_stylebox_override("disabled", shut)
+			number.add_theme_color_override("font_disabled_color", Color(1.0, 0.72, 0.66))
+			note.text = _short_refusal(box_item, boards[i])
+		elif carrying:
+			for state in ["normal", "hover", "pressed"]:
+				var open := StyleBoxFlat.new()
+				open.bg_color = Color(0.12, 0.26, 0.14, 0.92) if state == "normal" else Color(0.18, 0.38, 0.2, 0.95)
+				open.border_color = Color(0.55, 0.9, 0.5)
+				open.set_border_width_all(2)
+				open.set_corner_radius_all(6)
+				number.add_theme_stylebox_override(state, open)
+		shelf_numbers.add_child(note)
 		var back := Button.new()
 		back.text = "Return"
 		back.custom_minimum_size = Vector2(96, 52)
 		back.visible = not carrying and int(boards[i].get("qty", 0)) > 0
 		back.pressed.connect(_press_shelf_return.bind(i))
 		shelf_numbers.add_child(back)
-		shelf_rows.append({"board": i, "number": number, "back": back})
+		shelf_rows.append({"board": i, "number": number, "back": back, "note": note})
+
+func _short_refusal(box_item: String, board: Dictionary) -> String:
+	var listed := str(board.get("item", ""))
+	if listed != "" and listed != box_item:
+		var name := str(session.content["items"].get(listed, {}).get("name", listed))
+		if int(board.get("qty", 0)) + int(board.get("pending", 0)) <= 0:
+			return "Kept for %s" % name
+		return "Has %s" % name
+	return "Full"
 
 func _press_shelf_number(board_i: int) -> void:
 	if shelf_number_id == "" or session.carried_box == "":
