@@ -7336,6 +7336,9 @@ func _apply_save(data: Dictionary) -> void:
 		if piece.has("display") and not spec.is_empty():
 			for key in ["w", "d", "h"]:
 				piece[key] = float(spec[key])
+		if piece.has("storage") and spec.has("capacity") and int(spec["capacity"]) > int(piece["storage"].get("capacity", 0)):
+			piece["storage"]["capacity"] = int(spec["capacity"])
+			ledger.set_capacity("loc:" + str(piece["id"]), int(spec["capacity"]))
 		pieces.append(piece)
 	for row in data.get("sigils", []):
 		var sigil: Dictionary = row.duplicate(true)

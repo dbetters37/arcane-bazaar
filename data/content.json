@@ -1465,7 +1465,7 @@
       "cost": 18,
       "blocks": true,
       "storage": true,
-      "capacity": 96,
+      "capacity": 960,
       "w": 1.6,
       "d": 1.2,
       "h": 1.4,

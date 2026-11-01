@@ -47,6 +47,7 @@ var spirit_later_level := -1
 var spirit_button: Button
 var storage_panel: Panel
 var storage_box: VBoxContainer
+var storage_head: VBoxContainer
 var storage_id := ""
 var storage_sig := ""
 var gather_panel: Panel
@@ -222,23 +223,34 @@ func _level_button() -> void:
 func _storage_panel() -> void:
 	storage_panel = Panel.new()
 	storage_panel.set_anchors_preset(Control.PRESET_CENTER)
-	storage_panel.offset_left = -230
-	storage_panel.offset_top = -170
-	storage_panel.offset_right = 230
-	storage_panel.offset_bottom = 170
+	storage_panel.offset_left = -390
+	storage_panel.offset_top = -255
+	storage_panel.offset_right = 390
+	storage_panel.offset_bottom = 255
 	storage_panel.visible = false
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.11, 0.09, 0.08, 0.97)
-	style.set_corner_radius_all(8)
+	style.bg_color = Color(0.11, 0.09, 0.08, 1)
+	style.border_color = Color(0.42, 0.34, 0.26)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(10)
 	storage_panel.add_theme_stylebox_override("panel", style)
 	add_child(storage_panel)
+	var root := VBoxContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.offset_left = 18
+	root.offset_top = 14
+	root.offset_right = -18
+	root.offset_bottom = -14
+	root.add_theme_constant_override("separation", 10)
+	storage_panel.add_child(root)
+	storage_head = VBoxContainer.new()
+	storage_head.add_theme_constant_override("separation", 8)
+	root.add_child(storage_head)
 	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_left = 14
-	scroll.offset_top = 12
-	scroll.offset_right = -14
-	scroll.offset_bottom = -12
-	storage_panel.add_child(scroll)
+	scroll.name = "chest_scroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
 	storage_box = VBoxContainer.new()
 	storage_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	storage_box.add_theme_constant_override("separation", 8)
@@ -256,6 +268,17 @@ func close_storage() -> void:
 	storage_id = ""
 	storage_panel.visible = false
 
+const CHEST_GROUPS := ["gathering", "climbing", "chopping", "digging", "mining", "farming", "other"]
+const CHEST_GROUP_COLORS := {
+	"gathering": Color(0.55, 0.78, 0.45),
+	"climbing": Color(0.45, 0.75, 0.72),
+	"chopping": Color(0.78, 0.58, 0.38),
+	"digging": Color(0.85, 0.68, 0.36),
+	"mining": Color(0.62, 0.68, 0.82),
+	"farming": Color(0.86, 0.82, 0.42),
+	"other": Color(0.7, 0.66, 0.6),
+}
+
 func refresh_storage() -> void:
 	if storage_panel == null or not storage_panel.visible:
 		return
@@ -269,49 +292,198 @@ func refresh_storage() -> void:
 	if sig == storage_sig:
 		return
 	storage_sig = sig
-	for child in storage_box.get_children():
-		storage_box.remove_child(child)
-		child.queue_free()
-	var head := HBoxContainer.new()
-	var title := Label.new()
-	title.text = "%s  %d/%d" % [str(chest.get("name", "Storage")), fill.x, fill.y]
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
-	head.add_child(title)
-	head.add_child(_small("Close", close_storage))
-	storage_box.add_child(head)
+	for holder in [storage_head, storage_box]:
+		for child in holder.get_children():
+			holder.remove_child(child)
+			child.queue_free()
+	_chest_header(chest, fill)
 	var held: Dictionary = session.get_delivery(session.carried_box) if session.carried_box != "" else {}
 	if str(held.get("kind", "")) == "stock":
 		var put := _small("Put %s, %s, in the chest" % [str(held.get("name", "box")), session.box_mark(held)], func() -> void: world.use_storage(session.get_piece(storage_id)))
-		put.custom_minimum_size = Vector2(0, 44)
-		storage_box.add_child(put)
+		put.custom_minimum_size = Vector2(0, 46)
+		var gold := StyleBoxFlat.new()
+		gold.bg_color = Color(0.36, 0.27, 0.12)
+		gold.border_color = Color(0.93, 0.76, 0.38)
+		gold.set_border_width_all(2)
+		gold.set_corner_radius_all(6)
+		var gold_hover := gold.duplicate() as StyleBoxFlat
+		gold_hover.bg_color = Color(0.45, 0.34, 0.15)
+		put.add_theme_stylebox_override("normal", gold)
+		put.add_theme_stylebox_override("hover", gold_hover)
+		put.add_theme_stylebox_override("pressed", gold_hover)
+		put.add_theme_color_override("font_color", Color(0.98, 0.9, 0.66))
+		storage_head.add_child(put)
+	elif session.carried_box != "":
+		storage_head.add_child(_chest_note("Set down the box you are carrying to take something out."))
 	if rows.is_empty():
-		var empty := _line("The chest is empty. Carry a box of goods here and tap the chest to store it, or send a spirit to gather from Gather.")
-		empty.custom_minimum_size = Vector2(420, 0)
+		var empty := _chest_note("The chest is empty. Carry a box of goods here and tap the chest to store it, or send a spirit out from Gather to bring ingredients back.")
+		empty.custom_minimum_size = Vector2(700, 0)
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		storage_box.add_child(empty)
 		return
+	var goods: Array = []
+	var groups := {}
 	for row in rows:
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 10)
-		var name_label := Label.new()
-		name_label.text = "%s  ×%d" % [str(row["name"]), int(row["qty"])]
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
-		line.add_child(name_label)
 		if bool(row["boxable"]):
-			var take := _small("Take a box", _take_from_chest.bind(str(row["item"])))
-			take.custom_minimum_size = Vector2(124, 44)
-			take.disabled = session.carried_box != ""
-			line.add_child(take)
-		else:
-			var tag := Label.new()
-			tag.text = "ingredient"
-			tag.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
-			line.add_child(tag)
-		storage_box.add_child(line)
-	if session.carried_box != "" and str(held.get("kind", "")) != "stock":
-		storage_box.add_child(_line("Set the box you are carrying down to take something out."))
+			goods.append(row)
+			continue
+		var group := _chest_group(str(row["item"]))
+		if not groups.has(group):
+			groups[group] = []
+		groups[group].append(row)
+	if not goods.is_empty():
+		storage_box.add_child(_chest_section("Shop goods", goods, Color(0.93, 0.76, 0.38), "Take a box carries up to %d to a shelf." % session.BOX_LIMIT))
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 10)
+		flow.add_theme_constant_override("v_separation", 10)
+		for row in goods:
+			flow.add_child(_chest_good_card(row))
+		storage_box.add_child(flow)
+	for group in CHEST_GROUPS:
+		if not groups.has(group):
+			continue
+		var list: Array = groups[group]
+		var title := "Other" if group == "other" else "%s ingredients" % session.skill_name(str(group))
+		storage_box.add_child(_chest_section(title, list, CHEST_GROUP_COLORS[group], "Cooks take these from the chest."))
+		var chips := HFlowContainer.new()
+		chips.add_theme_constant_override("h_separation", 8)
+		chips.add_theme_constant_override("v_separation", 8)
+		for row in list:
+			chips.add_child(_chest_chip(row, CHEST_GROUP_COLORS[group]))
+		storage_box.add_child(chips)
+
+func _chest_group(item: String) -> String:
+	var spec: Dictionary = session.content["items"].get(item, {})
+	if str(spec.get("cat", "")) == "material":
+		return "other"
+	var skill: String = session.skill_for_item(item)
+	return skill if CHEST_GROUPS.has(skill) else "other"
+
+func _chest_header(chest: Dictionary, fill: Vector2i) -> void:
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	var title := Label.new()
+	title.text = str(chest.get("name", "Storage"))
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	head.add_child(title)
+	var where := Label.new()
+	where.text = "Shop chest" if str(chest.get("area", "")) == "shop" else _area_name(str(chest.get("area", "")))
+	where.add_theme_color_override("font_color", Color(0.7, 0.66, 0.6))
+	where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	where.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(where)
+	var close := _small("Close", close_storage)
+	close.custom_minimum_size = Vector2(96, 40)
+	head.add_child(close)
+	storage_head.add_child(head)
+	var bar_row := HBoxContainer.new()
+	bar_row.add_theme_constant_override("separation", 12)
+	var bar := ProgressBar.new()
+	bar.max_value = maxi(1, fill.y)
+	bar.value = fill.x
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 14)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.22, 0.18, 0.15)
+	back.set_corner_radius_all(7)
+	var front := StyleBoxFlat.new()
+	var full := float(fill.x) / float(maxi(1, fill.y))
+	front.bg_color = Color(0.9, 0.42, 0.3) if full >= 0.9 else Color(0.93, 0.76, 0.38)
+	front.set_corner_radius_all(7)
+	bar.add_theme_stylebox_override("background", back)
+	bar.add_theme_stylebox_override("fill", front)
+	bar_row.add_child(bar)
+	var count := Label.new()
+	count.text = "%d / %d items" % [fill.x, fill.y]
+	count.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	bar_row.add_child(count)
+	storage_head.add_child(bar_row)
+
+func _chest_note(text: String) -> Label:
+	var note := _line(text)
+	note.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
+	return note
+
+func _chest_section(title: String, rows: Array, accent: Color, hint: String) -> HBoxContainer:
+	var total := 0
+	for row in rows:
+		total += int(row["qty"])
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
+	var name_label := Label.new()
+	name_label.text = "%s  ·  %d" % [title, total]
+	name_label.add_theme_font_size_override("font_size", 17)
+	name_label.add_theme_color_override("font_color", accent)
+	line.add_child(name_label)
+	var about := Label.new()
+	about.text = hint
+	about.add_theme_font_size_override("font_size", 13)
+	about.add_theme_color_override("font_color", Color(0.62, 0.58, 0.53))
+	about.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(about)
+	return line
+
+func _chest_good_card(row: Dictionary) -> Panel:
+	var card := _order_card()
+	card.custom_minimum_size = Vector2(136, 196)
+	var box := VBoxContainer.new()
+	box.position = Vector2(7, 6)
+	box.custom_minimum_size = Vector2(122, 184)
+	box.add_theme_constant_override("separation", 3)
+	card.add_child(box)
+	var frame := _thumb_frame(world.good_thumb(str(row["item"])))
+	frame.custom_minimum_size = Vector2(122, 74)
+	(frame.get_child(0) as Control).custom_minimum_size = Vector2(122, 74)
+	box.add_child(frame)
+	var name_label := Label.new()
+	name_label.text = str(row["name"])
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.tooltip_text = str(row["name"])
+	name_label.add_theme_font_size_override("font_size", 15)
+	name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	box.add_child(name_label)
+	var qty := Label.new()
+	qty.text = "×%d" % int(row["qty"])
+	qty.add_theme_font_size_override("font_size", 20)
+	qty.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	box.add_child(qty)
+	var take := _small("Take a box", _take_from_chest.bind(str(row["item"])))
+	take.custom_minimum_size = Vector2(122, 40)
+	take.disabled = session.carried_box != ""
+	take.tooltip_text = "Carry %d to a shelf." % mini(int(row["qty"]), session.BOX_LIMIT)
+	box.add_child(take)
+	return card
+
+func _chest_chip(row: Dictionary, accent: Color) -> PanelContainer:
+	var chip := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.19, 0.16, 0.14)
+	style.border_color = accent
+	style.border_width_left = 4
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	chip.add_theme_stylebox_override("panel", style)
+	chip.custom_minimum_size = Vector2(170, 0)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
+	chip.add_child(line)
+	var name_label := Label.new()
+	name_label.text = str(row["name"])
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	line.add_child(name_label)
+	var qty := Label.new()
+	qty.text = str(int(row["qty"]))
+	qty.add_theme_font_size_override("font_size", 18)
+	qty.add_theme_color_override("font_color", accent)
+	line.add_child(qty)
+	return chip
 
 func _take_from_chest(item: String) -> void:
 	var res: Dictionary = session.take_from_storage(storage_id, item)
