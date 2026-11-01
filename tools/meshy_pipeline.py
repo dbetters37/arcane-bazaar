@@ -167,6 +167,7 @@ TEXTURES = [
     {"id": "meadow", "kind": "surface", "prompt": "Meadow ground with green grass and tiny white and yellow wildflowers"},
     {"id": "grayStone", "kind": "surface", "prompt": "Cut grey stone blocks, chiselled surface, thin mortar lines"},
     {"id": "paleStone", "kind": "surface", "prompt": "Pale cream limestone with faint veins and soft speckles"},
+    {"id": "marble", "kind": "surface", "prompt": "Polished white marble slab with soft grey veins"},
     {"id": "volcanic", "kind": "surface", "prompt": "Black volcanic rock with glowing orange lava cracks"},
     {"id": "ash", "kind": "surface", "prompt": "Grey ash-covered ground with charcoal flecks and faint embers"},
     {"id": "wet", "kind": "surface", "prompt": "Wet dark slate with shallow puddles and a blue-grey sheen"},

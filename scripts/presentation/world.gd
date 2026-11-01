@@ -686,7 +686,8 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	if (kind == "shelf" or kind == "short_shelf") and _attach_shelf_bays(root, piece):
 		mesh.visible = false
 		showed_holder = true
-	elif _attach_glb(root, _meshy_path(kind), float(piece["h"]), "", true, Vector3(float(piece["w"]), float(piece["h"]), float(piece["d"]))):
+	# The Meshy display.glb came back as a floor-height slab with no pedestal, so the plinth is built here.
+	elif kind != "display" and _attach_glb(root, _meshy_path(kind), float(piece["h"]), "", true, Vector3(float(piece["w"]), float(piece["h"]), float(piece["d"]))):
 		mesh.visible = false
 		_show_albedo(root.get_node("model"))
 		showed_holder = true
@@ -984,23 +985,40 @@ func _build_plinth(root: Node3D, piece: Dictionary) -> void:
 	var w := float(piece["w"])
 	var h := float(piece["h"])
 	var d := float(piece["d"])
-	var mat := _mat_tex("paleStone", Vector3(maxf(w, 0.4), maxf(h, 0.4), 1.0), Color(0.9, 0.86, 0.78))
-	var column := MeshInstance3D.new()
-	var column_box := BoxMesh.new()
-	column_box.size = Vector3(w * 0.55, h * 0.78, d * 0.55)
-	column.mesh = column_box
-	column.position = Vector3(0, h * 0.39, 0)
-	column.material_override = mat
-	root.add_child(column)
-	var top := MeshInstance3D.new()
-	var top_box := BoxMesh.new()
-	var thick := 0.07
-	top_box.size = Vector3(w * 0.92, thick, d * 0.92)
-	top.mesh = top_box
+	var selected: bool = session.selection.has(piece["id"])
+	var stone := _mat_tex("paleStone", Vector3(1.0, 1.0, 1.0), Color(0.86, 0.76, 0.62))
+	var marble := _mat_tex("marble", Vector3(1.0, 1.0, 1.0), Color.WHITE)
+	marble.albedo_color = Color(0.7, 0.69, 0.66)
+	marble.roughness = 0.55
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.78, 0.6, 0.3)
+	brass.roughness = 0.45
+	if selected:
+		for m in [stone, marble, brass]:
+			m.albedo_color = m.albedo_color.lightened(0.25)
 	var top_y: float = _board_tops("display", h)[0]
-	top.position = Vector3(0, top_y - thick * 0.5, 0)
-	top.material_override = mat
-	root.add_child(top)
+	var slab := 0.08
+	# Shop floor tiles are solid boxes, so the foot starts below their top to stay visible.
+	var floor_top := float(session.content["pieces"].get("floor", {}).get("h", 0.0))
+	var foot := floor_top + 0.1
+	# Bottom up: plinth foot, step, column, capital, brass band, marble top.
+	var parts := [
+		[Vector3(w * 0.9, foot, d * 0.9), 0.0, stone],
+		[Vector3(w * 0.78, 0.06, d * 0.78), foot, stone],
+		[Vector3(w * 0.58, top_y - slab - 0.09 - foot - 0.06, d * 0.58), foot + 0.06, stone],
+		[Vector3(w * 0.76, 0.06, d * 0.76), top_y - slab - 0.09, stone],
+		[Vector3(w * 0.9, 0.03, d * 0.9), top_y - slab - 0.03, brass],
+		[Vector3(w * 0.96, slab, d * 0.96), top_y - slab, marble],
+	]
+	for part in parts:
+		var size: Vector3 = part[0]
+		var block := MeshInstance3D.new()
+		var block_box := BoxMesh.new()
+		block_box.size = size
+		block.mesh = block_box
+		block.position = Vector3(0, float(part[1]) + size.y * 0.5, 0)
+		block.material_override = part[2]
+		root.add_child(block)
 
 func _add_stock(root: Node3D, piece: Dictionary) -> void:
 	session._ensure_boards(piece)
