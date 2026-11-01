@@ -1512,7 +1512,7 @@ func _sync_actors(delta: float) -> void:
 			else:
 				node.position.y = _height(area, node.position.x, node.position.z)
 			_pose_actor(node, delta)
-			_face_model(node, _worker_look(w))
+			_face_walk(node, delta, _worker_look(w))
 			_set_label(node, "%s\n%s" % [w["name"], w["label"]])
 		for c in session.customers:
 			if area != "shop":
@@ -1521,14 +1521,16 @@ func _sync_actors(delta: float) -> void:
 			var node2 := _actor(str(c["id"]), Color(0.72, 0.62, 0.48), 1.65, "", _pick(VILLAGERS, str(c["id"])))
 			node2.position = c["pos"] + Vector3(0, 0.06, 0)
 			_pose_actor(node2, delta, true)
-			var face_at: Vector3 = c["dest"]
+			var face_at: Variant = null
 			if str(c["phase"]) == "checkout" or float(c.get("coin", 0.0)) > 0.0:
 				var reg: Dictionary = session._first_kind("register")
 				if not reg.is_empty():
 					face_at = reg["pos"]
-			elif node2.position.distance_to(face_at) < 0.35:
-				face_at = player.global_position
-			_face_model(node2, face_at)
+			elif str(c["phase"]) == "pickup":
+				var rack: Dictionary = session.get_piece(str(c.get("display_id", "")))
+				if not rack.is_empty():
+					face_at = rack["pos"]
+			_face_walk(node2, delta, face_at)
 			_set_label(node2, session.customer_blurb(c))
 			_sync_pay_coin(node2, c)
 			if float(c.get("say_t", 0.0)) > 0.0 and str(c.get("say", "")) != "":
@@ -2377,20 +2379,38 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String, center
 			anim.play(start)
 	return true
 
-func _worker_look(w: Dictionary) -> Vector3:
+# Where a standing spirit looks; null keeps the heading it walked in with.
+func _worker_look(w: Dictionary) -> Variant:
 	var tending := str(w["job"]) == "shopkeep" or str(w["label"]) == "helping" or str(w["label"]) == "shopkeeping"
 	if tending and str(w["area"]) == "shop":
 		var reg: Dictionary = session._first_kind("register")
 		if not reg.is_empty():
 			return reg["pos"]
-	return player.global_position
+	return null
 
-func _face_model(node: Node3D, target: Vector3) -> void:
-	var flat := target - node.global_position
-	flat.y = 0.0
-	if flat.length() < 0.2:
+const TURN_RATE := 10.0
+
+# Walkers face the way they are moving; once they stop they turn to idle_target if there is one.
+func _face_walk(node: Node3D, delta: float, idle_target: Variant) -> void:
+	var here := node.position
+	var step := Vector3.ZERO
+	if node.has_meta("face_prev"):
+		step = here - (node.get_meta("face_prev") as Vector3)
+	node.set_meta("face_prev", here)
+	step.y = 0.0
+	var want := node.rotation.y
+	var speed := step.length() / delta if delta > 0.0 else 0.0
+	if speed > 0.25 and step.length() < 2.0:
+		want = atan2(step.x, step.z)
+	elif idle_target is Vector3:
+		var flat: Vector3 = (idle_target as Vector3) - here
+		flat.y = 0.0
+		if flat.length() < 0.2:
+			return
+		want = atan2(flat.x, flat.z)
+	else:
 		return
-	node.rotation.y = atan2(flat.x, flat.z)
+	node.rotation.y = lerp_angle(node.rotation.y, want, clampf(TURN_RATE * delta, 0.0, 1.0))
 
 func _sync_pay_coin(actor: Node3D, c: Dictionary) -> void:
 	var show := float(c.get("coin", 0.0)) > 0.0
