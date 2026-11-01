@@ -507,10 +507,11 @@ func _dress(area: String) -> void:
 	plane.size = Vector2(size * 2.0, size * 2.0)
 	plane.subdivide_width = 24
 	plane.subdivide_depth = 24
-	if area != "shop" and area != "expedition":
+	var rolling := area != "shop" and area != "expedition"
+	if rolling:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var n := 28
+		var n := 40
 		var step := size * 2.0 / float(n)
 		for z in n:
 			for x in n:
@@ -529,11 +530,18 @@ func _dress(area: String) -> void:
 		ground.material_override = dressing.ground_mat()
 	areas[area].add_child(ground)
 	var body := StaticBody3D.new()
+	body.name = "ground_body"
 	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(size * 2.0, 1.0, size * 2.0)
-	col.shape = box
-	col.position = Vector3(0, -0.5, 0)
+	if rolling:
+		# The floor the shaman stands on is the drawn ground itself, so the two never disagree.
+		var terrain := ground.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+		terrain.backface_collision = true
+		col.shape = terrain
+	else:
+		var box := BoxShape3D.new()
+		box.size = Vector3(size * 2.0, 1.0, size * 2.0)
+		col.shape = box
+		col.position = Vector3(0, -0.5, 0)
 	body.add_child(col)
 	areas[area].add_child(body)
 	_plant_trees(area, size)
@@ -559,7 +567,11 @@ func _tri(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 		tool.set_uv(Vector2(p.x, p.z) * 0.55)
 		tool.add_vertex(p)
 
+# The sim walks everyone at y = 0, so the middle of each outdoor area is level
+# and the ground only rolls up into hills toward the rim.
 func _height(area: String, x: float, z: float) -> float:
+	if area == "shop" or area == "expedition":
+		return 0.0
 	var h := sin(x * 0.09) * cos(z * 0.07) * 1.3
 	if area == "ember":
 		h = absf(sin(x * 0.15)) * 2.0
@@ -569,7 +581,10 @@ func _height(area: String, x: float, z: float) -> float:
 		h = sin(x * 0.12 + z * 0.05) * 1.8
 	elif area == "grove":
 		h = cos(x * 0.08) * 0.8
-	return h
+	var b: Dictionary = session.bounds.get(area, {"max": Vector2(28, 28)})
+	var flat := float(b["max"].x) * 0.68
+	var rise := smoothstep(flat, flat + 12.0, Vector2(x, z).length())
+	return rise * (1.3 + h * 0.45)
 
 func _sync_area() -> void:
 	var area := str(session.view_area)
@@ -741,6 +756,17 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	elif kind == "fireplace":
 		mesh.visible = false
 		dressing.build_fireplace(root, piece)
+		showed_holder = true
+	elif kind == "research_desk":
+		mesh.visible = false
+		_build_research_desk(root, piece)
+		showed_holder = true
+	elif kind == "sanctuary":
+		mesh.visible = false
+		_build_sanctuary(root, piece)
+		showed_holder = true
+	elif kind == "impossible_door" and str(piece["area"]) != "shop":
+		_build_portal_frame(root, piece)
 		showed_holder = true
 	elif piece.has("plot"):
 		mesh.visible = false
@@ -1850,6 +1876,108 @@ func _rock_outcrop(rock: String, variant: int) -> Node3D:
 			prism.material_override = glass
 			holder.add_child(prism)
 	return holder
+
+func _build_research_desk(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var d := float(piece["d"])
+	var h := float(piece["h"])
+	var wood: StandardMaterial3D = dressing.timber_mat()
+	var dark: StandardMaterial3D = dressing.surface("timber_old", 1.4, Color(0.55, 0.45, 0.38))
+	dressing._box(root, Vector3(w, 0.07, d), Vector3(0, h - 0.035, 0), wood)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			dressing._box(root, Vector3(0.08, h - 0.07, 0.08), Vector3(sx * (w * 0.5 - 0.07), (h - 0.07) * 0.5, sz * (d * 0.5 - 0.07)), dark)
+	dressing._box(root, Vector3(w * 0.46, 0.18, d - 0.12), Vector3(w * 0.22, h - 0.16, 0), dark)
+	dressing._box(root, Vector3(w - 0.14, 0.04, d - 0.14), Vector3(0, 0.16, 0), dark)
+	var page := _plain_mat(Color(0.92, 0.87, 0.74))
+	var cover := _plain_mat(Color(0.42, 0.16, 0.12))
+	var book := Node3D.new()
+	book.position = Vector3(-w * 0.12, h, 0.02)
+	book.rotation.y = 0.2
+	root.add_child(book)
+	dressing._box(book, Vector3(0.5, 0.02, 0.34), Vector3(0, 0.01, 0), cover)
+	for side in [-1.0, 1.0]:
+		var leaf: MeshInstance3D = dressing._box(book, Vector3(0.23, 0.03, 0.31), Vector3(side * 0.12, 0.035, 0), page)
+		leaf.rotation.z = side * -0.09
+	for i in 3:
+		var scroll := CylinderMesh.new()
+		scroll.top_radius = 0.035
+		scroll.bottom_radius = 0.035
+		scroll.height = 0.34
+		var s := _add_shape(root, scroll, Vector3(w * 0.3, h + 0.04 + float(i) * 0.06, -d * 0.18 + float(i % 2) * 0.05), page)
+		s.rotation.z = PI * 0.5
+		s.rotation.y = float(i) * 0.25
+	var stub := CylinderMesh.new()
+	stub.top_radius = 0.035
+	stub.bottom_radius = 0.04
+	stub.height = 0.14
+	_add_shape(root, stub, Vector3(-w * 0.4, h + 0.07, -d * 0.25), _plain_mat(Color(0.9, 0.86, 0.72)))
+	var flame := SphereMesh.new()
+	flame.radius = 0.025
+	flame.height = 0.07
+	_add_shape(root, flame, Vector3(-w * 0.4, h + 0.17, -d * 0.25), dressing.glow(Color(1.0, 0.7, 0.3), 3.0))
+	var ink := CylinderMesh.new()
+	ink.top_radius = 0.03
+	ink.bottom_radius = 0.045
+	ink.height = 0.08
+	_add_shape(root, ink, Vector3(w * 0.05, h + 0.04, -d * 0.3), _plain_mat(Color(0.08, 0.1, 0.14), 0.2))
+
+# The sanctuary is walked over, so it stays a low dais with nothing to bump into.
+func _build_sanctuary(root: Node3D, piece: Dictionary) -> void:
+	var r := minf(float(piece["w"]), float(piece["d"])) * 0.5
+	var stone: StandardMaterial3D = dressing.surface("flagstone_old", 2.0, Color(0.82, 0.86, 0.8), 0.85)
+	var moss := _plain_mat(Color(0.3, 0.42, 0.22))
+	var base := CylinderMesh.new()
+	base.top_radius = r
+	base.bottom_radius = r + 0.08
+	base.height = 0.1
+	base.radial_segments = 32
+	_add_shape(root, base, Vector3(0, 0.05, 0), moss)
+	var top := CylinderMesh.new()
+	top.top_radius = r - 0.12
+	top.bottom_radius = r - 0.08
+	top.height = 0.06
+	top.radial_segments = 32
+	_add_shape(root, top, Vector3(0, 0.12, 0), stone)
+	var rune := TorusMesh.new()
+	rune.inner_radius = r * 0.62
+	rune.outer_radius = r * 0.62 + 0.06
+	rune.rings = 48
+	rune.ring_segments = 6
+	var ring := _add_shape(root, rune, Vector3(0, 0.155, 0), dressing.glow(Color(0.4, 0.95, 0.8), 1.6))
+	ring.scale = Vector3(1, 0.25, 1)
+	for i in 6:
+		var a := float(i) / 6.0 * TAU
+		var mark := BoxMesh.new()
+		mark.size = Vector3(0.08, 0.01, 0.26)
+		var m := _add_shape(root, mark, Vector3(cos(a), 0, sin(a)) * r * 0.38 + Vector3(0, 0.155, 0), dressing.glow(Color(0.4, 0.95, 0.8), 1.2))
+		m.rotation.y = -a
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.45, 1.0, 0.85)
+	light.light_energy = 0.6
+	light.omni_range = r * 2.2
+	light.position = Vector3(0, 0.5, 0)
+	root.add_child(light)
+
+func _build_portal_frame(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var d := float(piece["d"])
+	var h := float(piece["h"])
+	var stone: StandardMaterial3D = dressing.wall_mat()
+	var body := StaticBody3D.new()
+	root.add_child(body)
+	for side in [-1.0, 1.0]:
+		var size := Vector3(0.32, h + 0.1, d + 0.2)
+		var at := Vector3(side * (w * 0.5 + 0.16), (h + 0.1) * 0.5, 0)
+		dressing._box(root, size, at, stone)
+		var shape := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = size
+		shape.shape = bs
+		shape.position = at
+		body.add_child(shape)
+	dressing._box(root, Vector3(w + 0.84, 0.34, d + 0.3), Vector3(0, h + 0.27, 0), stone)
+	dressing._box(root, Vector3(w + 0.9, 0.12, d + 0.6), Vector3(0, 0.06, 0), stone)
 
 func _build_stove(root: Node3D, piece: Dictionary) -> void:
 	var w := float(piece["w"])
