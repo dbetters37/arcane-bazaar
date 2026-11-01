@@ -568,7 +568,11 @@ func _sync_area() -> void:
 	if bool(session.combat.get("active", false)):
 		area = "expedition"
 	for key in areas.keys():
-		areas[key].visible = str(key) == area
+		var here := str(key) == area
+		areas[key].visible = here
+		# Hiding a node leaves its colliders in the physics world, so the walls and
+		# fittings of every other area stood invisible wherever they overlap this one.
+		areas[key].process_mode = Node.PROCESS_MODE_INHERIT if here else Node.PROCESS_MODE_DISABLED
 	if shown_area == area:
 		return
 	shown_area = area
