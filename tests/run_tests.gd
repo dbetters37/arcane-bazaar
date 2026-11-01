@@ -561,7 +561,7 @@ func _storefront(session_script) -> void:
 	expect(str(tall["display"]["boards"][1]["item"]) == "", "the other shelves stay empty")
 	buyer.start_day()
 	var sales := 0
-	for i in range(40):
+	for i in range(70):
 		buyer.tick(1.0)
 		sales = int(buyer.stats["sold"].get("wooden_charm", 0))
 		if sales >= 1:
@@ -709,25 +709,31 @@ func _shoppers(session_script) -> void:
 	var edge: Vector3 = crowd._map_edge()
 	for c in crowd.customers:
 		var at: Vector3 = c["pos"]
-		expect(at.z < -20.0, "customers spawn at the south edge of the white floor")
-		expect(absf(at.z - edge.z) < 0.2, "the spawn sits on the white floor rim")
-		expect(absf(at.z - (-crowd.SHOP_FLOOR_HALF)) < 1.2, "the spawn is on the white floor, not past it")
+		expect(absf(absf(at.x) - crowd.STREET_END) < 0.4, "customers spawn at an end of the sidewalk")
+		expect(at.z < -6.4 and at.z > -9.6, "the spawn is on the shop side sidewalk, not the road")
+		expect(absf(absf(edge.x) - crowd.STREET_END) < 0.01 and edge.z > -9.6 and edge.z < -6.4, "the map edge is a sidewalk end")
+		expect(c.get("home") is Vector3 and (c["home"] as Vector3).distance_to(at) < 0.4, "a customer remembers the end it came from")
+		expect(crowd._exit_of(c) == c["home"], "a customer leaves back the way it came")
 		expect(str(c["phase"]) == "approach", "a new customer walks up before entering")
 	crowd.spawn_test_customer()
 	crowd.spawn_test_customer()
 	expect(crowd.customers.size() >= 3, "several customers can be out at once")
 	var outside := 0
 	for c in crowd.customers:
-		if (c["pos"] as Vector3).z < -15.0:
+		if (c["pos"] as Vector3).z < -6.2:
 			outside += 1
-	expect(outside >= 3, "the crowd is still on the street together")
+	expect(outside >= 3, "the crowd is still on the sidewalk together")
+	var sides := {}
+	for c in crowd.customers:
+		sides[signf((c["pos"] as Vector3).x)] = true
+	expect(sides.size() == 2, "customers come from both ends of the street")
 	var walker: Dictionary = crowd.customers[0]
 	var saw_street := false
 	var through_door := false
 	for i in range(80):
 		crowd.tick(0.4)
 		var here: Vector3 = walker["pos"]
-		if here.z < -8.0:
+		if here.z < -6.2 and absf(here.x) > 3.0:
 			saw_street = true
 		if here.z > -7.4 and here.z < -5.2 and absf(here.x) < 1.25:
 			through_door = true
@@ -789,7 +795,7 @@ func _shoppers(session_script) -> void:
 	multi.customers[0]["budget"] = 200
 	multi.customers[0]["extra_chance"] = 1.0
 	var before: int = int(multi.ledger.gold)
-	for i in range(40):
+	for i in range(70):
 		multi.tick(1.0)
 		if int(multi.stats["sold"].get("wooden_charm", 0)) >= 1 and int(multi.stats["sold"].get("healing_potion", 0)) >= 1:
 			break
@@ -797,7 +803,7 @@ func _shoppers(session_script) -> void:
 	expect(int(multi.stats["sold"].get("healing_potion", 0)) >= 1, "the customer adds a second item")
 	expect(multi.ledger.gold > before, "checkout pays for every item they carried")
 	var left := false
-	for i in range(20):
+	for i in range(40):
 		var still := false
 		for c in multi.customers:
 			if str(c["id"]) == shopper_id:
@@ -814,7 +820,7 @@ func _shoppers(session_script) -> void:
 	bare.tick(0.2)
 	expect(bare.customers.size() >= 1, "a customer still appears when the shelves are empty")
 	var rim: Vector3 = bare.customers[0]["pos"]
-	expect(rim.z < -20.0, "an empty-handed customer still starts on the white floor rim")
+	expect(rim.z < -6.2 and absf(rim.x) > 20.0, "an empty-handed customer still starts at the end of the sidewalk")
 	bare.tick(1.0)
 	expect(bare.customers.size() >= 1, "an empty shelf does not erase the customer")
 	expect(str(bare.customers[0]["phase"]) == "approach", "they walk the white floor toward the door anyway")
@@ -2134,6 +2140,39 @@ func _kitchen_cooking(session_script) -> void:
 	var older = session_script.new()
 	older.load_from("user://kitchen_old.json")
 	expect(older.stoves().size() == 1, "a save from before the kitchen gets one when it loads")
+	var hearths: Array = []
+	for piece in shop.pieces:
+		if str(piece["kind"]) == "fireplace":
+			hearths.append(piece)
+	expect(hearths.size() == 1, "a new shop has one fireplace")
+	if hearths.size() == 1:
+		var hp: Vector3 = hearths[0]["pos"]
+		expect(str(hearths[0]["area"]) == "shop" and hp.x < -6.5 and hp.z > -5.0 and hp.z < 7.0, "the fireplace stands against the west wall of the shop")
+		expect(int(hearths[0]["rot"]) == 3, "the fireplace opens east, into the room")
+		expect(bool(hearths[0].get("blocks", false)), "nobody walks through the fireplace")
+	var no_fire: Dictionary = shop.to_dict()
+	var unlit: Array = []
+	for row in no_fire["pieces"]:
+		if str(row["kind"]) != "fireplace":
+			unlit.append(row)
+	no_fire["pieces"] = unlit
+	var ff := FileAccess.open("user://fireplace_old.json", FileAccess.WRITE)
+	ff.store_string(JSON.stringify(no_fire))
+	ff.close()
+	var warmed = session_script.new()
+	warmed.load_from("user://fireplace_old.json")
+	var lit := 0
+	for piece in warmed.pieces:
+		if str(piece["kind"]) == "fireplace":
+			lit += 1
+	expect(lit == 1, "a save from before the fireplace gets one when it loads")
+	var twice = session_script.new()
+	twice.load_from(path)
+	var count := 0
+	for piece in twice.pieces:
+		if str(piece["kind"]) == "fireplace":
+			count += 1
+	expect(count == 1, "loading a save with a fireplace does not add a second one")
 	expect(bool(back.audit()["ok"]), "the ledger audits clean after cooking")
 	var foraged = session_script.new()
 	foraged.new_game("kitsune")
@@ -2350,8 +2389,8 @@ func _shelf_inventory(session_script) -> void:
 			break
 	expect(took, "the customer takes a charm off the shelf")
 	var taken := 0
-	if not shop.customers.is_empty():
-		for line in shop.customers[0].get("basket", []):
+	for shopper in shop.customers:
+		for line in shopper.get("basket", []):
 			if str(line.get("item", "")) == "wooden_charm" and str(line.get("display_id", "")) == shop.shelf_id:
 				taken += int(line.get("qty", 0))
 	shop._ensure_boards(shop.get_piece(shop.shelf_id))

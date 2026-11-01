@@ -1878,6 +1878,17 @@
       ],
       "unlock": "sigil:ember"
     },
+    "fireplace": {
+      "name": "Fireplace",
+      "cost": 80,
+      "blocks": true,
+      "w": 2.6,
+      "d": 1.0,
+      "h": 2.6,
+      "areas": [
+        "shop"
+      ]
+    },
     "stove": {
       "name": "Stove",
       "cost": 60,

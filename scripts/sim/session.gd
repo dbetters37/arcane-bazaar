@@ -329,6 +329,7 @@ func _build_starter() -> void:
 	view_area = "shop"
 	_seed_plants()
 	_build_kitchen()
+	_ensure_fireplace()
 
 func tick(dt: float) -> void:
 	if not started or edit_active:
@@ -5866,7 +5867,7 @@ func _tick_customers(dt: float) -> void:
 			if str(c["phase"]) != "leave":
 				_release_hold(c)
 				c["phase"] = "leave"
-				c["dest"] = _map_edge()
+				c["dest"] = _exit_of(c)
 				c["path"] = []
 		_move_customers(dt)
 		_drop_gone()
@@ -5931,6 +5932,7 @@ func _spawn_customer(forced: bool) -> String:
 	c["dest"] = Vector3(c["pos"].x, 0, _door_mouth().z)
 	c["path"] = []
 	c["path_i"] = 0
+	c["home"] = c["pos"]
 	customers.append(c)
 	return str(c["id"])
 
@@ -5938,15 +5940,24 @@ func _customer_interval() -> float:
 	# 40% more often than the old 18-second reputation curve.
 	return 18.0 * (70.0 / float(reputation + 30)) / 1.4
 
+# Customers walk in along the sidewalk in front of the shop, from either end of the street.
+const SIDEWALK_LANES := [-7.9, -8.7, -7.3]
+const STREET_END := 20.8
+
 func _map_edge() -> Vector3:
-	# Just inside the rim of the white shop floor, which is a plane of this half-size.
-	return Vector3(0, 0, -SHOP_FLOOR_HALF + 0.85)
+	return Vector3(-STREET_END, 0, SIDEWALK_LANES[0])
 
 func _spawn_point() -> Vector3:
-	# Center lane first, so the first customer stands in the doorway's view on the south rim.
-	var lanes: Array = [0.0, -2.8, 2.8, -5.2, 5.2]
-	var lane: float = lanes[customers.size() % lanes.size()]
-	return Vector3(lane, 0, _map_edge().z)
+	var n := customers.size()
+	var side := -1.0 if n % 2 == 0 else 1.0
+	var lane: float = SIDEWALK_LANES[(n / 2) % SIDEWALK_LANES.size()]
+	return Vector3(side * STREET_END, 0, lane)
+
+func _exit_of(c: Dictionary) -> Vector3:
+	var home: Variant = c.get("home", null)
+	if home is Vector3:
+		return home
+	return _map_edge()
 
 func _door_mouth() -> Vector3:
 	var door := get_piece(front_door_id)
@@ -5959,7 +5970,7 @@ func _walk_out(c: Dictionary, impatient: bool = false) -> void:
 	# below where it started; only customers kept waiting can sink it further.
 	_release_hold(c)
 	c["phase"] = "leave"
-	c["dest"] = _map_edge()
+	c["dest"] = _exit_of(c)
 	c["path"] = []
 	if not bool(c.get("walked_out", false)):
 		c["walked_out"] = true
@@ -6053,6 +6064,44 @@ func _ensure_approach() -> void:
 				break
 		if not sealed:
 			_spawn("wall", "shop", Vector3(x, 0, -6), 1, 0, true)
+
+# The big hearth stands against the west wall, facing into the shop. An older
+# shop gets one on load at the first spot along that wall nothing else stands on.
+const FIREPLACE_SPOTS := [Vector3(-7.3, 0, -1.0), Vector3(-7.3, 0, 4.0), Vector3(-7.3, 0, 1.5), Vector3(-7.3, 0, -3.5)]
+
+func _ensure_fireplace() -> void:
+	for piece in pieces:
+		if str(piece.get("kind", "")) == "fireplace":
+			return
+	if not content["pieces"].has("fireplace"):
+		return
+	var spec: Dictionary = content["pieces"]["fireplace"]
+	for spot in FIREPLACE_SPOTS:
+		var at: Vector3 = spot
+		# Turned three quarters so the opening faces east, into the room.
+		var half := Vector2(float(spec["d"]) * 0.5, float(spec["w"]) * 0.5)
+		if _footprint_clear("shop", at, half):
+			var hearth := _spawn("fireplace", "shop", at, 3, 0, true)
+			hearth["name"] = "Fireplace"
+			return
+
+func _footprint_clear(area: String, at: Vector3, half: Vector2) -> bool:
+	for piece in pieces:
+		if str(piece.get("area", "")) != area or _floor_kind(str(piece.get("kind", ""))):
+			continue
+		var pos: Vector3 = piece["pos"]
+		var pw := float(piece["w"]) * 0.5
+		var pd := float(piece["d"]) * 0.5
+		if int(piece.get("rot", 0)) % 2 == 1:
+			var swap := pw
+			pw = pd
+			pd = swap
+		if absf(pos.x - at.x) < pw + half.x - 0.03 and absf(pos.z - at.z) < pd + half.y - 0.03:
+			return false
+	return true
+
+func _floor_kind(kind: String) -> bool:
+	return kind in ["floor", "road", "roof", "balcony"]
 
 func _choose_good(c: Dictionary) -> bool:
 	var offers := _offerings(c, {})
@@ -6396,7 +6445,7 @@ func _complete_sale(c: Dictionary) -> void:
 	_post("%s checked out a %s. They paid %d gold for %s." % [who, str(c["type"]), total, ", ".join(names)])
 	c["coin"] = COIN_SECONDS
 	c["phase"] = "leave"
-	c["dest"] = _map_edge()
+	c["dest"] = _exit_of(c)
 	c["path"] = []
 	c["path_i"] = 0
 	c["gone"] = false
@@ -7765,6 +7814,7 @@ func _apply_save(data: Dictionary) -> void:
 	started = true
 	_ensure_doors()
 	_ensure_approach()
+	_ensure_fireplace()
 	kitchen_built = bool(data.get("kitchen_built", false))
 	seeds.clear()
 	var tin: Dictionary = data.get("seeds", {})

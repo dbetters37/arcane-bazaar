@@ -4,6 +4,7 @@ const CameraMathScript = preload("res://scripts/sim/camera_math.gd")
 const HudScript = preload("res://scripts/presentation/hud.gd")
 const SHELF_BAYS := {"shelf": 2, "short_shelf": 1}
 const BoxIconsScript = preload("res://scripts/presentation/box_icons.gd")
+const ShopDressingScript = preload("res://scripts/presentation/shop_dressing.gd")
 
 var session
 var areas := {}
@@ -68,6 +69,7 @@ var show_perf := false
 var perf: Label
 var env: Environment
 var sun: DirectionalLight3D
+var dressing
 var shown_area := ""
 var velocity_y := 0.0
 var look_delta := Vector2.ZERO
@@ -168,6 +170,7 @@ var thumb_root: Node
 func _ready() -> void:
 	session = Game.session
 	focus = session.player_pos
+	dressing = ShopDressingScript.new(self)
 	_world_env()
 	_make_player()
 	for area in ["shop", "meadow", "forest", "crystal", "ember", "grove", "expedition"]:
@@ -250,6 +253,7 @@ func _process(delta: float) -> void:
 	_sync_exhibits()
 	_sync_vegetation()
 	_pulse_stoves()
+	dressing.tick(delta, shown_area == "shop")
 	_pose_actor(player, delta, false, true)
 	_routes()
 	_ghost()
@@ -521,6 +525,8 @@ func _dress(area: String) -> void:
 	if area == "shop" or area == "expedition":
 		repeats = Vector3(size * 0.24, size * 0.24, 1.0)
 	ground.material_override = _mat_tex(ground_tex, repeats, Color.WHITE)
+	if area == "shop":
+		ground.material_override = dressing.ground_mat()
 	areas[area].add_child(ground)
 	var body := StaticBody3D.new()
 	var col := CollisionShape3D.new()
@@ -531,6 +537,8 @@ func _dress(area: String) -> void:
 	body.add_child(col)
 	areas[area].add_child(body)
 	_plant_trees(area, size)
+	if area == "shop":
+		dressing.build(areas[area])
 
 func _quad(tool: SurfaceTool, area: String, x0: float, z0: float, step: float) -> void:
 	var pts := [Vector3(x0, _height(area, x0, z0), z0), Vector3(x0 + step, _height(area, x0 + step, z0), z0), Vector3(x0, _height(area, x0, z0 + step), z0 + step), Vector3(x0 + step, _height(area, x0 + step, z0 + step), z0 + step)]
@@ -579,11 +587,15 @@ func _sync_area() -> void:
 	_teleport_player()
 	var sky := Color(0.55, 0.72, 0.84)
 	var fog := Color(0.72, 0.8, 0.74)
+	sun.light_energy = 1.0
+	sun.light_color = Color.WHITE
 	if area == "shop":
-		sky = Color(0.22, 0.18, 0.16)
-		fog = Color(0.3, 0.24, 0.2)
-		# Light enough that a customer on the south rim of the white floor still reads from the door.
-		env.fog_density = 0.0035
+		# A wet grey evening over the street; the torches and hearth warm the room.
+		sky = dressing.sky_rest
+		fog = Color(0.22, 0.25, 0.3)
+		env.fog_density = 0.011
+		sun.light_energy = 0.55
+		sun.light_color = Color(0.74, 0.8, 0.94)
 	elif area == "forest":
 		sky = Color(0.32, 0.42, 0.36)
 		fog = Color(0.4, 0.5, 0.4)
@@ -628,6 +640,7 @@ func _sync_pieces() -> void:
 		return
 	piece_sig = sig
 	stove_glow.clear()
+	dressing.reset_flames()
 	for key in areas.keys():
 		var root: Node3D = areas[key]
 		for child in root.get_children():
@@ -640,6 +653,7 @@ func _sync_pieces() -> void:
 		if parent == null:
 			continue
 		parent.add_child(_piece_node(piece))
+	dressing.dress_pieces(areas["shop"])
 	_pulse_door()
 
 func _piece_node(piece: Dictionary) -> Node3D:
@@ -660,6 +674,7 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	# leave only a sliver above it instead of burying the bottom 20 cm.
 	if kind == "floor":
 		mesh.position.y = session.DOCK_FLOOR - float(piece["h"]) * 0.5
+	var shop_floor := kind == "floor" and str(piece["area"]) == "shop"
 	var col: Color = kind_color.get(kind, Color(0.5, 0.45, 0.4))
 	if kind.begins_with("sigil"):
 		col = Color(0.42, 0.75, 0.62)
@@ -688,8 +703,14 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	if kind == "window":
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_color = col
+	if shop_floor:
+		mat = dressing.floor_mat(pos)
+		# Out front the street and sidewalk are drawn instead of the old path tiles.
+		mesh.visible = not dressing.outdoors(pos)
 	if session.selection.has(piece["id"]):
+		mat = mat.duplicate() as StandardMaterial3D
 		mat.albedo_color = mat.albedo_color.lightened(0.25)
+		mesh.visible = true
 	mesh.material_override = mat
 	root.add_child(mesh)
 	var showed_holder := false
@@ -712,6 +733,14 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	elif kind == "stove":
 		mesh.visible = false
 		_build_stove(root, piece)
+		showed_holder = true
+	elif kind == "wall" and str(piece["area"]) == "shop":
+		mesh.visible = false
+		dressing.build_wall(root, piece)
+		showed_holder = true
+	elif kind == "fireplace":
+		mesh.visible = false
+		dressing.build_fireplace(root, piece)
 		showed_holder = true
 	elif piece.has("plot"):
 		mesh.visible = false
@@ -736,6 +765,8 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		_fill_missing_textures(root, _tex(paint_name))
 	if piece.has("display"):
 		_add_stock(root, piece)
+	if kind == "light" and str(piece["area"]) == "shop":
+		dressing.lamp_glow(root)
 	if piece.has("prep"):
 		_add_prep_goods(root, piece)
 	if bool(piece.get("blocks", false)):
