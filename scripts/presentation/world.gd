@@ -620,6 +620,8 @@ func _sync_pieces() -> void:
 			sig += ":%s%d%s%d" % [str(piece["plot"].get("planted", "")), floori(session.plot_progress(piece) * 4.0), str(piece["plot"].get("fert", false)), int(piece["plot"].get("dry", 0)) * 2 + int(bool(piece["plot"].get("tended", false)))]
 		if piece.has("compost"):
 			sig += ":%d" % floori(_compost_fill(piece) * 4.0)
+		if piece.has("prep"):
+			sig += ":" + _stock_bits("loc:" + str(piece["id"]))
 	sig += "|" + str(session.selection)
 	if sig == piece_sig:
 		_pulse_door()
@@ -734,6 +736,8 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		_fill_missing_textures(root, _tex(paint_name))
 	if piece.has("display"):
 		_add_stock(root, piece)
+	if piece.has("prep"):
+		_add_prep_goods(root, piece)
 	if bool(piece.get("blocks", false)):
 		if bool(piece.get("passage", false)):
 			_side_collider(root, float(piece["w"]), float(piece["h"]), float(piece["d"]))
@@ -1041,6 +1045,133 @@ func _add_stock(root: Node3D, piece: Dictionary) -> void:
 		for s in qty:
 			_add_good(root, piece, item, _board_slot_local(piece, i, s), n)
 			n += 1
+
+const PREP_SLOTS := [Vector2(0.12, -0.17), Vector2(0.12, 0.17), Vector2(0.47, -0.17), Vector2(0.47, 0.17), Vector2(0.82, -0.17), Vector2(0.82, 0.17)]
+
+# Ingredients waiting for the cook sit in bowls on the right of the prep counter.
+func _add_prep_goods(root: Node3D, piece: Dictionary) -> void:
+	var bag: Dictionary = session.ledger.locations.get("loc:" + str(piece["id"]), {})
+	var items: Array = []
+	for key in bag.keys():
+		if int(bag[key]) > 0:
+			items.append(str(key))
+	items.sort()
+	var top := float(piece["h"])
+	for i in mini(items.size(), PREP_SLOTS.size()):
+		var item := str(items[i])
+		var slot: Vector2 = PREP_SLOTS[i]
+		var holder := Node3D.new()
+		holder.name = "prep_%s" % item
+		holder.position = Vector3(slot.x, top, slot.y)
+		root.add_child(holder)
+		_prep_bowl(holder)
+		holder.add_child(_ingredient_art(item))
+		var tag := Label3D.new()
+		tag.name = "count"
+		tag.text = "×%d" % int(bag[item])
+		tag.font_size = 32
+		tag.pixel_size = 0.0024
+		tag.outline_size = 6
+		tag.modulate = Color(0.97, 0.93, 0.84)
+		tag.outline_modulate = Color(0.12, 0.08, 0.05, 0.9)
+		tag.position = Vector3(0, 0.4, 0)
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.no_depth_test = true
+		tag.shaded = false
+		holder.add_child(tag)
+		holder.set_meta("item", item)
+
+func _prep_bowl(holder: Node3D) -> void:
+	var bowl := CylinderMesh.new()
+	bowl.top_radius = 0.14
+	bowl.bottom_radius = 0.095
+	bowl.height = 0.07
+	var wood := _mat_tex("wood", Vector3(0.4, 0.4, 1.0), Color(0.78, 0.6, 0.42))
+	_add_shape(holder, bowl, Vector3(0, 0.035, 0), wood)
+	var hollow := CylinderMesh.new()
+	hollow.top_radius = 0.12
+	hollow.bottom_radius = 0.12
+	hollow.height = 0.01
+	_add_shape(holder, hollow, Vector3(0, 0.066, 0), _plain_mat(Color(0.32, 0.22, 0.14)))
+
+func _ingredient_art(item: String) -> Node3D:
+	var art := Node3D.new()
+	art.name = "art"
+	var plant: Dictionary = {}
+	for kind in session.content.get("plants", {}).keys():
+		var spec: Dictionary = session.content["plants"][kind]
+		if str(spec.get("item", "")) == item:
+			plant = spec
+			break
+	var sprite_art := str(plant.get("art", ""))
+	if item == "wood":
+		var bark := _mat_tex("bark", Vector3(0.3, 0.3, 1.0), Color(0.9, 0.8, 0.7))
+		for j in 3:
+			var stick := CylinderMesh.new()
+			stick.top_radius = 0.035
+			stick.bottom_radius = 0.035
+			stick.height = 0.24
+			var piece_node := _add_shape(art, stick, Vector3(-0.05 + float(j) * 0.05, 0.1 + float(j % 2) * 0.05, 0), bark)
+			piece_node.rotation = Vector3(0, 0, PI * 0.5)
+		return art
+	if sprite_art == "rock" or item in ["stone", "iron_ore", "crystal"]:
+		var tones := {"stone": Color(0.55, 0.53, 0.49), "iron_ore": Color(0.42, 0.33, 0.3), "crystal": Color(0.62, 0.72, 0.95)}
+		var mat := _plain_mat(tones.get(item, Color(0.55, 0.53, 0.49)), 0.8)
+		if item == "crystal":
+			mat.emission_enabled = true
+			mat.emission = Color(0.4, 0.55, 0.95)
+			mat.emission_energy_multiplier = 0.4
+			for j in 3:
+				var prism := CylinderMesh.new()
+				prism.top_radius = 0.0
+				prism.bottom_radius = 0.035
+				prism.height = 0.16 + float(j) * 0.04
+				prism.radial_segments = 5
+				var shard := _add_shape(art, prism, Vector3(-0.04 + float(j) * 0.04, 0.07 + prism.height * 0.5, float(j % 2) * 0.03), mat)
+				shard.rotation = Vector3(0.0, 0.0, -0.25 + float(j) * 0.25)
+			return art
+		for lump in [[Vector3(0, 0.1, 0), 0.06], [Vector3(0.06, 0.09, 0.04), 0.045], [Vector3(-0.06, 0.09, -0.03), 0.04]]:
+			var ball := SphereMesh.new()
+			ball.radius = float(lump[1])
+			ball.height = float(lump[1]) * 1.6
+			_add_shape(art, ball, lump[0], mat)
+		return art
+	if item == "pumpkin":
+		var gourd := SphereMesh.new()
+		gourd.radius = 0.1
+		gourd.height = 0.15
+		_add_shape(art, gourd, Vector3(0, 0.14, 0), _plain_mat(Color(0.9, 0.5, 0.15), 0.7))
+		var stem := CylinderMesh.new()
+		stem.top_radius = 0.012
+		stem.bottom_radius = 0.018
+		stem.height = 0.05
+		_add_shape(art, stem, Vector3(0, 0.235, 0), _plain_mat(Color(0.35, 0.45, 0.2)))
+		return art
+	if item == "wheat":
+		var straw := _plain_mat(Color(0.88, 0.74, 0.38), 0.85)
+		for j in 5:
+			var stalk := CylinderMesh.new()
+			stalk.top_radius = 0.012
+			stalk.bottom_radius = 0.008
+			stalk.height = 0.26
+			var s := _add_shape(art, stalk, Vector3(-0.04 + float(j) * 0.02, 0.2, 0), straw)
+			s.rotation = Vector3(0, 0, -0.2 + float(j) * 0.1)
+		return art
+	var tex: Texture2D = _plant_sprite(sprite_art if sprite_art != "" else "herbs")
+	var spr := Sprite3D.new()
+	spr.name = "sprite"
+	spr.texture = tex
+	if tex != null:
+		spr.pixel_size = 0.3 / float(tex.get_height())
+		spr.offset = Vector2(0, float(tex.get_height()) * 0.5)
+	spr.position = Vector3(0, 0.05, 0)
+	spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	spr.double_sided = true
+	spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	art.add_child(spr)
+	return art
 
 func _add_remembered(root: Node3D, piece: Dictionary, item: String, board_i: int) -> void:
 	var spec: Dictionary = session.content["items"].get(item, {})

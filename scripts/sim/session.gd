@@ -68,6 +68,10 @@ const BOARD_LIMIT := 12
 const BOX_LIMIT := 12
 const FORAGE_KEEP := 12
 const COOK_KEEP := 24
+# The prep counter holds the hauler's deliveries for the cook and a short stack of boxed results.
+const PREP_CAP := 48
+const PREP_STACK := 3
+const PREP_BATCHES := 3
 # One carton is 0.40 tall and rests on the shop floor (the floor tile tops out at 0.20).
 # A column holds six, which fills the wall height, then the next column starts beside it.
 const CARTON_H := 0.40
@@ -923,6 +927,8 @@ func _restore_piece(snap: Dictionary) -> void:
 		ledger.set_capacity("loc:" + str(piece["id"]), int(piece["storage"]["capacity"]))
 	if piece.has("compost"):
 		ledger.set_capacity("loc:" + str(piece["id"]), int(piece["compost"]["capacity"]))
+	if piece.has("prep"):
+		ledger.set_capacity("loc:" + str(piece["id"]), PREP_CAP)
 	if piece.has("plot") and not piece["plot"].has("days"):
 		piece["plot"].erase("grow_t")
 		piece["plot"]["days"] = 0
@@ -1280,11 +1286,11 @@ const JOB_MENU := [
 	{"id": "shopkeep", "name": "Counter", "hint": "Minds the register and helps around the shop between customers."},
 	{"id": "restock", "name": "Restocker", "hint": "Carries boxes to shelves that need stock."},
 	{"id": "forage", "name": "Gatherer", "hint": "Gathers ingredients through the otherworld door."},
-	{"id": "cook", "name": "Cook", "hint": "Cooks at the kitchen stove."},
+	{"id": "cook", "name": "Cook", "hint": "Cooks what is on the prep counter and boxes it."},
 	{"id": "farm", "name": "Farmer", "hint": "Tends the crop plots in the meadow every day so they grow, and plants, fertilizes and harvests them."},
 	{"id": "harvest", "name": "Harvester", "hint": "Harvests wood and herbs in the meadow."},
 	{"id": "mine", "name": "Miner", "hint": "Mines stone and ore in the meadow."},
-	{"id": "haul", "name": "Hauler", "hint": "Moves goods between storage and stations."},
+	{"id": "haul", "name": "Hauler", "hint": "Brings the cook's ingredients to the prep counter."},
 	{"id": "craft", "name": "Crafter", "hint": "Works the crafting stations."},
 	{"id": "research", "name": "Researcher", "hint": "Studies at the research desk."},
 	{"id": "none", "name": "No job", "hint": "Rests and waits for orders."},
@@ -1509,9 +1515,7 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 			w["phase"] = "idle"
 			w["task"] = {}
 			return
-		var chased_at: Vector3 = chased["pos"]
-		var feet: Vector3 = w["pos"]
-		w["dest"] = Vector3(chased_at.x, feet.y, chased_at.z)
+		w["dest"] = _box_reach(w, chased)
 		w["dest_area"] = "shop"
 		w["dest_floor"] = 0
 	var arrived := _move_toward(w, w["dest"], int(w["dest_floor"]), dt)
@@ -1532,6 +1536,10 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 			w["work_t"] = 0.0
 		elif kind == "fetch_ingredients":
 			_arrive_fetch_ingredients(w)
+		elif kind == "fetch_prep":
+			_arrive_fetch_prep(w)
+		elif kind == "pack":
+			_arrive_pack(w)
 		elif kind in ["farm_harvest", "farm_plant", "farm_fertilize", "farm_tend"]:
 			w["phase"] = "farm"
 			w["work_t"] = 0.0
@@ -1624,7 +1632,7 @@ func _assign_task(w: Dictionary) -> void:
 			return
 		if j == "restock" and not restocker and _try_restock(w):
 			return
-		if j == "haul" and _try_haul(w):
+		if j == "haul" and (_try_prep_supply(w) or _try_haul(w)):
 			return
 		if j == "craft" and _try_craft_task(w):
 			return
@@ -2051,11 +2059,10 @@ func _try_box_restock(w: Dictionary) -> bool:
 	if found.is_empty():
 		return _try_storage_restock(w)
 	found["reserved_by"] = str(w["id"])
-	var at: Vector3 = found["pos"]
 	w["job"] = "restock"
 	w["phase"] = "goto"
 	w["task"] = {"kind": "fetch_box", "box_id": str(found["id"])}
-	w["dest"] = Vector3(at.x, (w["pos"] as Vector3).y, at.z)
+	w["dest"] = _box_reach(w, found)
 	w["dest_area"] = "shop"
 	w["dest_floor"] = 0
 	w["path"] = []
@@ -2750,6 +2757,288 @@ func _build_kitchen() -> void:
 	stove["name"] = "Stove"
 	var prep := _spawn("counter", "shop", Vector3(15.2, 0, 4.5), 1, 0, true)
 	prep["name"] = "Prep counter"
+	_ensure_prep()
+
+# --- prep counter ------------------------------------------------------------
+
+func _ensure_prep() -> void:
+	var found := false
+	for piece in pieces:
+		if piece.has("prep"):
+			ledger.set_capacity("loc:" + str(piece["id"]), PREP_CAP)
+			found = true
+	if found:
+		return
+	for piece in pieces:
+		if str(piece.get("area", "")) == "shop" and str(piece.get("kind", "")) == "counter" and str(piece.get("name", "")) == "Prep counter":
+			piece["prep"] = {"capacity": PREP_CAP}
+			ledger.set_capacity("loc:" + str(piece["id"]), PREP_CAP)
+			return
+
+func prep_table() -> Dictionary:
+	for piece in pieces:
+		if piece.has("prep") and str(piece.get("area", "")) == "shop":
+			return piece
+	return {}
+
+func prep_loc(piece: Dictionary) -> String:
+	return "loc:" + str(piece["id"])
+
+func prep_spot(piece: Dictionary) -> Vector3:
+	var yaw := float(piece.get("rot", 0)) * PI * 0.5
+	return (piece["pos"] as Vector3) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -(float(piece["d"]) * 0.5 + 0.55))
+
+func prep_top(piece: Dictionary) -> float:
+	return float(piece["h"])
+
+# Boxes stack on the left end of the counter; ingredients sit on the right.
+func prep_box_spot(piece: Dictionary) -> Vector3:
+	var yaw := float(piece.get("rot", 0)) * PI * 0.5
+	var at := (piece["pos"] as Vector3) + Basis(Vector3.UP, yaw) * Vector3(-float(piece["w"]) * 0.25, 0, 0)
+	return Vector3(at.x, prep_top(piece), at.z)
+
+func _prep_under(x: float, z: float) -> Dictionary:
+	for piece in pieces:
+		if not piece.has("prep"):
+			continue
+		var yaw := float(piece.get("rot", 0)) * PI * 0.5
+		var local := Basis(Vector3.UP, -yaw) * (Vector3(x, 0, z) - (piece["pos"] as Vector3))
+		if absf(local.x) <= float(piece["w"]) * 0.5 and absf(local.z) <= float(piece["d"]) * 0.5:
+			return piece
+	return {}
+
+func prep_boxes(piece: Dictionary) -> Array:
+	var spot := prep_box_spot(piece)
+	var out: Array = []
+	for box in deliveries:
+		if bool(box.get("carried", false)) or not box.has("rest") or str(box.get("kind", "")) != "stock":
+			continue
+		var rest: Vector3 = box["rest"]
+		if absf(rest.x - spot.x) < 0.25 and absf(rest.z - spot.z) < 0.25:
+			out.append(box)
+	out.sort_custom(func(a, b): return float((a["rest"] as Vector3).y) < float((b["rest"] as Vector3).y))
+	return out
+
+func prep_box_count(item: String) -> int:
+	var n := 0
+	var piece := prep_table()
+	if piece.is_empty():
+		return 0
+	for box in prep_boxes(piece):
+		if str(box.get("item", "")) == item:
+			n += int(box.get("qty", 0))
+	return n
+
+func is_cooked(item: String) -> bool:
+	return content.get("cooking", {}).has(item)
+
+# What the cook has made and put by: the chest plus the boxes on the prep counter.
+func cook_stock(product: String) -> int:
+	return chest_count(product) + prep_box_count(product)
+
+func _hauler_present() -> bool:
+	for w in workers:
+		if str(w.get("role", "")) == "haul" and not bool(w.get("suspended", false)):
+			return true
+	return false
+
+func _prep_inbound(loc: String, item: String) -> int:
+	var n := 0
+	for w in workers:
+		var task: Dictionary = w.get("task", {})
+		var kind := str(task.get("kind", ""))
+		if kind == "pickup" and str(task.get("dst", "")) == loc and str(task.get("item", "")) == item:
+			n += int(task.get("qty", 0))
+		elif kind == "deposit" and str(task.get("loc", "")) == loc:
+			n += ledger.count("carry:" + str(w["id"]), item)
+	return n
+
+func _prep_inbound_total(loc: String) -> int:
+	var n := 0
+	for w in workers:
+		var task: Dictionary = w.get("task", {})
+		var kind := str(task.get("kind", ""))
+		if kind == "pickup" and str(task.get("dst", "")) == loc:
+			n += int(task.get("qty", 0))
+		elif kind == "deposit" and str(task.get("loc", "")) == loc:
+			n += ledger.total("carry:" + str(w["id"]))
+	return n
+
+# A hauler keeps a few batches of each cook's recipe on the prep counter.
+func _try_prep_supply(w: Dictionary) -> bool:
+	if str(w.get("role", "")) != "haul":
+		return false
+	var prep := prep_table()
+	if prep.is_empty():
+		return false
+	var loc := prep_loc(prep)
+	var room := ledger.free_space(loc) - _prep_inbound_total(loc)
+	if room <= 0:
+		return false
+	for stove in stoves():
+		if stove_cook(str(stove["id"])).is_empty():
+			continue
+		var product := str(stove["stove"].get("recipe", ""))
+		if not cook_ready(product):
+			continue
+		var gap := int(stove["stove"].get("keep", COOK_KEEP)) - cook_stock(product)
+		if gap <= 0:
+			continue
+		var want := mini(PREP_BATCHES, gap)
+		var need := product_ingredients(product)
+		var best_item := ""
+		var best_short := 0
+		var best_src: Dictionary = {}
+		for key in need.keys():
+			var item := str(key)
+			var short := want * int(need[key]) - ledger.count(loc, item) - _prep_inbound(loc, item)
+			if short <= best_short:
+				continue
+			var src := _shop_chest_for(item, false)
+			if src.is_empty():
+				continue
+			best_item = item
+			best_short = short
+			best_src = src
+		if best_item == "":
+			continue
+		var qty := mini(mini(best_short, _carry_cap(w)), mini(room, ledger.count("loc:" + str(best_src["id"]), best_item)))
+		if qty <= 0:
+			continue
+		w["job"] = "haul"
+		w["phase"] = "goto"
+		w["task"] = {"kind": "pickup", "src": "loc:" + str(best_src["id"]), "dst": loc, "item": best_item, "qty": qty, "next": "shelf", "shelf_pos": prep_spot(prep), "shelf_area": str(prep["area"]), "shelf_floor": int(prep["floor"])}
+		w["dest"] = best_src["pos"]
+		w["dest_area"] = str(best_src["area"])
+		w["dest_floor"] = int(best_src["floor"])
+		w["path"] = []
+		w["error"] = ""
+		w["label"] = "bringing ingredients to the prep counter"
+		return true
+	return false
+
+func _prep_pick(prep: Dictionary, stove: Dictionary) -> String:
+	var loc := prep_loc(prep)
+	var keep := int(stove["stove"].get("keep", COOK_KEEP))
+	var order: Array = [str(stove["stove"].get("recipe", ""))]
+	order.append_array(cook_recipes())
+	for key in order:
+		var product := str(key)
+		if not cook_ready(product) or _cook_batches(loc, product) < 1:
+			continue
+		if cook_stock(product) >= keep:
+			continue
+		return product
+	return ""
+
+func _prep_can_take(prep: Dictionary, carry: String) -> bool:
+	var loc := prep_loc(prep)
+	var boxes := prep_boxes(prep)
+	for key in ledger.locations.get(carry, {}).keys():
+		var item := str(key)
+		if not is_cooked(item):
+			if ledger.free_space(loc) > 0:
+				return true
+			continue
+		if boxes.size() < PREP_STACK:
+			return true
+		for box in boxes:
+			if str(box.get("item", "")) == item and int(box.get("qty", 0)) < int(box.get("max", BOX_LIMIT)):
+				return true
+	return false
+
+func _go_prep(w: Dictionary, prep: Dictionary, task: Dictionary, label: String) -> void:
+	w["phase"] = "goto"
+	w["task"] = task
+	w["dest"] = prep_spot(prep)
+	w["dest_area"] = str(prep["area"])
+	w["dest_floor"] = int(prep["floor"])
+	w["path"] = []
+	w["label"] = label
+
+func _arrive_fetch_prep(w: Dictionary) -> void:
+	var task: Dictionary = w["task"]
+	var prep := get_piece(str(task.get("prep_id", "")))
+	var product := str(task.get("item", ""))
+	w["phase"] = "idle"
+	w["task"] = {}
+	if prep.is_empty() or not w.has("cook"):
+		return
+	var loc := prep_loc(prep)
+	var carry := "carry:" + str(w["id"])
+	var need := product_ingredients(product)
+	var per := 0
+	for item in need.keys():
+		per += int(need[item])
+	var batches := mini(_cook_batches(loc, product), _carry_cap(w) / maxi(1, per))
+	var stove := get_piece(str(w["cook"].get("stove_id", "")))
+	if not stove.is_empty():
+		batches = mini(batches, maxi(1, int(stove["stove"].get("keep", COOK_KEEP)) - cook_stock(product)))
+	for _b in batches:
+		for item in need.keys():
+			ledger.transfer(loc, carry, str(item), int(need[item]))
+	if batches > 0:
+		w["cook"]["making"] = product
+
+# Each finished good goes into an open box of the same kind; with none open,
+# a new box starts on top of the stack.
+func _arrive_pack(w: Dictionary) -> void:
+	var task: Dictionary = w["task"]
+	var prep := get_piece(str(task.get("prep_id", "")))
+	w["phase"] = "idle"
+	w["task"] = {}
+	if prep.is_empty():
+		return
+	var carry := "carry:" + str(w["id"])
+	var loc := prep_loc(prep)
+	var packed := 0
+	var bag: Dictionary = ledger.locations.get(carry, {}).duplicate()
+	for key in bag.keys():
+		var item := str(key)
+		if not is_cooked(item):
+			ledger.transfer(carry, loc, item, int(bag[key]))
+			continue
+		while ledger.count(carry, item) > 0:
+			var box := _open_prep_box(prep, item)
+			if box.is_empty():
+				box = _start_prep_box(prep, item)
+				if box.is_empty():
+					break
+			var n := mini(ledger.count(carry, item), int(box.get("max", BOX_LIMIT)) - int(box.get("qty", 0)))
+			if n <= 0 or not ledger.remove(carry, item, n):
+				break
+			box["qty"] = int(box.get("qty", 0)) + n
+			packed += n
+	if packed > 0:
+		w["label"] = "packing boxes"
+
+func _open_prep_box(prep: Dictionary, item: String) -> Dictionary:
+	for box in prep_boxes(prep):
+		if str(box.get("item", "")) == item and int(box.get("qty", 0)) < int(box.get("max", BOX_LIMIT)):
+			return box
+	return {}
+
+func _start_prep_box(prep: Dictionary, item: String) -> Dictionary:
+	var level := prep_boxes(prep).size()
+	if level >= PREP_STACK:
+		return {}
+	var spot := prep_box_spot(prep)
+	var rest := Vector3(spot.x, spot.y + float(level) * CARTON_H, spot.z)
+	var box := _stock_box_from(item, 0, rest + Vector3(0, 0.3, 0))
+	box["rest"] = rest
+	box["vy"] = 0.0
+	box["fall_delay"] = 0.0
+	box["reserved_by"] = ""
+	box["carrier"] = ""
+	deliveries.append(box)
+	return box
+
+func _box_reach(w: Dictionary, box: Dictionary) -> Vector3:
+	var at: Vector3 = box["rest"] if box.has("rest") else box["pos"]
+	var prep := _prep_under(at.x, at.z)
+	if not prep.is_empty():
+		return prep_spot(prep)
+	return Vector3(at.x, (w["pos"] as Vector3).y, at.z)
 
 func shelf_takes(item: String) -> bool:
 	for piece in pieces:
@@ -2882,24 +3171,45 @@ func _cook_step(w: Dictionary) -> void:
 	var product := str(stove["stove"].get("recipe", "healing_potion"))
 	var carry := "carry:" + str(w["id"])
 	w["job"] = "cook"
-	if _cook_batches(carry, product) >= 1:
+	var making := str(cfg.get("making", ""))
+	if making == "" or _cook_batches(carry, making) < 1:
+		making = product
+	if _cook_batches(carry, making) >= 1:
+		cfg["making"] = making
 		w["phase"] = "goto"
-		w["task"] = {"kind": "cook_at", "stove_id": str(stove["id"]), "item": product}
+		w["task"] = {"kind": "cook_at", "stove_id": str(stove["id"]), "item": making}
 		w["dest"] = _stove_spot(stove)
 		w["dest_area"] = str(stove["area"])
 		w["dest_floor"] = int(stove["floor"])
 		w["path"] = []
 		w["label"] = "to the stove"
 		return
+	cfg.erase("making")
+	var prep := prep_table()
 	if ledger.total(carry) > 0:
+		if not prep.is_empty() and _prep_can_take(prep, carry):
+			var boxing := false
+			for key in ledger.locations.get(carry, {}).keys():
+				if is_cooked(str(key)):
+					boxing = true
+			_go_prep(w, prep, {"kind": "pack", "prep_id": str(prep["id"])}, "boxing what was cooked" if boxing else "putting things back")
+			return
 		if _forage_deposit(w):
 			w["job"] = "cook"
-			w["label"] = "taking potions to the chest" if ledger.count(carry, product) > 0 else "putting things away"
+			w["label"] = "taking goods to the chest" if ledger.count(carry, product) > 0 else "putting things away"
 			return
 		_cook_wait(w, stove, "the chest is full")
 		return
-	if chest_count(product) >= int(stove["stove"].get("keep", COOK_KEEP)):
-		_cook_wait(w, stove, "the chest is stocked")
+	if not prep.is_empty():
+		var pick := _prep_pick(prep, stove)
+		if pick != "":
+			_go_prep(w, prep, {"kind": "fetch_prep", "prep_id": str(prep["id"]), "item": pick}, "taking ingredients from the prep counter")
+			return
+	if cook_stock(product) >= int(stove["stove"].get("keep", COOK_KEEP)):
+		_cook_wait(w, stove, "the stock is full")
+		return
+	if not prep.is_empty() and _hauler_present():
+		_cook_wait(w, stove, "waiting for the hauler")
 		return
 	var src: Dictionary = {}
 	for piece in pieces:
@@ -2953,10 +3263,12 @@ func _arrive_fetch_ingredients(w: Dictionary) -> void:
 	var batches := mini(_cook_batches(loc, product), _carry_cap(w) / maxi(1, per))
 	var stove := get_piece(str(w["cook"].get("stove_id", "")))
 	if not stove.is_empty():
-		batches = mini(batches, maxi(1, int(stove["stove"].get("keep", COOK_KEEP)) - chest_count(product)))
+		batches = mini(batches, maxi(1, int(stove["stove"].get("keep", COOK_KEEP)) - cook_stock(product)))
 	for _b in batches:
 		for item in need.keys():
 			ledger.transfer(loc, carry, str(item), int(need[item]))
+	if batches > 0:
+		w["cook"]["making"] = product
 	w["phase"] = "idle"
 	w["task"] = {}
 
@@ -2988,7 +3300,10 @@ func _do_cook(w: Dictionary, dt: float) -> void:
 		stove["stove"]["made"] = int(stove["stove"].get("made", 0)) + 1
 	if not shelf_takes(product) and not cook_hints.has(product):
 		cook_hints[product] = true
-		_post("%s cooked a %s. No shelf holds them yet, so they wait in the chest. Take a box from the chest and stock a shelf board once; the restocker keeps it full after that." % [w["name"], name])
+		if prep_table().is_empty():
+			_post("%s cooked a %s. No shelf holds them yet, so they wait in the chest. Take a box from the chest and stock a shelf board once; the restocker keeps it full after that." % [w["name"], name])
+		else:
+			_post("%s cooked a %s. No shelf holds them yet, so they wait in boxes on the prep counter. Carry a box to a shelf board once; the restocker keeps it full after that." % [w["name"], name])
 	if _cook_batches(carry, product) < 1:
 		w["phase"] = "idle"
 		w["task"] = {}
@@ -5295,6 +5610,9 @@ func _claim_dock(box: Dictionary, drop: bool) -> void:
 		box["fall_delay"] = 0.0
 
 func _surface_y(x: float, z: float) -> float:
+	var prep := _prep_under(x, z)
+	if not prep.is_empty():
+		return prep_top(prep)
 	if _on_interior_floor(x, z):
 		return DOCK_FLOOR
 	return 0.0
@@ -7455,6 +7773,7 @@ func _apply_save(data: Dictionary) -> void:
 	if not kitchen_built and stoves().is_empty():
 		_build_kitchen()
 	kitchen_built = true
+	_ensure_prep()
 	_tidy_storefront()
 	_rebuild_nav()
 

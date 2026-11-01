@@ -826,7 +826,17 @@ func _stove_status_text(stove: Dictionary, cook: Dictionary) -> String:
 		lines.append("No cook yet. Assign a spirit below.")
 	else:
 		lines.append("%s  ·  %s" % [cook["name"], session.forage_status(cook)])
-	lines.append("%s in the chest: %d of %d   ·   ingredients there for %d more   ·   made here: %d" % [name, session.chest_count(product), int(stove["stove"].get("keep", session.COOK_KEEP)), session._chest_batches(product), int(stove["stove"].get("made", 0))])
+	lines.append("%s stored: %d of %d (%d boxed on the prep counter)   ·   ingredients in the chest for %d more   ·   made here: %d" % [name, session.cook_stock(product), int(stove["stove"].get("keep", session.COOK_KEEP)), session.prep_box_count(product), session._chest_batches(product), int(stove["stove"].get("made", 0))])
+	var prep: Dictionary = session.prep_table()
+	if not prep.is_empty():
+		var bag: Dictionary = session.ledger.locations.get(session.prep_loc(prep), {})
+		var parts: Array = []
+		for item in bag.keys():
+			parts.append("%d %s" % [int(bag[item]), str(session.content["items"].get(str(item), {}).get("name", item))])
+		parts.sort()
+		lines.append("Prep counter: " + (", ".join(parts) if not parts.is_empty() else "empty"))
+		if not session._hauler_present():
+			lines.append("No hauler yet, so the cook fetches ingredients from the chest. Give a spirit the Hauler job to keep the prep counter filled.")
 	if not session.shelf_takes(product):
 		lines.append("No shelf holds %s yet. Stock a board with them once and the restocker keeps it full." % name)
 	return "\n".join(lines)
@@ -847,7 +857,7 @@ func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:
 	close.custom_minimum_size = Vector2(92, 44)
 	head.add_child(close)
 	stove_box.add_child(head)
-	var blurb := _caption("A cook takes ingredients from the shop chest, cooks them here, and puts what it makes back in the chest for the restocker.")
+	var blurb := _caption("The hauler sets ingredients on the prep counter. The cook takes whatever it can cook from there, cooks it here, and packs the results into boxes on the counter for the restocker.")
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	blurb.custom_minimum_size = Vector2(600, 0)
 	stove_box.add_child(blurb)
