@@ -1,6 +1,8 @@
 # Status
 
-Updated 31 Oct 2026, 9:01 PM Eastern. Download: [ShamanShop-1.2.77.apk](https://gofile.io/d/gfxVK0BO) (338,931,468 bytes, SHA-256 `47952c8b940c726f10ff6080216a8754d4d2addc2d11ecbb685ca740025e3990`, MD5 `8ece7b3e9f88214b915e7b5a65d122ac`). Package `com.shamanshop.meadow`, version 1.2.77 (code 80). The gold line shows `v1.2.77` when this build is the one running. New: each spirit's name tab at the top of the Spirits panel has a small round job badge in its top-right corner (coin Counter, box Restocker, leaf Gatherer, pot Cook, sprout Farmer, axe Harvester, pickaxe Miner, cart Hauler, hammer Crafter, book Researcher, moon No job), and hovering the tab names the job. The tabs are a little wider so long names clear the badge. The smoke test checks that every tab's badge matches that spirit's job. The web build at the browser link is rebuilt to match.
+Updated 31 Oct 2026, 9:20 PM Eastern. Download: [ShamanShop-1.2.78.apk](https://gofile.io/d/kM3UstSF) (338,953,433 bytes, SHA-256 `1241adc77d92466a1d146dd315fa342bd9a92e916486d2048d5d77ff132b47b8`, MD5 `b4ab2ea8b65bb19cf034f0b2e79cb116`). Package `com.shamanshop.meadow`, version 1.2.78 (code 81). The gold line shows `v1.2.78` when this build is the one running. New: the Hauler keeps the prep counter stocked with the stove recipe's ingredients, the cook takes whatever it can cook from the counter, cooks it at the stove and packs it into boxes on the counter (new box when none is open, added to an open one, a new box on top when the last is full, three high at most), and restockers carry those boxes to shelves. With no Hauler the cook still uses the chest. Meshy had 1 credit left, so the ingredient bowls use the game's existing plant art and simple shapes. The web build at the browser link is rebuilt to match.
+
+1.2.77: Each spirit's tab in the Spirits panel has a job badge.
 
 1.2.76: The job list shows how many spirits are on each job.
 
