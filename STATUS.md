@@ -1,6 +1,8 @@
 # Status
 
-Updated 31 Oct 2026, 8:54 PM Eastern. Download: [ShamanShop-1.2.75.apk](https://gofile.io/d/qga1sg6X) (338,921,037 bytes, SHA-256 `04a2b958fb64e996199939528dc918e2dd2fd060e180c1cea921b636a75f6e76`, MD5 `eb830f8c13bc51de78981ad78de4f6bc`). Package `com.shamanshop.meadow`, version 1.2.75 (code 78). The gold line shows `v1.2.75` when this build is the one running. New: every menu closes on a click or tap outside it: Order, Gather, Kitchen, Spirits, Ledger, Map, the chest panel and the farm panel. While one is open, an invisible layer sits under all the HUD controls and over the world; a press on it closes the menu and is eaten, so it does not also walk, attack or open whatever was underneath. HUD buttons, the joystick and the other tabs still work with a menu open. `tests/click_outside.gd` (needs a window) clicks inside each menu (it stays open), outside it (it closes), and checks that the click closing the Map does not open the chest it landed on. The web build at the browser link is rebuilt to match.
+Updated 31 Oct 2026, 8:57 PM Eastern. Download: [ShamanShop-1.2.76.apk](https://gofile.io/d/eehZlIxP) (338,924,162 bytes, SHA-256 `605c5b6e3328e6917c4272b34b75262cf3d5acab74022e8d2ceb5b7bf723acf5`, MD5 `83d9fbdddf2db71172a2a06d5284d7bd`). Package `com.shamanshop.meadow`, version 1.2.76 (code 79). The gold line shows `v1.2.76` when this build is the one running. New: the job list in a spirit's profile (Spirits, then the Job button) shows under each job how many spirits are on it now, such as "2 spirits on this job" or "Nobody on this job yet", and No job shows how many are idle, so it is clear where help is needed. The smoke test checks every job's count against the spirits' real jobs. The web build at the browser link is rebuilt to match.
+
+1.2.75: Every menu closes on a click or tap outside it.
 
 1.2.74: The shop floor tiles sit at ground level, so feet and the bottoms of shelves show.
 
