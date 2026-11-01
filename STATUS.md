@@ -1,6 +1,8 @@
 # Status
 
-Updated 31 Oct 2026, 9:48 PM Eastern. Download: [ShamanShop-1.2.79.apk](https://gofile.io/d/AgmpcF7z) (353,124,787 bytes, SHA-256 `2b6756609079b78563972bf9af126d86d783b7ff93c7251d0705b330a94bfe22`, MD5 `b495b5586a6a418fefa1e09e1932a54e`). Package `com.shamanshop.meadow`, version 1.2.79 (code 82). The gold line shows `v1.2.79` when this build is the one running. New: the shop is redesigned with old dark hardwood, cobblestone and timber walls that join at the corners, an old flagstone kitchen, wall torches, a big fireplace, and a rainy street outside with a mossy stone sidewalk, a cobblestone road, a far sidewalk and a row of city shopfronts. Customers walk along the sidewalk. Meshy had 1 credit left, so the ten new surfaces are made by `tools/make_shop_textures.py`. The web build at the browser link is rebuilt to match.
+Updated 31 Oct 2026, 10:15 PM Eastern. Download: [ShamanShop-1.2.80.apk](https://gofile.io/d/2Jz9T6ta) (353,134,404 bytes, SHA-256 `ced4b4a418babe2ab86a97eac1d33881e7664e7958c1aba24ff664580795a6cc`, MD5 `4ebdca3fb8dec941ef265297d57cc870`). Package `com.shamanshop.meadow`, version 1.2.80 (code 83). The gold line shows `v1.2.80` when this build is the one running. New: the otherworld is fixed. Its drawn ground rolled up and down by over a metre while the floor you stood on was flat, so you sank into hills and stood on invisible ground over dips. The floor is now built from the drawn ground, the play area is level with hills only toward the edge, and every part of the area is walkable (`tests/look_meadow.gd` checks it). The research desk, Spirit Sanctuary and the shop door there have proper models. The web build at the browser link is rebuilt to match.
+
+1.2.79: The shop is redesigned with a rainy street outside.
 
 1.2.78: The Hauler stocks the prep counter and the cook packs cooked goods into boxes there.
 
