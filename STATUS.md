@@ -1,6 +1,8 @@
 # Status
 
-Updated 31 Oct 2026, 10:26 PM Eastern. Download: [ShamanShop-1.2.81.apk](https://gofile.io/d/G7Ok4OQB) (353,134,664 bytes, SHA-256 `90eb4c34c9e6e932078d73654b18c5c9a28fd3ae0cedc970e2cdd9409a1c6c71`, MD5 `d82631eaff29423993d5ac2b133fe33d`). Package `com.shamanshop.meadow`, version 1.2.81 (code 84). The gold line shows `v1.2.81` when this build is the one running. New: the move stick's touch area is 20 percent wider (252 to 302 pixels), and the panels beside it start that much further right. The web build at the browser link is rebuilt to match.
+Updated 1 Nov 2026, 7:15 AM Eastern. Download: [ShamanShop-1.2.82.apk](https://gofile.io/d/qClsJMQL) (353,139,963 bytes, SHA-256 `a9f2e185bf9397d6a024988ea299f37a7915d52655e1fbc0010afa4aabc45c88`, MD5 `3132795554fd2b9de54fc2de897bbac0`). Package `com.shamanshop.meadow`, version 1.2.82 (code 85). The gold line shows `v1.2.82` when this build is the one running. New: while carrying a box, shelf numbers that cannot take it are red, cannot be pressed, and say why (Has X, Kept for X, or Full); numbers that can take it are outlined green. The web build at the browser link is rebuilt to match.
+
+1.2.81: The move stick has 20 percent more room horizontally.
 
 1.2.80: The otherworld ground is level and fully walkable, with no invisible floor.
 
