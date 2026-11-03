@@ -2600,9 +2600,9 @@
       "blurb": "Planting, harvesting and fertilizing the crop plots. Higher levels get more out of fertilizer.",
       "base": 1.2
     },
-    "dancing": {
-      "name": "Dancing",
-      "blurb": "Dancing to charm a crowd. Dance work is coming.",
+    "charisma": {
+      "name": "Charisma",
+      "blurb": "Charming customers and a crowd. Charisma work is coming.",
       "base": 1.0
     },
     "speed": {
@@ -2637,7 +2637,7 @@
     },
     "nekomata": {
       "climbing": 6,
-      "dancing": 4
+      "charisma": 4
     },
     "kamaitachi": {
       "chopping": 3
@@ -2653,7 +2653,7 @@
     "kitsune": {
       "gathering": 3,
       "cooking": 2,
-      "dancing": 4,
+      "charisma": 4,
       "magic": 4
     },
     "owl": {
@@ -2672,7 +2672,7 @@
     },
     "karakasa": {
       "gathering": 2,
-      "dancing": 6
+      "charisma": 6
     },
     "gashadokuro": {
       "digging": 4,
@@ -2681,10 +2681,10 @@
       "health": 3
     },
     "ittan_momen": {
-      "dancing": 5
+      "charisma": 5
     },
     "tengu": {
-      "dancing": 3
+      "charisma": 3
     },
     "kappa": {
       "farming": 4

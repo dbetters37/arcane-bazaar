@@ -1,6 +1,8 @@
 # Status
 
-Updated 1 Nov 2026, 9:13 AM Eastern. Download: [ShamanShop-1.2.84.apk](https://gofile.io/d/FhGZ0vHt) (353,150,312 bytes, SHA-256 `84be4dea66c2d706a21bec86e8455fb586c38291b1c596dbfa1611c26c8dbed2`, MD5 `880cab34a52306889a9fcc77e54ef20d`). Package `com.shamanshop.meadow`, version 1.2.84 (code 87). The gold line shows `v1.2.84` when this build is the one running. New: spirits and customers look where they are walking. Furniture cannot be placed on a person. Spirits walk 40 percent slower, and a Speed skill trained by walking makes higher levels faster. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 5:13 PM Eastern. Download: [ShamanShop-1.2.85.apk](https://gofile.io/d/PklmWFA2) (353,151,104 bytes, SHA-256 `d97ac04c482e5e713bd76b10c3a2d0014fde402f835870ad557cbd75cfc2f14f`, MD5 `3c7339628fa7a4f489c959529355bd79`). Package `com.shamanshop.meadow`, version 1.2.85 (code 88). The gold line shows `v1.2.85` when this build is the one running. New: the Dancing skill is now Charisma, and experience from older saves moves over. The web build at the browser link is rebuilt to match.
+
+1.2.85: The Dancing skill is now Charisma. Experience from older saves moves over.
 
 1.2.83: The cook stacks boxes by the kitchen doorway, not on the prep counter.
 

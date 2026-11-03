@@ -1880,7 +1880,7 @@ func start_levels(spirit_id: String) -> Dictionary:
 				lv += roundi(float(bonus.get("alchemy_speed", 0.0)) * 26.0 + float(bonus.get("forge_speed", 0.0)) * 8.0)
 			"farming":
 				lv += roundi(float(bonus.get("herb_speed", 0.0)) * 18.0 + float(bonus.get("harvest_speed", 0.0)) * 25.0 + float(bonus.get("carry_bonus", 0)) * 0.6)
-			"dancing":
+			"charisma":
 				lv += roundi(float(bonus.get("shop_charm", 0.0)) * 30.0 + float(bonus.get("shop_speed", 0.0)) * 10.0)
 			"health":
 				lv += roundi(maxf(0.0, float(defn.get("max_health", 100)) - 80.0) / 6.0)
@@ -1892,12 +1892,22 @@ func start_levels(spirit_id: String) -> Dictionary:
 	return out
 
 func _ensure_skills(w: Dictionary) -> void:
-	if w.has("skills") and w["skills"] is Dictionary:
-		var have: Dictionary = w["skills"]
-		if have.size() == skill_ids().size():
+	var rows: Dictionary = w.get("skills", {}) if w.get("skills", null) is Dictionary else {}
+	# Dancing was renamed to Charisma. The experience moves with it.
+	if rows.has("dancing"):
+		if not rows.has("charisma"):
+			rows["charisma"] = int(rows["dancing"])
+		rows.erase("dancing")
+		w["skills"] = rows
+	if rows.size() == skill_ids().size():
+		var complete := true
+		for skill in skill_ids():
+			if not rows.has(str(skill)):
+				complete = false
+				break
+		if complete:
 			return
 	var start := start_levels(str(w["spirit_id"]))
-	var rows: Dictionary = w.get("skills", {}) if w.get("skills", null) is Dictionary else {}
 	for skill in skill_ids():
 		if not rows.has(skill):
 			rows[skill] = xp_for_level(int(start[skill]))

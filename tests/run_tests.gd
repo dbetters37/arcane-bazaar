@@ -1622,7 +1622,7 @@ func _spirit_skills(session_script) -> void:
 	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
 	var kappa: Dictionary = shop.get_worker_by_spirit("kappa")
 	var ids: Array = shop.skill_ids()
-	expect(ids == ["gathering", "climbing", "chopping", "digging", "mining", "cooking", "farming", "dancing", "speed", "health", "strength", "magic"], "every spirit has the same twelve skills (%s)" % str(ids))
+	expect(ids == ["gathering", "climbing", "chopping", "digging", "mining", "cooking", "farming", "charisma", "speed", "health", "strength", "magic"], "every spirit has the same twelve skills (%s)" % str(ids))
 	var curve_ok: bool = shop.xp_for_level(1) == 0 and shop.xp_for_level(2) == 83 and shop.xp_for_level(99) == 13034431
 	for lv in range(1, 100):
 		if shop.level_for_xp(shop.xp_for_level(lv)) != lv or shop.level_for_xp(shop.xp_for_level(lv) - 1) != maxi(1, lv - 1):
@@ -1636,7 +1636,7 @@ func _spirit_skills(session_script) -> void:
 	expect(all_in_range, "every spirit starts each skill between level 1 and 20")
 	expect(shop.skill_level(kappa, "cooking") > shop.skill_level(fox, "cooking") and shop.start_levels("oni")["mining"] > shop.start_levels("kitsune")["mining"], "a spirit's nature shapes its starting levels")
 	var profile: Array = shop.skill_profile(kappa)
-	expect(profile.size() == 12 and str(profile[4]["name"]) == "Mining" and str(profile[6]["name"]) == "Farming" and str(profile[7]["name"]) == "Dancing" and str(profile[8]["name"]) == "Speed" and str(profile[9]["name"]) == "Health" and str(profile[10]["name"]) == "Strength" and str(profile[11]["name"]) == "Magic" and str(profile[5]["name"]) == "Cooking" and int(profile[5]["level"]) == shop.skill_level(kappa, "cooking"), "the profile lists each skill with its level")
+	expect(profile.size() == 12 and str(profile[4]["name"]) == "Mining" and str(profile[6]["name"]) == "Farming" and str(profile[7]["name"]) == "Charisma" and str(profile[8]["name"]) == "Speed" and str(profile[9]["name"]) == "Health" and str(profile[10]["name"]) == "Strength" and str(profile[11]["name"]) == "Magic" and str(profile[5]["name"]) == "Cooking" and int(profile[5]["level"]) == shop.skill_level(kappa, "cooking"), "the profile lists each skill with its level")
 	expect(shop.skill_for_item("herb") == "gathering" and shop.skill_for_item("orchard_apple") == "climbing" and shop.skill_for_item("willow_bark") == "chopping" and shop.skill_for_item("gnarled_root") == "digging" and shop.skill_for_item("wood") == "chopping", "each ingredient is gathered with one skill")
 	var covered := true
 	for key in shop.content["plants"].keys():
@@ -1699,7 +1699,7 @@ func _spirit_skills(session_script) -> void:
 	var five: Dictionary = shop.to_dict()
 	for row in five["workers"]:
 		row["skills"].erase("farming")
-		row["skills"].erase("dancing")
+		row["skills"].erase("charisma")
 		row["skills"].erase("health")
 		row["skills"].erase("strength")
 		row["skills"].erase("magic")
@@ -1711,8 +1711,21 @@ func _spirit_skills(session_script) -> void:
 	var grown = session_script.new()
 	grown.load_from("user://skills_five.json")
 	var gk: Dictionary = grown.get_worker(str(kappa["id"]))
-	expect(grown.skill_level(gk, "cooking") == 99 and grown.skill_level(gk, "farming") == int(grown.start_levels("kappa")["farming"]) and grown.skill_level(gk, "dancing") >= 1, "a save from the five-skill build keeps its levels and adds farming and dancing")
-	expect(shop.start_levels("karakasa")["dancing"] > shop.start_levels("oni")["dancing"], "charming spirits start as better dancers")
+	expect(grown.skill_level(gk, "cooking") == 99 and grown.skill_level(gk, "farming") == int(grown.start_levels("kappa")["farming"]) and grown.skill_level(gk, "charisma") >= 1, "a save from the five-skill build keeps its levels and adds farming and charisma")
+	expect(shop.start_levels("karakasa")["charisma"] > shop.start_levels("oni")["charisma"], "charming spirits start with more charisma")
+	var kept: int = shop.skill_xp(fox, "charisma")
+	var renamed: Dictionary = shop.to_dict()
+	for row in renamed["workers"]:
+		if str(row["id"]) == str(fox["id"]):
+			row["skills"]["dancing"] = row["skills"]["charisma"]
+			row["skills"].erase("charisma")
+	var rf := FileAccess.open("user://skills_dancing.json", FileAccess.WRITE)
+	rf.store_string(JSON.stringify(renamed))
+	rf.close()
+	var renamed_back = session_script.new()
+	renamed_back.load_from("user://skills_dancing.json")
+	var rfox: Dictionary = renamed_back.get_worker(str(fox["id"]))
+	expect(not (rfox["skills"] as Dictionary).has("dancing") and renamed_back.skill_xp(rfox, "charisma") == kept, "dancing experience becomes charisma when an older save loads")
 	expect(grown.skill_level(gk, "health") >= 1 and grown.skill_level(gk, "strength") >= 1 and grown.skill_level(gk, "magic") >= 1, "a save from before battle skills gains health, strength and magic")
 	expect(grown.skill_level(gk, "speed") >= 1, "a save from before the speed skill gains it")
 	_battle_skills(session_script)
