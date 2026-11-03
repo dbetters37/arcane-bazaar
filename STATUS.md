@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 5:39 PM Eastern. Download: [ShamanShop-1.2.87.apk](https://gofile.io/d/6M3tpEGX) (353,162,084 bytes, SHA-256 `8663501209cdb73f147ea56805b3a951789b873dec23460af76c78e4f177cb6b`, MD5 `0abc0f1d0cb61dd41785df3530a91de7`). Package `com.shamanshop.meadow`, version 1.2.87 (code 90). The gold line shows `v1.2.87` when this build is the one running. New: the front door is a heavy dark oak shop door with planks, iron straps, and a ring handle. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 5:51 PM Eastern. Download: [ShamanShop-1.2.88.apk](https://gofile.io/d/W2EcKwx5) (353,162,720 bytes, SHA-256 `30680ba24b15d2069146abdb039c90cd212803597b0cef755b2f91ae39df57fa`, MD5 `5f6f35b17ceded5afa90ca2a1fa5e2aa`). Package `com.shamanshop.meadow`, version 1.2.88 (code 91). The gold line shows `v1.2.88` when this build is the one running. New: the shaman walks 10 percent faster, and every spirit walks 10 percent slower. The web build at the browser link is rebuilt to match.
+
+1.2.88: The shaman walks 10 percent faster, at 4.158 meters per second. Every spirit walks another 10 percent slower.
 
 1.2.87: The front door is a heavy dark oak shop door. It still swings open.
 

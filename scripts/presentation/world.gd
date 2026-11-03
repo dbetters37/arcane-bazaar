@@ -59,7 +59,8 @@ var greenery_done := false
 var stove_glow := {}
 var walk_rates := {}
 
-const SHAMAN_SPEED := 3.78
+# Full joystick speed. Was 5.4, then 3.78, and is now 10 percent faster.
+const SHAMAN_SPEED := 4.158
 # Every person is sized by where their head sits, so the shaman and the villagers stand eye to eye.
 const HEAD_HEIGHT := 1.48
 # Villagers vary by up to this much either side, so a crowd does not look cloned.

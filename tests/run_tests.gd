@@ -381,7 +381,8 @@ func _edges(session_script) -> void:
 	district.set_piece_district(str(a["id"]), "north")
 	district.set_worker_district(str(district.workers[0]["id"]), "north")
 	district.set_priorities(str(district.workers[0]["id"]), ["mine", "roam"])
-	district.tick(22.0)
+	# Spirits walk 10 percent slower, so the miner needs longer to reach the stone and take one.
+	district.tick(30.0)
 	expect(int(district.stats["harvested"].get("wood", 0)) == 0, "a north-district miner leaves the wood sigil alone")
 	expect(int(district.stats["harvested"].get("stone", 0)) > 0, "district miner takes stone")
 
@@ -1599,7 +1600,7 @@ func _speed_skill(session_script) -> void:
 	var bonus: Dictionary = defn["bonuses"]
 	var raw := float(defn["base_speed"]) * (1.0 + float(bonus.get("haul_speed", 0.0)))
 	raw *= 1.0 + minf(0.3, float(w["work_xp"]) * 0.002)
-	expect(absf(slow - raw * 0.6) < 0.001, "a level 1 spirit walks 40 percent slower than before (%.3f vs %.3f)" % [slow, raw])
+	expect(absf(slow - raw * 0.54) < 0.001, "a level 1 spirit walks another 10 percent slower, 46 percent under the old pace (%.3f vs %.3f)" % [slow, raw])
 	var before: int = shop.skill_xp(w, "speed")
 	w["area"] = "shop"
 	w["phase"] = "goto"
