@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 5:29 PM Eastern. Download: [ShamanShop-1.2.86.apk](https://gofile.io/d/vPNxhjUn) (353,156,903 bytes, SHA-256 `c23879e0d54846a221e0d718620520a2583c74aef44b1786f51d957690ac4875`, MD5 `61477c6216c3e0d014578d4538214ea8`). Package `com.shamanshop.meadow`, version 1.2.86 (code 89). The gold line shows `v1.2.86` when this build is the one running. New: the shop corners meet. The gap between the otherworld door and the fireplace is filled, and both front corners stop flush with the front wall. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 5:39 PM Eastern. Download: [ShamanShop-1.2.87.apk](https://gofile.io/d/6M3tpEGX) (353,162,084 bytes, SHA-256 `8663501209cdb73f147ea56805b3a951789b873dec23460af76c78e4f177cb6b`, MD5 `0abc0f1d0cb61dd41785df3530a91de7`). Package `com.shamanshop.meadow`, version 1.2.87 (code 90). The gold line shows `v1.2.87` when this build is the one running. New: the front door is a heavy dark oak shop door with planks, iron straps, and a ring handle. The web build at the browser link is rebuilt to match.
+
+1.2.87: The front door is a heavy dark oak shop door. It still swings open.
 
 1.2.86: The back-left shop corner is filled in, and both front corners stop flush with the front wall.
 

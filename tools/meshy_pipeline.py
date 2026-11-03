@@ -139,6 +139,12 @@ PROPS = [
         "refine": {"enable_pbr": True, "target_formats": ["glb"]},
     },
     {
+        "id": "shop_door",
+        "prompt": "A single heavy shop door leaf standing upright, dark stained oak, thick vertical planks with deep wood grain, raised panels, black iron strap hinges along the left edge, round iron ring handle on the right, iron studs, closed, highly detailed PBR dark wood and iron, no door frame, no wall, no ground, no text, game asset, single object",
+        "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},
+        "refine": {"enable_pbr": True, "target_formats": ["glb"]},
+    },
+    {
         "id": "sign",
         "prompt": "A hanging wooden shop sign on an iron bracket, carved border, blank warm oak face with strong wood grain, highly detailed PBR wood texture, no letters, no symbols, no ground, game asset, single object, no text",
         "preview": {"art_style": "realistic", "should_remesh": True, "target_polycount": 12000, "target_formats": ["glb"]},

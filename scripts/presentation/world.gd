@@ -1423,17 +1423,16 @@ func _swing_door(piece: Dictionary) -> Node3D:
 	var h := float(piece["h"])
 	var d := float(piece["d"])
 	var open := bool(piece.get("open", false))
-	var door_tint := Color(0.82, 0.78, 0.72)
-	if session.selection.has(piece["id"]):
-		door_tint = door_tint.lightened(0.3)
+	var selected: bool = session.selection.has(piece["id"])
+	var wood := _door_wood(selected, false)
+	var jamb_w := 0.22
 	for side in [-1.0, 1.0]:
 		var post := MeshInstance3D.new()
 		var post_box := BoxMesh.new()
-		post_box.size = Vector3(0.28, h, maxf(d, 0.18))
+		post_box.size = Vector3(jamb_w, h, maxf(d, 0.18) + 0.08)
 		post.mesh = post_box
-		post.position = Vector3(side * (w * 0.5 - 0.14), h * 0.5, 0)
-		var post_mat := _mat_tex("wood", Vector3(1.2, maxf(h, 0.4), 1.0), door_tint)
-		post.material_override = post_mat
+		post.position = Vector3(side * (w * 0.5 - jamb_w * 0.5), h * 0.5, 0)
+		post.material_override = wood
 		root.add_child(post)
 		var post_body := StaticBody3D.new()
 		var post_shape := CollisionShape3D.new()
@@ -1443,19 +1442,25 @@ func _swing_door(piece: Dictionary) -> Node3D:
 		post_shape.position = post.position
 		post_body.add_child(post_shape)
 		root.add_child(post_body)
+	var lintel := BoxMesh.new()
+	lintel.size = Vector3(w - jamb_w, 0.16, maxf(d, 0.18) + 0.1)
+	_add_shape(root, lintel, Vector3(0, h - 0.08, 0), wood)
+	var sill := BoxMesh.new()
+	sill.size = Vector3(w - jamb_w * 1.2, 0.06, maxf(d, 0.18) + 0.16)
+	_add_shape(root, sill, Vector3(0, 0.03, 0.02), _door_wood(selected, true))
 	var hinge := Node3D.new()
-	hinge.position = Vector3(-w * 0.5 + 0.28, 0, 0)
+	hinge.position = Vector3(-w * 0.5 + jamb_w, 0, 0)
 	hinge.rotation.y = -1.25 if open else 0.0
 	root.add_child(hinge)
-	var leaf := MeshInstance3D.new()
-	var leaf_box := BoxMesh.new()
-	var leaf_w := w - 0.56
-	leaf_box.size = Vector3(leaf_w, h * 0.92, maxf(d * 0.85, 0.08))
-	leaf.mesh = leaf_box
-	leaf.position = Vector3(leaf_w * 0.5, h * 0.46, 0)
-	var leaf_mat := _mat_tex("wood", Vector3(maxf(leaf_w, 0.4), maxf(h, 0.4), 1.0), door_tint.lightened(0.12))
-	leaf.material_override = leaf_mat
+	var leaf_w := w - jamb_w * 2.0 - 0.06
+	var leaf_h := h - 0.28
+	var leaf := Node3D.new()
+	leaf.name = "leaf"
+	leaf.position = Vector3(0.03, 0.08, 0)
 	hinge.add_child(leaf)
+	# A Meshy door leaf replaces the built one when assets/meshy/downloads/shop_door.glb is present.
+	if not _attach_shop_door(leaf, leaf_w, leaf_h):
+		_build_heavy_door(leaf, leaf_w, leaf_h, selected)
 	if not open:
 		var slab := StaticBody3D.new()
 		var slab_shape := CollisionShape3D.new()
@@ -1478,6 +1483,87 @@ func _swing_door(piece: Dictionary) -> Node3D:
 	label.outline_modulate = Color(0.12, 0.08, 0.05, 0.85)
 	root.add_child(label)
 	return root
+
+func _door_wood(selected: bool, darker: bool) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	var tex := _tex("wood")
+	if tex != null:
+		mat.albedo_texture = tex
+		mat.uv1_scale = Vector3(0.8, 1.6, 0.8)
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# The oak texture is honey coloured. Multiplying it down reads as a dark stain, with the grain still visible.
+	mat.albedo_color = Color(0.28, 0.15, 0.08) if darker else Color(0.46, 0.26, 0.14)
+	if selected:
+		mat.albedo_color = mat.albedo_color.lightened(0.28)
+	mat.roughness = 0.58
+	return mat
+
+func _door_iron(selected: bool) -> StandardMaterial3D:
+	var mat := _plain_mat(Color(0.28, 0.26, 0.24), 0.34)
+	mat.metallic = 0.82
+	if selected:
+		mat.albedo_color = mat.albedo_color.lightened(0.35)
+	return mat
+
+func _attach_shop_door(leaf: Node3D, leaf_w: float, leaf_h: float) -> bool:
+	var path := _meshy_path("shop_door")
+	if not ResourceLoader.exists(path):
+		return false
+	var holder := Node3D.new()
+	holder.name = "shop_door"
+	holder.position = Vector3(leaf_w * 0.5, 0, 0)
+	leaf.add_child(holder)
+	return _attach_glb(holder, path, leaf_h, "", true, Vector3(leaf_w, leaf_h, 0.22))
+
+func _build_heavy_door(leaf: Node3D, leaf_w: float, leaf_h: float, selected: bool) -> void:
+	var wood := _door_wood(selected, false)
+	var iron := _door_iron(selected)
+	var plank_d := 0.13
+	var count := 5
+	var seam := 0.016
+	var pw := (leaf_w - seam * float(count - 1)) / float(count)
+	var ph := leaf_h - 0.04
+	for i in count:
+		var shade := wood.duplicate() as StandardMaterial3D
+		shade.albedo_color = wood.albedo_color.darkened(0.05 * float(i % 2))
+		var board := BoxMesh.new()
+		board.size = Vector3(pw, ph, plank_d)
+		_add_shape(leaf, board, Vector3(pw * 0.5 + float(i) * (pw + seam), 0.02 + ph * 0.5, 0), shade)
+	# Rails stand proud of the planks on the street side (local -Z).
+	var face_z := -plank_d * 0.5
+	var rail := BoxMesh.new()
+	rail.size = Vector3(leaf_w, 0.14, 0.045)
+	for y in [0.12, leaf_h * 0.52, leaf_h - 0.1]:
+		_add_shape(leaf, rail, Vector3(leaf_w * 0.5, y, face_z - 0.022), wood)
+	var strap := BoxMesh.new()
+	strap.size = Vector3(leaf_w * 0.9, 0.055, 0.018)
+	var stud := CylinderMesh.new()
+	stud.top_radius = 0.016
+	stud.bottom_radius = 0.02
+	stud.height = 0.028
+	for y in [0.2, leaf_h - 0.18]:
+		_add_shape(leaf, strap, Vector3(leaf_w * 0.5, y, face_z - 0.05), iron)
+		for i in 4:
+			var sx := leaf_w * (0.16 + 0.22 * float(i))
+			var nail := _add_shape(leaf, stud, Vector3(sx, y, face_z - 0.07), iron)
+			nail.rotation.x = PI * 0.5
+	var barrel := CylinderMesh.new()
+	barrel.top_radius = 0.032
+	barrel.bottom_radius = 0.032
+	barrel.height = 0.18
+	for y in [0.34, leaf_h - 0.36]:
+		var pin := _add_shape(leaf, barrel, Vector3(0.03, y, 0.0), iron)
+		pin.rotation.x = PI * 0.5
+	var plate := BoxMesh.new()
+	plate.size = Vector3(0.14, 0.2, 0.02)
+	var handle_x := leaf_w - 0.24
+	var handle_y := leaf_h * 0.46
+	_add_shape(leaf, plate, Vector3(handle_x, handle_y, face_z - 0.055), iron)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.045
+	ring.outer_radius = 0.078
+	var pull := _add_shape(leaf, ring, Vector3(handle_x, handle_y - 0.02, face_z - 0.1), iron)
+	pull.rotation.x = PI * 0.5
 
 func _pulse_door() -> void:
 	for key in ["shop", "meadow"]:
