@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 5:13 PM Eastern. Download: [ShamanShop-1.2.85.apk](https://gofile.io/d/PklmWFA2) (353,151,104 bytes, SHA-256 `d97ac04c482e5e713bd76b10c3a2d0014fde402f835870ad557cbd75cfc2f14f`, MD5 `3c7339628fa7a4f489c959529355bd79`). Package `com.shamanshop.meadow`, version 1.2.85 (code 88). The gold line shows `v1.2.85` when this build is the one running. New: the Dancing skill is now Charisma, and experience from older saves moves over. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 5:29 PM Eastern. Download: [ShamanShop-1.2.86.apk](https://gofile.io/d/vPNxhjUn) (353,156,903 bytes, SHA-256 `c23879e0d54846a221e0d718620520a2583c74aef44b1786f51d957690ac4875`, MD5 `61477c6216c3e0d014578d4538214ea8`). Package `com.shamanshop.meadow`, version 1.2.86 (code 89). The gold line shows `v1.2.86` when this build is the one running. New: the shop corners meet. The gap between the otherworld door and the fireplace is filled, and both front corners stop flush with the front wall. The web build at the browser link is rebuilt to match.
+
+1.2.86: The back-left shop corner is filled in, and both front corners stop flush with the front wall.
 
 1.2.85: The Dancing skill is now Charisma. Experience from older saves moves over.
 

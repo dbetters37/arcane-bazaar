@@ -38,6 +38,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_chest_restocker(session_script)
 	_foraging(session_script)
 	_kitchen_cooking(session_script)
+	_shop_corners(session_script)
 	_prep_counter(session_script)
 	_board_refusal(session_script)
 	_no_trap(session_script)
@@ -2139,6 +2140,93 @@ func _battle_skills(session_script) -> void:
 	shop.combat["dodge"] = 0.0
 	shop._hurt_party(foe)
 	expect(shop.skill_xp(fox, "health") > 0, "taking hits trains health")
+
+func _shop_corners(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	_expect_shop_corners(shop, "a new shop")
+	expect(shop.save_to("user://corners_now.json"), "a shop with closed corners saves")
+	var again = session_script.new()
+	expect(again.load_from("user://corners_now.json") == "ok", "that shop loads")
+	_expect_shop_corners(again, "a reloaded shop")
+	expect(_short_wall_count(shop) == _short_wall_count(again), "saving does not add a second set of corner walls")
+	var old: Dictionary = shop.to_dict()
+	var kept: Array = []
+	var sample: Dictionary = {}
+	for row in old["pieces"]:
+		if str(row["kind"]) == "wall" and float(row["w"]) < 1.8:
+			sample = row
+			continue
+		kept.append(row)
+	expect(not sample.is_empty(), "the corner returns are shorter than a full bay")
+	for x in [-8.0, 8.0]:
+		var jut: Dictionary = sample.duplicate(true)
+		jut["id"] = "jut_%d" % int(x)
+		jut["pos"] = {"x": x, "y": 0.0, "z": -6.0}
+		jut["rot"] = 1
+		jut["w"] = 2.0
+		kept.append(jut)
+	old["pieces"] = kept
+	var f := FileAccess.open("user://corners_old.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var fixed = session_script.new()
+	expect(fixed.load_from("user://corners_old.json") == "ok", "an older shop with jutting front corners loads")
+	_expect_shop_corners(fixed, "an older shop")
+	var fixed2 = session_script.new()
+	fixed2.load_from("user://corners_old.json")
+	expect(_short_wall_count(fixed) == _short_wall_count(fixed2), "loading the old shop twice does not stack extra corner walls")
+
+func _expect_shop_corners(shop, label: String) -> void:
+	var past_front := false
+	var past_west := false
+	var past_back := false
+	var past_east := false
+	for piece in shop.pieces:
+		if str(piece["kind"]) != "wall" or str(piece["area"]) != "shop":
+			continue
+		var r := _piece_rect(piece)
+		if r.position.y < -6.24:
+			past_front = true
+		if r.position.y + r.size.y > 8.24:
+			past_back = true
+		if r.position.x < -8.24:
+			past_west = true
+		if r.end.x > 8.24 and r.position.y < -4.0:
+			past_east = true
+	expect(not past_front, "%s stops the front corners on the front wall" % label)
+	expect(not past_back, "%s stops the back corner on the back wall" % label)
+	expect(not past_west, "%s stops the west corners on the west wall" % label)
+	expect(not past_east, "%s stops the east front corner on the east wall" % label)
+	expect(_wall_covers(shop, -8.0, -6.0) and _wall_covers(shop, -7.3, -6.0), "%s joins the west wall to the front door wall" % label)
+	expect(_wall_covers(shop, 8.0, -6.0) and _wall_covers(shop, 7.3, -6.0), "%s joins the east wall to the front door wall" % label)
+	expect(_wall_covers(shop, -8.0, 8.0) and _wall_covers(shop, -8.0, 7.4) and _wall_covers(shop, -7.3, 8.0), "%s joins the west wall to the back wall beside the otherworld door" % label)
+
+func _piece_rect(piece: Dictionary) -> Rect2:
+	var pos: Vector3 = piece["pos"]
+	var hw := float(piece["w"]) * 0.5
+	var hd := float(piece["d"]) * 0.5
+	if int(piece["rot"]) % 2 == 1:
+		var swap := hw
+		hw = hd
+		hd = swap
+	return Rect2(pos.x - hw, pos.z - hd, hw * 2.0, hd * 2.0)
+
+func _wall_covers(shop, x: float, z: float) -> bool:
+	for piece in shop.pieces:
+		if str(piece["kind"]) != "wall" or str(piece["area"]) != "shop":
+			continue
+		var r := _piece_rect(piece)
+		if x >= r.position.x - 0.001 and x <= r.end.x + 0.001 and z >= r.position.y - 0.001 and z <= r.end.y + 0.001:
+			return true
+	return false
+
+func _short_wall_count(shop) -> int:
+	var n := 0
+	for piece in shop.pieces:
+		if str(piece["kind"]) == "wall" and float(piece["w"]) < 1.8:
+			n += 1
+	return n
 
 func _kitchen_cooking(session_script) -> void:
 	var shop = session_script.new()

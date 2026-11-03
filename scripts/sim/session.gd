@@ -290,8 +290,6 @@ func _build_starter() -> void:
 	for z in [-4, -2, 0, 2, 4, 6]:
 		_spawn("wall", "shop", Vector3(-8, 0, z), 1, 0, true)
 		_spawn("wall", "shop", Vector3(8, 0, z), 1, 0, true)
-	_spawn("wall", "shop", Vector3(-8, 0, -6), 1, 0, true)
-	_spawn("wall", "shop", Vector3(8, 0, -6), 1, 0, true)
 	var front := _spawn("door", "shop", Vector3(0, 0, -6), 0, 0, true)
 	front["name"] = "Front door"
 	front["open"] = false
@@ -332,6 +330,7 @@ func _build_starter() -> void:
 	_seed_plants()
 	_build_kitchen()
 	_ensure_fireplace()
+	_ensure_shop_corners()
 
 func tick(dt: float) -> void:
 	if not started or edit_active:
@@ -6160,17 +6159,74 @@ func _ensure_approach() -> void:
 					break
 			if not occupied:
 				_spawn("floor", "shop", Vector3(x, 0, z), 0, 0, true)
-	for x in [-8, 8]:
-		var sealed := false
-		for piece in pieces:
-			if str(piece.get("kind", "")) != "wall" or str(piece.get("area", "")) != "shop":
+	_ensure_shop_corners()
+
+# Wall bays are 2 m long and 0.4 m thick, so a bay centered on a corner sticks
+# out past the other wall, and a corner with no bay leaves a gap. Each corner
+# gets a short return on both walls that stops on the other wall's outer face.
+const WALL_FACE := 0.2
+const CORNER_LAP := 0.05
+
+func _ensure_shop_corners() -> void:
+	_pull_front_corner_juts()
+	# Front corners, west and east: the side wall meets the front wall.
+	_ensure_wall_span(false, -8.0, -6.0 - WALL_FACE, -5.0 + CORNER_LAP)
+	_ensure_wall_span(true, -6.0, -8.0 - WALL_FACE, -7.0 + CORNER_LAP)
+	_ensure_wall_span(false, 8.0, -6.0 - WALL_FACE, -5.0 + CORNER_LAP)
+	_ensure_wall_span(true, -6.0, 8.0 + WALL_FACE, 7.0 - CORNER_LAP)
+	# Back-left corner, between the otherworld door and the fireplace.
+	_ensure_wall_span(false, -8.0, 8.0 + WALL_FACE, 7.0 - CORNER_LAP)
+	_ensure_wall_span(true, 8.0, -8.0 - WALL_FACE, -7.0 + CORNER_LAP)
+
+func _pull_front_corner_juts() -> void:
+	for piece in pieces:
+		if str(piece.get("kind", "")) != "wall" or str(piece.get("area", "")) != "shop":
+			continue
+		if int(piece.get("rot", 0)) % 2 == 0:
+			continue
+		var at: Vector3 = piece["pos"]
+		if absf(absf(at.x) - 8.0) > 0.25 or at.z < -6.4 or at.z > -5.2:
+			continue
+		var south := at.z - float(piece["w"]) * 0.5
+		if south >= -6.0 - WALL_FACE - 0.04:
+			continue
+		var north := at.z + float(piece["w"]) * 0.5
+		if north <= -4.99:
+			north = -5.0 + CORNER_LAP
+		var face := -6.0 - WALL_FACE
+		piece["rot"] = 1
+		piece["w"] = north - face
+		piece["pos"] = Vector3(at.x, at.y, (north + face) * 0.5)
+
+func _ensure_wall_span(along_x: bool, line: float, a: float, b: float) -> void:
+	var lo := minf(a, b)
+	var hi := maxf(a, b)
+	if _wall_span_covered(along_x, line, lo, hi):
+		return
+	var mid := (lo + hi) * 0.5
+	var pos := Vector3(mid, 0, line) if along_x else Vector3(line, 0, mid)
+	var wall := _spawn("wall", "shop", pos, 0 if along_x else 1, 0, true)
+	wall["w"] = hi - lo
+
+func _wall_span_covered(along_x: bool, line: float, lo: float, hi: float) -> bool:
+	for piece in pieces:
+		if str(piece.get("kind", "")) != "wall" or str(piece.get("area", "")) != "shop":
+			continue
+		if (int(piece.get("rot", 0)) % 2 == 0) != along_x:
+			continue
+		var at: Vector3 = piece["pos"]
+		var half := float(piece["w"]) * 0.5
+		if along_x:
+			if absf(at.z - line) > 0.25:
 				continue
-			var at: Vector3 = piece["pos"]
-			if absf(at.x - float(x)) < 0.2 and absf(at.z + 6.0) < 0.2:
-				sealed = true
-				break
-		if not sealed:
-			_spawn("wall", "shop", Vector3(x, 0, -6), 1, 0, true)
+			if at.x - half <= lo + 0.08 and at.x + half >= hi - 0.08:
+				return true
+		else:
+			if absf(at.x - line) > 0.25:
+				continue
+			if at.z - half <= lo + 0.08 and at.z + half >= hi - 0.08:
+				return true
+	return false
 
 # The big hearth stands against the west wall, facing into the shop. An older
 # shop gets one on load at the first spot along that wall nothing else stands on.
