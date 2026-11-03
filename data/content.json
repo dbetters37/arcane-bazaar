@@ -2335,7 +2335,7 @@
       "max": 3,
       "regen": 22.0,
       "count": 2,
-      "skill": "climbing"
+      "skill": "gathering"
     },
     "fern": {
       "name": "Fern",
@@ -2415,7 +2415,7 @@
       "max": 3,
       "regen": 26.0,
       "count": 2,
-      "skill": "climbing"
+      "skill": "gathering"
     },
     "hedge": {
       "name": "Blossom hedge",
@@ -2436,7 +2436,7 @@
       "regen": 26.0,
       "count": 2,
       "hang": true,
-      "skill": "climbing"
+      "skill": "gathering"
     },
     "timber": {
       "name": "Timber tree",
@@ -2567,13 +2567,8 @@
   "skills": {
     "gathering": {
       "name": "Gathering",
-      "blurb": "Picking herbs, flowers, grasses, ferns, berries, blossoms and mushrooms.",
+      "blurb": "Picking herbs, flowers, grasses, ferns, berries, apples, ivy and mushrooms.",
       "base": 1.1
-    },
-    "climbing": {
-      "name": "Climbing",
-      "blurb": "Reaching ivy, orchard apples and hanging planters.",
-      "base": 1.4
     },
     "chopping": {
       "name": "Chopping",
@@ -2602,12 +2597,12 @@
     },
     "charisma": {
       "name": "Charisma",
-      "blurb": "Charming customers and a crowd. Charisma work is coming.",
+      "blurb": "Talking customers into a better price. A spirit assigned to a commission raises the pay.",
       "base": 1.0
     },
     "speed": {
       "name": "Speed",
-      "blurb": "How fast a spirit walks. Trained by walking, and a higher level covers ground faster.",
+      "blurb": "How fast a spirit walks, and a little quicker at the work itself. Trained by walking.",
       "base": 1.0
     },
     "health": {
@@ -2617,26 +2612,21 @@
     },
     "strength": {
       "name": "Strength",
-      "blurb": "Raises basic attack damage by 1 percent a level. Trained by landing basic attacks.",
-      "base": 1.0
-    },
-    "magic": {
-      "name": "Magic",
-      "blurb": "Raises ability damage by 1 percent a level. Trained by landing abilities.",
+      "blurb": "Raises attack damage by 1 percent a level, and a strong spirit carries a little more. Trained by landing hits.",
       "base": 1.0
     }
   },
   "skill_bias": {
     "jorogumo": {
-      "climbing": 9
+      "gathering": 9
     },
     "tsuchigumo": {
-      "climbing": 7,
+      "gathering": 7,
       "farming": 3,
       "mining": 4
     },
     "nekomata": {
-      "climbing": 6,
+      "gathering": 6,
       "charisma": 4
     },
     "kamaitachi": {
@@ -2654,21 +2644,21 @@
       "gathering": 3,
       "cooking": 2,
       "charisma": 4,
-      "magic": 4
+      "strength": 4
     },
     "owl": {
-      "climbing": 3
+      "gathering": 3
     },
     "phoenix": {
       "cooking": 4,
-      "magic": 3
+      "strength": 3
     },
     "hoo": {
       "cooking": 3,
-      "magic": 3
+      "strength": 3
     },
     "rokurokubi": {
-      "climbing": 5
+      "gathering": 5
     },
     "karakasa": {
       "gathering": 2,
@@ -2690,10 +2680,10 @@
       "farming": 4
     },
     "yuki_onna": {
-      "magic": 4
+      "strength": 4
     },
     "thunderbird": {
-      "magic": 3
+      "strength": 3
     },
     "oni": {
       "strength": 6,

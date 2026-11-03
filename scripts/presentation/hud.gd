@@ -53,6 +53,9 @@ var storage_sig := ""
 var gather_panel: Panel
 var gather_grid: GridContainer
 var gather_sig := ""
+var board_panel: Panel
+var board_box: VBoxContainer
+var board_sig := ""
 var gather_pick := {}
 var gather_keep := {}
 var gather_status := {}
@@ -115,6 +118,7 @@ func setup(owner) -> void:
 	_spirit_picker()
 	_storage_panel()
 	_gather_panel()
+	_board_panel()
 	_stove_panel()
 	_farm_panel()
 	_profile_panel()
@@ -156,6 +160,7 @@ func _bar() -> void:
 	row.add_child(_small("Kitchen", func() -> void: toggle_kitchen()))
 	row.add_child(_small("Spirits", func() -> void: toggle_profiles()))
 	row.add_child(_small("Ledger", func() -> void: _toggle_book()))
+	row.add_child(_small("Board", func() -> void: toggle_board()))
 	row.add_child(_small("Map", func() -> void: map_panel.visible = not map_panel.visible))
 	edit_button = _small("Edit", func() -> void: world.toggle_edit())
 	row.add_child(edit_button)
@@ -558,6 +563,7 @@ func toggle_gather() -> void:
 		close_farm()
 		close_profiles()
 		close_shelf_numbers()
+		board_panel.visible = false
 		gather_sig = ""
 		refresh_gather()
 	refresh_stove()
@@ -786,6 +792,7 @@ func open_stove(id: String) -> void:
 	catalog.visible = false
 	notebook.visible = false
 	gather_panel.visible = false
+	board_panel.visible = false
 	close_storage()
 	close_shelf_numbers()
 	stove_id = id
@@ -1414,6 +1421,7 @@ func open_profile(worker_id: String) -> void:
 	catalog.visible = false
 	notebook.visible = false
 	gather_panel.visible = false
+	board_panel.visible = false
 	close_stove()
 	close_storage()
 	close_shelf_numbers()
@@ -1664,7 +1672,7 @@ func _build_profiles() -> void:
 		speed.custom_minimum_size = Vector2(110, 0)
 		grid.add_child(speed)
 		profile_live[str(row["id"])] = {"level": level, "bar": bar, "xp": xp, "speed": speed}
-	var note := _caption("Every spirit has the same skills, each from 1 to 99. Working a skill earns experience, and each level makes that work faster. Health, Strength and Magic grow in battle and make the spirit tougher there. Press and hold any spirit in the world to open its profile.")
+	var note := _caption("Every spirit has the same ten skills, each from 1 to 99. The work skills speed that job. Charisma raises commission pay, Speed shortens the walk and the task, Health and Strength grow in battle, and Strength also helps a spirit carry more. Press and hold any spirit in the world to open its profile.")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size = Vector2(600, 0)
 	profile_box.add_child(note)
@@ -2150,6 +2158,8 @@ func show_pause(on: bool) -> void:
 
 func toggle_map() -> void:
 	map_panel.visible = not map_panel.visible
+	if map_panel.visible:
+		board_panel.visible = false
 	map_dirty = true
 
 func toast_text(text: String) -> void:
@@ -2165,6 +2175,7 @@ func toast(text: String) -> void:
 func _toggle_book() -> void:
 	notebook.visible = not notebook.visible
 	if notebook.visible:
+		board_panel.visible = false
 		_show_page(current_page)
 
 func _menu_scrim() -> void:
@@ -2178,7 +2189,7 @@ func _menu_scrim() -> void:
 	move_child(menu_scrim, 0)
 
 func _menus() -> Array:
-	return [catalog, gather_panel, stove_panel, profile_panel, notebook, map_panel, storage_panel, farm_panel]
+	return [catalog, gather_panel, board_panel, stove_panel, profile_panel, notebook, map_panel, storage_panel, farm_panel]
 
 func menu_open() -> bool:
 	for panel in _menus():
@@ -2189,6 +2200,7 @@ func menu_open() -> bool:
 func close_menus() -> void:
 	catalog.visible = false
 	gather_panel.visible = false
+	board_panel.visible = false
 	notebook.visible = false
 	map_panel.visible = false
 	close_stove()
@@ -2277,6 +2289,7 @@ func refresh() -> void:
 	_refresh_spirit_picker()
 	refresh_storage()
 	refresh_gather()
+	refresh_board()
 	refresh_farm()
 
 func _refresh_build() -> void:
@@ -2476,7 +2489,219 @@ func _page_research() -> void:
 		page_box.add_child(_line("%s — %s (%dg)" % [node["name"], node["branch"], int(node.get("gold", 0))]))
 		page_box.add_child(_small("Queue", _queue_research.bind(rid)))
 
+func _board_panel() -> void:
+	board_panel = Panel.new()
+	board_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	board_panel.offset_left = 24 + MoveStick.WIDE + 16
+	board_panel.offset_top = 92
+	board_panel.offset_right = -16
+	board_panel.offset_bottom = -116
+	board_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 1)
+	style.set_corner_radius_all(8)
+	board_panel.add_theme_stylebox_override("panel", style)
+	add_child(board_panel)
+	var title := Label.new()
+	title.text = "Commission board"
+	title.position = Vector2(16, 8)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	board_panel.add_child(title)
+	var blurb := Label.new()
+	blurb.text = "Customers pin requests here. Accept one, put the goods in a chest, and turn it in before the deadline. Decline is free. Finish early for a bonus. A fitting spirit talks the pay up."
+	blurb.position = Vector2(16, 40)
+	blurb.size = Vector2(860, 36)
+	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blurb.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	board_panel.add_child(blurb)
+	var close := _small("Close", func() -> void: board_panel.visible = false)
+	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	close.offset_left = -108
+	close.offset_top = 12
+	close.offset_right = -16
+	close.offset_bottom = 56
+	board_panel.add_child(close)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 12
+	scroll.offset_top = 84
+	scroll.offset_right = -12
+	scroll.offset_bottom = -12
+	board_panel.add_child(scroll)
+	board_box = VBoxContainer.new()
+	board_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	board_box.custom_minimum_size.x = 640
+	board_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(board_box)
+
+func toggle_board() -> void:
+	board_panel.visible = not board_panel.visible
+	if board_panel.visible:
+		catalog.visible = false
+		notebook.visible = false
+		gather_panel.visible = false
+		map_panel.visible = false
+		close_storage()
+		close_stove()
+		close_farm()
+		close_profiles()
+		close_shelf_numbers()
+		board_sig = ""
+		refresh_board()
+
+func refresh_board() -> void:
+	if board_panel == null or not board_panel.visible:
+		return
+	var bits: Array = []
+	for c in session.commissions:
+		if str(c["state"]) not in ["offered", "accepted"]:
+			continue
+		var prog: Dictionary = session.commission_progress(c)
+		bits.append("%s:%s:%s:%s:%s" % [c["id"], c["state"], c.get("worker_id", ""), prog["have"], int(session.game_seconds / 60.0)])
+	var sig := "|".join(bits)
+	if sig == board_sig:
+		return
+	board_sig = sig
+	for child in board_box.get_children():
+		board_box.remove_child(child)
+		child.queue_free()
+	var offered := 0
+	var active := 0
+	for c in session.commissions:
+		var state := str(c["state"])
+		if state == "offered":
+			offered += 1
+		elif state == "accepted":
+			active += 1
+	if offered == 0 and active == 0:
+		board_box.add_child(_line("The board is empty. Customers pin a new request every few hours the shop is open."))
+	if offered > 0:
+		board_box.add_child(_caption("Offered"))
+	for c in session.commissions:
+		if str(c["state"]) == "offered":
+			_board_card(c)
+	if active > 0:
+		board_box.add_child(_caption("Active"))
+	for c in session.commissions:
+		if str(c["state"]) == "accepted":
+			_board_card(c)
+	for i in range(session.commissions.size() - 1, -1, -1):
+		var past: Dictionary = session.commissions[i]
+		if str(past["state"]) not in ["done", "failed"]:
+			continue
+		var pay := ""
+		if str(past["state"]) == "done":
+			pay = "  +%d gold" % int(past.get("paid", 0))
+		board_box.add_child(_line("Last: %s — %s.%s" % [past["name"], session.commission_time_text(past), pay]))
+		break
+
+func _board_card(c: Dictionary) -> void:
+	var card := PanelContainer.new()
+	var inset := StyleBoxFlat.new()
+	inset.bg_color = Color(0.16, 0.13, 0.11, 1)
+	inset.set_corner_radius_all(6)
+	inset.set_content_margin_all(10)
+	card.add_theme_stylebox_override("panel", inset)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	card.add_child(box)
+	var title := _line("%s  ·  %s  ·  %s" % [c["name"], str(c["category"]).capitalize(), str(c["difficulty"]).capitalize()])
+	title.add_theme_font_size_override("font_size", 18)
+	box.add_child(title)
+	box.add_child(_line(str(c.get("customer", ""))))
+	var blurb := _line(str(c.get("blurb", "")))
+	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	blurb.custom_minimum_size = Vector2(620, 0)
+	box.add_child(blurb)
+	var prog: Dictionary = session.commission_progress(c)
+	for row in prog["lines"]:
+		box.add_child(_line("%s  %d/%d in the chests" % [row["name"], int(row["have"]), int(row["qty"])]))
+	var skills: Array = session.commission_skill_lines(c)
+	if skills.is_empty():
+		box.add_child(_line("No spirit skill required. Assigning one still raises the pay."))
+	for row in skills:
+		var met := int(row["best"]) >= int(row["level"])
+		var who := str(row["who"])
+		box.add_child(_line("%s %d or higher  ·  best %s %d%s" % [row["name"], int(row["level"]), who if who != "" else "nobody", int(row["best"]), "" if met else "  (short)"]))
+	var worker: Dictionary = session.get_worker(str(c.get("worker_id", "")))
+	if worker.is_empty():
+		box.add_child(_line("Assigned: nobody"))
+	else:
+		box.add_child(_line("Assigned: %s" % worker["name"]))
+	var pay: Dictionary = session.commission_payout(c) if str(c["state"]) == "accepted" else {"gold": int(c["gold"]), "rep": int(c["rep"])}
+	var reward := "%d gold, +%d reputation, %d shop xp" % [int(pay["gold"]) if str(c["state"]) == "accepted" else int(c["gold"]), int(c["rep"]), int(c["xp"])]
+	if str(c["state"]) == "accepted":
+		reward = "%d gold if turned in now, +%d reputation, %d shop xp" % [int(pay["gold"]), int(pay["rep"]), int(c["xp"])]
+	var extras: Array = []
+	for item in c.get("rewards", []):
+		extras.append("%s ×%d" % [session._item_label(str(item.get("item", ""))), int(item.get("qty", 0))])
+	if not extras.is_empty():
+		reward += "  ·  " + ", ".join(extras)
+	box.add_child(_line(reward))
+	box.add_child(_line(session.commission_time_text(c)))
+	var cid := str(c["id"])
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 6)
+	if str(c["state"]) == "offered":
+		buttons.add_child(_small("Accept", _board_accept.bind(cid)))
+		buttons.add_child(_small("Decline", _board_decline.bind(cid)))
+	elif str(c["state"]) == "accepted":
+		buttons.add_child(_small("Turn in", _board_deliver.bind(cid)))
+	if str(c.get("worker_id", "")) != "":
+		buttons.add_child(_small("Unassign", _board_assign.bind(cid, "")))
+	box.add_child(buttons)
+	var shown := 0
+	for w in session.workers:
+		if shown >= 8:
+			break
+		var wid := str(w["id"])
+		var meets := true
+		for row in c.get("skills", []):
+			if session.skill_level(w, str(row.get("skill", ""))) < int(row.get("level", 1)):
+				meets = false
+		if not meets and not (c.get("skills", []) as Array).is_empty():
+			continue
+		var label := "Assign %s" % w["name"]
+		if not (c.get("skills", []) as Array).is_empty():
+			var bits: Array = []
+			for row in c.get("skills", []):
+				bits.append("%s %d" % [session.skill_name(str(row.get("skill", ""))), session.skill_level(w, str(row.get("skill", "")))])
+			label += "  (" + ", ".join(bits) + ")"
+		buttons.add_child(_small(label, _board_assign.bind(cid, wid)))
+		shown += 1
+	if shown == 0 and not (c.get("skills", []) as Array).is_empty():
+		box.add_child(_line("No spirit here meets the skill requirement yet."))
+	board_box.add_child(card)
+
+func _board_accept(cid: String) -> void:
+	var res: String = session.accept_commission(cid)
+	toast("Accepted." if res == "ok" else res)
+	board_sig = ""
+	refresh_board()
+
+func _board_decline(cid: String) -> void:
+	var res: String = session.decline_commission(cid)
+	toast("Declined." if res == "ok" else res)
+	board_sig = ""
+	refresh_board()
+
+func _board_deliver(cid: String) -> void:
+	var res: String = session.deliver_commission(cid)
+	toast("Turned in." if res == "ok" else res)
+	board_sig = ""
+	refresh_board()
+
+func _board_assign(cid: String, worker_id: String) -> void:
+	var res: String = session.assign_commission(cid, worker_id)
+	toast("Assigned." if res == "ok" else res)
+	board_sig = ""
+	refresh_board()
+
 func _page_contracts() -> void:
+	page_box.add_child(_line("Customer commissions are on the Board, in the top row."))
 	for c in session.contracts:
 		var cid := str(c["id"])
 		page_box.add_child(_line("%s: %d %s, %s quality (%s)" % [c["title"], int(c["qty"]), _item_name(str(c["item"])), c["quality"], c["state"]]))

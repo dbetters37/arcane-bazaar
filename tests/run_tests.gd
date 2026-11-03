@@ -44,6 +44,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_no_trap(session_script)
 	_speed_skill(session_script)
 	_spirit_skills(session_script)
+	_commissions(session_script)
 	_storefront_outside(session_script)
 	_spirit_jobs(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
@@ -1624,7 +1625,7 @@ func _spirit_skills(session_script) -> void:
 	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
 	var kappa: Dictionary = shop.get_worker_by_spirit("kappa")
 	var ids: Array = shop.skill_ids()
-	expect(ids == ["gathering", "climbing", "chopping", "digging", "mining", "cooking", "farming", "charisma", "speed", "health", "strength", "magic"], "every spirit has the same twelve skills (%s)" % str(ids))
+	expect(ids == ["gathering", "chopping", "digging", "mining", "cooking", "farming", "charisma", "speed", "health", "strength"], "every spirit has the same ten skills (%s)" % str(ids))
 	var curve_ok: bool = shop.xp_for_level(1) == 0 and shop.xp_for_level(2) == 83 and shop.xp_for_level(99) == 13034431
 	for lv in range(1, 100):
 		if shop.level_for_xp(shop.xp_for_level(lv)) != lv or shop.level_for_xp(shop.xp_for_level(lv) - 1) != maxi(1, lv - 1):
@@ -1638,20 +1639,20 @@ func _spirit_skills(session_script) -> void:
 	expect(all_in_range, "every spirit starts each skill between level 1 and 20")
 	expect(shop.skill_level(kappa, "cooking") > shop.skill_level(fox, "cooking") and shop.start_levels("oni")["mining"] > shop.start_levels("kitsune")["mining"], "a spirit's nature shapes its starting levels")
 	var profile: Array = shop.skill_profile(kappa)
-	expect(profile.size() == 12 and str(profile[4]["name"]) == "Mining" and str(profile[6]["name"]) == "Farming" and str(profile[7]["name"]) == "Charisma" and str(profile[8]["name"]) == "Speed" and str(profile[9]["name"]) == "Health" and str(profile[10]["name"]) == "Strength" and str(profile[11]["name"]) == "Magic" and str(profile[5]["name"]) == "Cooking" and int(profile[5]["level"]) == shop.skill_level(kappa, "cooking"), "the profile lists each skill with its level")
-	expect(shop.skill_for_item("herb") == "gathering" and shop.skill_for_item("orchard_apple") == "climbing" and shop.skill_for_item("willow_bark") == "chopping" and shop.skill_for_item("gnarled_root") == "digging" and shop.skill_for_item("wood") == "chopping", "each ingredient is gathered with one skill")
+	expect(profile.size() == 10 and str(profile[3]["name"]) == "Mining" and str(profile[4]["name"]) == "Cooking" and str(profile[5]["name"]) == "Farming" and str(profile[6]["name"]) == "Charisma" and str(profile[7]["name"]) == "Speed" and str(profile[8]["name"]) == "Health" and str(profile[9]["name"]) == "Strength" and int(profile[4]["level"]) == shop.skill_level(kappa, "cooking"), "the profile lists each skill with its level")
+	expect(shop.skill_for_item("herb") == "gathering" and shop.skill_for_item("orchard_apple") == "gathering" and shop.skill_for_item("willow_bark") == "chopping" and shop.skill_for_item("gnarled_root") == "digging" and shop.skill_for_item("wood") == "chopping", "each ingredient is gathered with one skill")
 	var covered := true
 	for key in shop.content["plants"].keys():
-		if not ["gathering", "climbing", "chopping", "digging", "mining"].has(str(shop.content["plants"][key].get("skill", ""))):
+		if not ["gathering", "chopping", "digging", "mining"].has(str(shop.content["plants"][key].get("skill", ""))):
 			covered = false
 	expect(covered, "every plant in the otherworld names its skill")
 	var slow: float = shop._gather_time(fox, "herb")
 	fox["skills"]["gathering"] = shop.xp_for_level(50)
 	var fast: float = shop._gather_time(fox, "herb")
 	expect(fast < slow * 0.66, "a higher gathering level gathers faster (%.2fs vs %.2fs)" % [fast, slow])
-	var climb_slow: float = shop._gather_time(fox, "orchard_apple")
-	fox["skills"]["climbing"] = shop.xp_for_level(60)
-	expect(shop._gather_time(fox, "orchard_apple") < climb_slow * 0.6 and absf(shop._gather_time(fox, "herb") - fast) < 0.001, "climbing speeds climbing work only")
+	var apple: float = shop._gather_time(fox, "orchard_apple")
+	fox["skills"]["chopping"] = shop.xp_for_level(60)
+	expect(absf(shop._gather_time(fox, "orchard_apple") - apple) < 0.001 and absf(shop._gather_time(fox, "herb") - fast) < 0.001, "chopping does not speed gathering, and apples use gathering")
 	fox["skills"]["gathering"] = shop.xp_for_level(2) - 10
 	var before_xp: int = shop.skill_xp(fox, "gathering")
 	shop.send_forager(str(fox["id"]), "healing_potion", 6)
@@ -1695,7 +1696,7 @@ func _spirit_skills(session_script) -> void:
 	older.load_from("user://skills_old.json")
 	var ok_old := true
 	for w in older.workers:
-		if not w.has("skills") or (w["skills"] as Dictionary).size() != 12:
+		if not w.has("skills") or (w["skills"] as Dictionary).size() != 10:
 			ok_old = false
 	expect(ok_old, "spirits from a save without skills get their starting levels")
 	var five: Dictionary = shop.to_dict()
@@ -1728,7 +1729,22 @@ func _spirit_skills(session_script) -> void:
 	renamed_back.load_from("user://skills_dancing.json")
 	var rfox: Dictionary = renamed_back.get_worker(str(fox["id"]))
 	expect(not (rfox["skills"] as Dictionary).has("dancing") and renamed_back.skill_xp(rfox, "charisma") == kept, "dancing experience becomes charisma when an older save loads")
-	expect(grown.skill_level(gk, "health") >= 1 and grown.skill_level(gk, "strength") >= 1 and grown.skill_level(gk, "magic") >= 1, "a save from before battle skills gains health, strength and magic")
+	var folded: Dictionary = shop.to_dict()
+	for row in folded["workers"]:
+		if str(row["id"]) == str(fox["id"]):
+			row["skills"]["climbing"] = shop.xp_for_level(40)
+			row["skills"]["gathering"] = shop.xp_for_level(10)
+			row["skills"]["magic"] = shop.xp_for_level(30)
+			row["skills"]["strength"] = shop.xp_for_level(4)
+	var ff := FileAccess.open("user://skills_folded.json", FileAccess.WRITE)
+	ff.store_string(JSON.stringify(folded))
+	ff.close()
+	var folded_back = session_script.new()
+	folded_back.load_from("user://skills_folded.json")
+	var ffox: Dictionary = folded_back.get_worker(str(fox["id"]))
+	expect(folded_back.skill_xp(ffox, "gathering") == shop.xp_for_level(40) and folded_back.skill_xp(ffox, "strength") == shop.xp_for_level(30), "climbing experience folds into gathering and magic into strength")
+	expect(not (ffox["skills"] as Dictionary).has("climbing") and not (ffox["skills"] as Dictionary).has("magic"), "climbing and magic do not stay on the spirit")
+	expect(grown.skill_level(gk, "health") >= 1 and grown.skill_level(gk, "strength") >= 1 and not (gk["skills"] as Dictionary).has("magic") and not (gk["skills"] as Dictionary).has("climbing"), "a save from before battle skills gains health and strength, and climbing and magic are gone")
 	expect(grown.skill_level(gk, "speed") >= 1, "a save from before the speed skill gains it")
 	_battle_skills(session_script)
 	_walkouts(session_script)
@@ -1741,6 +1757,116 @@ func _spirit_skills(session_script) -> void:
 	_disappointed(session_script)
 	_sale_unshelves(session_script)
 	_people_heights()
+
+func _commissions(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var offered := 0
+	for c in shop.commissions:
+		if str(c["state"]) == "offered":
+			offered += 1
+	expect(offered >= 1 and offered <= int(shop.content["commission_board"]["max_offered"]), "a new shop pins a few commissions and no more (%d)" % offered)
+	var first: Dictionary = {}
+	for c in shop.commissions:
+		if str(c["state"]) == "offered":
+			first = c
+			break
+	expect(str(first.get("customer", "")) != "" and int(first.get("days", 0)) >= 1, "an offer names a customer and a deadline length")
+	var rep_before: int = shop.reputation
+	var gold_before: int = shop.ledger.gold
+	expect(shop.decline_commission(str(first["id"])) == "ok", "an offer can be declined")
+	expect(shop.reputation == rep_before and shop.ledger.gold == gold_before, "declining does not cost gold or reputation")
+	expect(shop.decline_commission(str(first["id"])) != "ok", "a declined offer cannot be declined again")
+	shop.content["commission_board"]["max_offered"] = 6
+	var before_offers := 0
+	for c in shop.commissions:
+		if str(c["state"]) == "offered":
+			before_offers += 1
+	shop.commission_next = shop.game_seconds - 1.0
+	shop.tick(0.2)
+	var after_offers := 0
+	for c in shop.commissions:
+		if str(c["state"]) == "offered":
+			after_offers += 1
+	expect(after_offers == before_offers + 1, "a customer period pins one new commission")
+	var cid := ""
+	for tpl in shop.content["commission_board"]["templates"]:
+		if str(tpl["id"]) == "rare_herbs":
+			cid = shop._post_commission(tpl, {"type": "mage", "label": "Nim, a mage"})
+	expect(cid != "", "a resource commission can be posted from its template")
+	var job: Dictionary = shop._find_commission(cid)
+	var fox: Dictionary = shop.workers[0]
+	fox["skills"]["gathering"] = shop.xp_for_level(1)
+	expect(shop.assign_commission(cid, str(fox["id"])) == "skill", "a spirit below the gathering requirement is refused")
+	fox["skills"]["gathering"] = shop.xp_for_level(20)
+	fox["skills"]["charisma"] = shop.xp_for_level(1)
+	expect(shop.assign_commission(cid, str(fox["id"])) == "ok", "a spirit at the requirement can take the commission")
+	expect(shop.accept_commission(cid) == "ok", "the commission is accepted")
+	expect(str(job["state"]) == "accepted" and float(job["deadline"]) > shop.game_seconds, "accepting starts the in-game deadline")
+	expect(shop.deliver_commission(cid) == "short", "turning in without the herbs does nothing")
+	var low: Dictionary = shop.commission_payout(job)
+	fox["skills"]["gathering"] = shop.xp_for_level(60)
+	fox["skills"]["charisma"] = shop.xp_for_level(50)
+	var high: Dictionary = shop.commission_payout(job)
+	expect(int(high["gold"]) > int(low["gold"]) and str(high["timing"]) == "early", "skill and charisma raise an early payout (%d vs %d)" % [int(high["gold"]), int(low["gold"])])
+	var chest := _shop_chest(shop)
+	shop.grant("loc:" + chest, "herb", 10)
+	var early_gold: int = shop.ledger.gold
+	expect(shop.deliver_commission(cid) == "ok", "the herbs in the chest turn the commission in")
+	expect(shop.ledger.gold == early_gold + int(high["gold"]), "early completion pays the boosted gold once")
+	expect(shop.commission_stored("herb") == 0, "the herbs are taken once")
+	expect(shop.commission_stored("moonpetal") == 1, "the reward material arrives once")
+	expect(shop.deliver_commission(cid) == "already", "the same commission does not pay again")
+	expect(shop.ledger.gold == early_gold + int(high["gold"]), "a second turn-in does not pay again")
+	# On time, late, and expired use a fresh easy order so the clock is the only change.
+	var easy := ""
+	for tpl in shop.content["commission_board"]["templates"]:
+		if str(tpl["id"]) == "herb_bundle":
+			easy = shop._post_commission(tpl, {"type": "villager", "label": "Hana, a villager"})
+	expect(shop.accept_commission(easy) == "ok", "a basic commission is accepted")
+	var basic: Dictionary = shop._find_commission(easy)
+	shop.game_seconds = float(basic["deadline"]) - 3600.0
+	expect(shop.commission_timing(basic) == "on_time", "an hour before the deadline is on time")
+	shop.game_seconds = float(basic["deadline"]) + 3600.0
+	expect(shop.commission_timing(basic) == "late", "past the deadline but inside the grace period is late")
+	var late_pay: int = int(shop.commission_payout(basic)["gold"])
+	var full_pay: int = int(basic["gold"])
+	expect(late_pay < full_pay and int(shop.commission_payout(basic)["rep"]) == 0, "a late turn-in pays less and skips reputation")
+	shop.grant("loc:" + chest, "herb", 6)
+	var late_gold: int = shop.ledger.gold
+	var late_rep: int = shop.reputation
+	expect(shop.deliver_commission(easy) == "ok", "a late commission can still be turned in")
+	expect(shop.ledger.gold == late_gold + late_pay and shop.reputation == late_rep, "the late payment is the reduced one and reputation stays")
+	var doomed := ""
+	for tpl in shop.content["commission_board"]["templates"]:
+		if str(tpl["id"]) == "timber_order":
+			doomed = shop._post_commission(tpl, {"type": "villager", "label": "Bram, a villager"})
+	shop.accept_commission(doomed)
+	var wood_job: Dictionary = shop._find_commission(doomed)
+	fox["skills"]["chopping"] = shop.xp_for_level(20)
+	expect(shop.assign_commission(doomed, str(fox["id"])) == "ok", "the miner-level spirit can still be assigned once chopping is high enough")
+	shop.game_seconds = float(wood_job["grace_until"]) - 10.0
+	var saved_rep: int = shop.reputation
+	expect(shop.save_to("user://commissions.json"), "commissions save")
+	var back = session_script.new()
+	expect(back.load_from("user://commissions.json") == "ok", "commissions load")
+	var again: Dictionary = back._find_commission(doomed)
+	expect(str(again["state"]) == "accepted" and str(again.get("worker_id", "")) == str(fox["id"]) and absf(float(again["deadline"]) - float(wood_job["deadline"])) < 0.1, "assignment and deadline survive a save")
+	var jumped: Dictionary = shop.to_dict()
+	jumped["game_seconds"] = float(wood_job["grace_until"]) + 50.0
+	var jf := FileAccess.open("user://commissions_late.json", FileAccess.WRITE)
+	jf.store_string(JSON.stringify(jumped))
+	jf.close()
+	var late_load = session_script.new()
+	late_load.load_from("user://commissions_late.json")
+	var failed: Dictionary = late_load._find_commission(doomed)
+	expect(str(failed["state"]) == "failed" and late_load.reputation == saved_rep - int(shop.content["commission_board"]["fail_rep"]), "loading after the grace period fails the commission once")
+	expect(late_load.deliver_commission(doomed) == "expired", "loading does not let an expired commission pay")
+	shop.game_seconds = float(wood_job["grace_until"]) + 10.0
+	var rep_fail: int = shop.reputation
+	shop._settle_commissions()
+	expect(str(wood_job["state"]) == "failed" and shop.reputation == rep_fail - int(shop.content["commission_board"]["fail_rep"]), "an expired commission fails and costs reputation")
+	expect(shop.deliver_commission(doomed) == "expired", "a failed commission cannot be turned in")
 
 func _meadow_spot(shop, kind: String, tries: Array) -> String:
 	for at in tries:
@@ -2105,7 +2231,7 @@ func _battle_skills(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
 	shop.shop_level = 30
-	expect(shop.start_levels("oni")["strength"] > shop.start_levels("kitsune")["strength"] and shop.start_levels("kitsune")["magic"] > shop.start_levels("oni")["magic"], "brutes start stronger and foxes start with more magic")
+	expect(shop.start_levels("oni")["strength"] > shop.start_levels("kitsune")["strength"], "brutes start stronger")
 	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
 	fox["skills"]["health"] = 0
 	shop.start_expedition("meadow", ["kitsune"], {"hp": 5000, "damage": 1, "count": 1})
@@ -2118,24 +2244,22 @@ func _battle_skills(session_script) -> void:
 	var user: Dictionary = shop.combat["party"][0]
 	var foe: Dictionary = shop.combat["enemies"][0]
 	var hits := {}
-	for skill in ["strength", "magic"]:
+	for kind in ["strength", "magic"]:
 		for lv in [1, 99]:
-			fox["skills"][skill] = shop.xp_for_level(lv)
+			fox["skills"]["strength"] = shop.xp_for_level(lv)
 			foe["hp"] = 5000
 			foe["shield"] = 0
-			shop._hit_kind = skill
+			shop._hit_kind = kind
 			shop._hurt_enemy(foe, 20, user)
-			hits["%s%d" % [skill, lv]] = 5000 - int(foe["hp"])
-	shop._hit_kind = "magic"
+			hits["%s%d" % [kind, lv]] = 5000 - int(foe["hp"])
 	expect(int(hits["strength99"]) > int(hits["strength1"]) * 1.8, "strength makes basic attacks hit harder (%d vs %d)" % [hits["strength99"], hits["strength1"]])
-	expect(int(hits["magic99"]) > int(hits["magic1"]) * 1.8, "magic makes abilities hit harder (%d vs %d)" % [hits["magic99"], hits["magic1"]])
+	expect(int(hits["magic99"]) > int(hits["magic1"]) * 1.8, "strength makes abilities hit harder too (%d vs %d)" % [hits["magic99"], hits["magic1"]])
 	fox["skills"]["strength"] = 0
-	fox["skills"]["magic"] = 0
 	shop._hit_kind = "strength"
 	shop._hurt_enemy(foe, 5, user)
 	shop._hit_kind = "magic"
 	shop._hurt_enemy(foe, 5, user)
-	expect(shop.skill_xp(fox, "strength") == shop.SKILL_XP_HIT and shop.skill_xp(fox, "magic") == shop.SKILL_XP_HIT, "landing hits trains strength and magic")
+	expect(shop.skill_xp(fox, "strength") == shop.SKILL_XP_HIT * 2 and not (fox["skills"] as Dictionary).has("magic"), "landing hits trains strength, including abilities")
 	fox["skills"]["health"] = 0
 	shop.combat["iframe"] = 0.0
 	shop.combat["dodge"] = 0.0
@@ -2748,7 +2872,7 @@ func _recipe_tiers(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
 	shop.shop_level = 30
-	var gather_skills := ["gathering", "climbing", "chopping", "digging", "mining"]
+	var gather_skills := ["gathering", "chopping", "digging", "mining"]
 	var two_each := true
 	var singles := {}
 	var pairs := {}
@@ -2770,8 +2894,9 @@ func _recipe_tiers(session_script) -> void:
 	for skill in gather_skills:
 		if not singles.has(skill):
 			all_singles = false
-	expect(all_singles and singles["gathering"] == "healing_potion", "each gathering skill has a good made from two of its own ingredients (%s)" % str(singles))
-	expect(pairs.size() == 10, "every pair of different gathering skills has its own good (%d)" % pairs.size())
+	expect(all_singles, "chopping, digging, mining and gathering each still have a same-skill good (%s)" % str(singles))
+	expect(shop.skill_for_item("herb") == "gathering" and shop.skill_for_item("wildflower") == "gathering" and shop.skill_for_item("orchard_apple") == "gathering" and shop.skill_for_item("ivy_vine") == "gathering", "herbs, apples and ivy are all gathering now")
+	expect(pairs.size() == 6, "cross-skill goods remain for the four separate gathering skills (%d)" % pairs.size())
 	expect(shop.product_ingredients("iron_blade").has("wood") and shop.product_ingredients("iron_blade").has("iron_ore"), "an iron blade is a wooden hilt and an iron blade")
 	var chest := _shop_chest(shop)
 	shop.ledger.add("loc:" + chest, "wood", 2)

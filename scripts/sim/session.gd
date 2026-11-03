@@ -30,6 +30,10 @@ var customers: Array = []
 var goals: Array = []
 var rules: Array = []
 var contracts: Array = []
+var commissions: Array = []
+var commission_next := 0.0
+var commission_seq := 1
+var _fresh_board := false
 var templates: Array = []
 var research_queue: Array = []
 var research_done: Array = []
@@ -159,6 +163,7 @@ func _init() -> void:
 
 func _load_content() -> void:
 	content = _read_json("res://data/content.json")
+	content["commission_board"] = _read_json("res://data/commissions.json")
 	var roster := _read_json("res://data/spirits.json")
 	spirits = {}
 	for row in roster.get("spirits", []):
@@ -213,6 +218,7 @@ func new_game(spirit_id: String) -> String:
 	_post("The shop is dark. The light switch by the front door opens the day at 8:00 AM and closes it at 9:00 PM.")
 	started = true
 	_rebuild_nav()
+	_seed_commissions()
 	return "ok"
 
 func _reset() -> void:
@@ -227,6 +233,10 @@ func _reset() -> void:
 	goals.clear()
 	rules.clear()
 	contracts.clear()
+	commissions.clear()
+	commission_next = 0.0
+	commission_seq = 1
+	_fresh_board = false
 	templates.clear()
 	research_queue.clear()
 	research_done.clear()
@@ -355,6 +365,7 @@ func _substep(dt: float) -> void:
 	_tick_stations(dt)
 	_tick_research(dt)
 	_tick_contracts(dt)
+	_tick_commissions(dt)
 	planner_cd -= dt
 	if planner_cd <= 0.0:
 		planner_cd = 1.5
@@ -1455,6 +1466,8 @@ func _carry_cap(w: Dictionary) -> int:
 	var cap := int(defn["base_carry"]) + int(bonus.get("carry_bonus", 0))
 	if perks.has("perk:carry"):
 		cap += 2
+	# Strength adds a slot at levels 26, 51 and 76.
+	cap += (skill_level(w, "strength") - 1) / 25
 	return cap
 
 func _move_speed(w: Dictionary) -> float:
@@ -1789,7 +1802,12 @@ func _gather_time(w: Dictionary, item: String) -> float:
 	if perks.has("perk:haste"):
 		t *= 0.85
 	t /= skill_factor(w, skill)
+	t /= _pace(w)
 	return maxf(0.35, t)
+
+func _pace(w: Dictionary) -> float:
+	# Speed shortens the work a little, on top of the skill that does the job.
+	return 1.0 + float(skill_level(w, "speed") - 1) * 0.002
 
 # --- spirit skills -----------------------------------------------------------
 
@@ -1832,7 +1850,7 @@ func skill_factor(w: Dictionary, skill: String) -> float:
 	return 1.0 + float(skill_level(w, skill) - 1) * 0.015
 
 const SKILL_XP_HIT := 10
-const BATTLE_SKILLS := {"health": "health", "strength": "damage", "magic": "damage"}
+const BATTLE_SKILLS := {"health": "health", "strength": "damage"}
 
 func fighter_factor(spirit_id: String, skill: String) -> float:
 	# Battle skills add 1 percent a level, so level 99 nearly doubles the base.
@@ -1868,8 +1886,6 @@ func start_levels(spirit_id: String) -> Dictionary:
 		match str(skill):
 			"gathering":
 				lv += roundi(float(bonus.get("herb_speed", 0.0)) * 30.0 + float(bonus.get("harvest_speed", 0.0)) * 20.0)
-			"climbing":
-				lv += roundi(float(bonus.get("haul_speed", 0.0)) * 25.0 + float(bonus.get("harvest_speed", 0.0)) * 30.0)
 			"chopping":
 				lv += roundi(float(bonus.get("harvest_speed", 0.0)) * 40.0 + float(bonus.get("forge_speed", 0.0)) * 10.0 + float(bonus.get("carry_bonus", 0)) * 1.2)
 			"digging":
@@ -1886,19 +1902,34 @@ func start_levels(spirit_id: String) -> Dictionary:
 				lv += roundi(maxf(0.0, float(defn.get("max_health", 100)) - 80.0) / 6.0)
 			"strength":
 				lv += roundi(float(bonus.get("combat_damage", 0.0)) * 40.0 + float(bonus.get("carry_bonus", 0)) * 0.8)
-			"magic":
-				lv += roundi(float(bonus.get("research_speed", 0.0)) * 20.0 + float(bonus.get("alchemy_speed", 0.0)) * 10.0 + float(bonus.get("craft_quality", 0.0)) * 10.0)
 		out[str(skill)] = clampi(lv, 1, 20)
 	return out
 
 func _ensure_skills(w: Dictionary) -> void:
 	var rows: Dictionary = w.get("skills", {}) if w.get("skills", null) is Dictionary else {}
+	var cap := xp_for_level(SKILL_MAX) * 2
 	# Dancing was renamed to Charisma. The experience moves with it.
 	if rows.has("dancing"):
 		if not rows.has("charisma"):
 			rows["charisma"] = int(rows["dancing"])
 		rows.erase("dancing")
-		w["skills"] = rows
+	# Climbing folded into Gathering, and Magic into Strength, keeping the higher total.
+	if rows.has("climbing"):
+		rows["gathering"] = mini(cap, maxi(int(rows.get("gathering", 0)), int(rows["climbing"])))
+		rows.erase("climbing")
+	if rows.has("magic"):
+		rows["strength"] = mini(cap, maxi(int(rows.get("strength", 0)), int(rows["magic"])))
+		rows.erase("magic")
+	var known := {}
+	for skill in skill_ids():
+		known[str(skill)] = true
+	var stray: Array = []
+	for key in rows.keys():
+		if not known.has(str(key)):
+			stray.append(str(key))
+	for key in stray:
+		rows.erase(key)
+	w["skills"] = rows
 	if rows.size() == skill_ids().size():
 		var complete := true
 		for skill in skill_ids():
@@ -1931,6 +1962,16 @@ func skill_profile(w: Dictionary) -> Array:
 		var lv := level_for_xp(xp)
 		var floor_xp := xp_for_level(lv)
 		var next_xp := xp_for_level(mini(SKILL_MAX, lv + 1))
+		var effect := "speed"
+		var shown := skill_factor(w, str(skill))
+		if BATTLE_SKILLS.has(skill):
+			effect = str(BATTLE_SKILLS[skill])
+			shown = 1.0 + float(lv - 1) * 0.01
+		elif str(skill) == "charisma":
+			effect = "pay"
+			var rate := float(_board_cfg().get("charisma_pay", 0.004))
+			var pay_cap := float(_board_cfg().get("charisma_pay_cap", 0.4))
+			shown = 1.0 + minf(pay_cap, float(lv - 1) * rate)
 		rows.append({
 			"id": str(skill),
 			"name": skill_name(str(skill)),
@@ -1940,8 +1981,8 @@ func skill_profile(w: Dictionary) -> Array:
 			"floor": floor_xp,
 			"next": next_xp,
 			"progress": 1.0 if lv >= SKILL_MAX else clampf(float(xp - floor_xp) / float(maxi(1, next_xp - floor_xp)), 0.0, 1.0),
-			"speed": 1.0 + float(lv - 1) * 0.01 if BATTLE_SKILLS.has(skill) else skill_factor(w, str(skill)),
-			"effect": str(BATTLE_SKILLS.get(skill, "speed")),
+			"speed": shown,
+			"effect": effect,
 		})
 	return rows
 
@@ -3255,6 +3296,7 @@ func _chest_batches(product: String) -> int:
 func _cook_seconds(w: Dictionary, product: String) -> float:
 	var t := float(content.get("cooking", {}).get(product, {}).get("time", 5.0))
 	t /= skill_factor(w, "cooking")
+	t /= _pace(w)
 	return maxf(1.5, t)
 
 func _cook_step(w: Dictionary) -> void:
@@ -6854,6 +6896,410 @@ func _tick_contracts(_dt: float) -> void:
 			reputation = maxi(0, reputation - 2)
 			_post("Contract failed: %s" % c["title"])
 
+# --- commission board ------------------------------------------------------
+
+func _board_cfg() -> Dictionary:
+	var board: Variant = content.get("commission_board", {})
+	if board is Dictionary:
+		return board
+	return {}
+
+func _commission_days(tpl: Dictionary) -> int:
+	if tpl.has("days"):
+		return maxi(1, int(tpl["days"]))
+	match str(tpl.get("difficulty", "easy")):
+		"easy":
+			return 1
+		"moderate":
+			return 2
+		"difficult":
+			return 3
+		"exceptional":
+			return 5
+	return 2
+
+func _offer_count() -> int:
+	var n := 0
+	for c in commissions:
+		if str(c["state"]) == "offered":
+			n += 1
+	return n
+
+func _active_count() -> int:
+	var n := 0
+	for c in commissions:
+		if str(c["state"]) == "accepted":
+			n += 1
+	return n
+
+func _template_open(template_id: String) -> bool:
+	for c in commissions:
+		if str(c.get("template", "")) == template_id and str(c["state"]) in ["offered", "accepted"]:
+			return true
+	return false
+
+func _pick_commission_template() -> Dictionary:
+	var board := _board_cfg()
+	var bag: Array = []
+	for tpl in board.get("templates", []):
+		if shop_level < int(tpl.get("min_level", 1)):
+			continue
+		var req := str(tpl.get("requires", ""))
+		if req != "" and not unlocked.has(req):
+			continue
+		if _template_open(str(tpl["id"])):
+			continue
+		for _i in maxi(1, int(tpl.get("weight", 1))):
+			bag.append(tpl)
+	if bag.is_empty():
+		return {}
+	return bag[rng.randi() % bag.size()]
+
+func _visitor_label(kind: String) -> String:
+	var names: Array = _board_cfg().get("names", ["Hana", "Bram", "Sable"])
+	if names.is_empty():
+		names = ["Hana"]
+	var name := str(names[rng.randi() % names.size()])
+	return "%s, a %s" % [name, kind]
+
+func _commission_customer() -> Dictionary:
+	if not customers.is_empty():
+		var live: Dictionary = customers[rng.randi() % customers.size()]
+		var kind := str(live.get("type", "villager"))
+		return {"type": kind, "label": _visitor_label(kind)}
+	var options: Array = content.get("customers", [])
+	if options.is_empty():
+		return {"type": "villager", "label": _visitor_label("villager")}
+	var bag: Array = []
+	for opt in options:
+		for _i in maxi(1, int(opt.get("weight", 1))):
+			bag.append(opt)
+	var picked: Dictionary = bag[rng.randi() % bag.size()]
+	return {"type": str(picked.get("type", "villager")), "label": _visitor_label(str(picked.get("type", "villager")))}
+
+func _post_commission(tpl: Dictionary, who: Dictionary, quiet: bool = false) -> String:
+	var days := _commission_days(tpl)
+	var window := float(days) * 86400.0
+	commission_seq += 1
+	var cid := "cm%d" % commission_seq
+	commissions.append({
+		"id": cid,
+		"template": str(tpl["id"]),
+		"name": str(tpl.get("name", "Commission")),
+		"blurb": str(tpl.get("blurb", "")),
+		"category": str(tpl.get("category", "basic")),
+		"difficulty": str(tpl.get("difficulty", "easy")),
+		"needs": (tpl.get("needs", []) as Array).duplicate(true),
+		"skills": (tpl.get("skills", []) as Array).duplicate(true),
+		"gold": int(tpl.get("gold", 0)),
+		"xp": int(tpl.get("xp", 0)),
+		"rep": int(tpl.get("rep", 0)),
+		"rewards": (tpl.get("rewards", []) as Array).duplicate(true),
+		"grants": str(tpl.get("grants", "")),
+		"days": days,
+		"state": "offered",
+		"customer": str(who.get("label", "A customer")),
+		"customer_type": str(who.get("type", "villager")),
+		"worker_id": "",
+		"offered_at": game_seconds,
+		"offer_until": game_seconds + window,
+		"accepted_at": 0.0,
+		"deadline": 0.0,
+		"grace_until": 0.0,
+		"claimed": false,
+		"timing": "",
+	})
+	if not quiet:
+		_post("%s pinned %s on the board." % [who.get("label", "A customer"), tpl.get("name", "a commission")])
+	return cid
+
+func _seed_commissions() -> void:
+	var board := _board_cfg()
+	var want := mini(2, int(board.get("max_offered", 3)))
+	var guard := 0
+	while _offer_count() < want and guard < 8:
+		guard += 1
+		var tpl := _pick_commission_template()
+		if tpl.is_empty():
+			break
+		_post_commission(tpl, _commission_customer(), true)
+	commission_next = game_seconds + float(board.get("offer_every_hours", 5)) * 3600.0
+
+func _tick_commissions(_dt: float) -> void:
+	_settle_commissions()
+	var board := _board_cfg()
+	if game_seconds + 0.001 < commission_next:
+		return
+	var every := float(board.get("offer_every_hours", 5)) * 3600.0
+	commission_next = game_seconds + every
+	if _offer_count() >= int(board.get("max_offered", 3)):
+		return
+	if _active_count() >= int(board.get("max_active", 3)) and _offer_count() >= 1:
+		return
+	var tpl := _pick_commission_template()
+	if tpl.is_empty():
+		return
+	_post_commission(tpl, _commission_customer())
+
+func _settle_commissions() -> void:
+	var penalty := int(_board_cfg().get("fail_rep", 2))
+	for c in commissions:
+		var state := str(c["state"])
+		if state == "offered" and game_seconds > float(c.get("offer_until", 0.0)):
+			c["state"] = "expired_offer"
+			_post("The offer for %s came down off the board." % c["name"])
+		elif state == "accepted" and not bool(c.get("claimed", false)) and game_seconds > float(c.get("grace_until", 0.0)):
+			c["state"] = "failed"
+			c["timing"] = "expired"
+			reputation = maxi(0, reputation - penalty)
+			_post("Commission failed: %s" % c["name"])
+
+func _find_commission(id: String) -> Dictionary:
+	for c in commissions:
+		if str(c["id"]) == id:
+			return c
+	return {}
+
+func commission_stored(item: String) -> int:
+	var n := _count_at("overflow", item)
+	for piece in pieces:
+		if piece.has("storage"):
+			n += _count_at("loc:" + str(piece["id"]), item)
+	return n
+
+func commission_progress(c: Dictionary) -> Dictionary:
+	var need := 0
+	var have := 0
+	var lines: Array = []
+	for row in c.get("needs", []):
+		var item := str(row.get("item", ""))
+		var qty := int(row.get("qty", 0))
+		var got := mini(qty, commission_stored(item))
+		need += qty
+		have += got
+		lines.append({"item": item, "name": _item_label(item), "qty": qty, "have": got})
+	return {"have": have, "need": need, "lines": lines, "done": need > 0 and have >= need}
+
+func _item_label(item: String) -> String:
+	if content.get("items", {}).has(item):
+		return str(content["items"][item].get("name", item))
+	if is_crop(item):
+		return str(content.get("farming", {}).get("crops", {}).get(item, {}).get("name", item))
+	return item.capitalize()
+
+func _spirit_meets(w: Dictionary, c: Dictionary) -> bool:
+	if w.is_empty():
+		return false
+	for row in c.get("skills", []):
+		if skill_level(w, str(row.get("skill", ""))) < int(row.get("level", 1)):
+			return false
+	return true
+
+func commission_skill_lines(c: Dictionary) -> Array:
+	var lines: Array = []
+	for row in c.get("skills", []):
+		var skill := str(row.get("skill", ""))
+		var need := int(row.get("level", 1))
+		var best := 0
+		var who := ""
+		for w in workers:
+			var lv := skill_level(w, skill)
+			if lv > best:
+				best = lv
+				who = str(w["name"])
+		lines.append({"skill": skill, "name": skill_name(skill), "level": need, "best": best, "who": who})
+	return lines
+
+func commission_remaining(c: Dictionary) -> float:
+	var state := str(c.get("state", ""))
+	if state == "offered":
+		return float(c.get("offer_until", 0.0)) - game_seconds
+	if state == "accepted":
+		if game_seconds <= float(c.get("deadline", 0.0)):
+			return float(c["deadline"]) - game_seconds
+		return float(c.get("grace_until", 0.0)) - game_seconds
+	return 0.0
+
+func commission_time_text(c: Dictionary) -> String:
+	var state := str(c.get("state", ""))
+	if state == "offered":
+		return "On the board for %s. The job runs %s once accepted." % [_span_text(commission_remaining(c)), _day_word(int(c.get("days", 1)))]
+	if state == "accepted":
+		if game_seconds <= float(c.get("deadline", 0.0)):
+			return "%s left" % _span_text(float(c["deadline"]) - game_seconds)
+		if game_seconds <= float(c.get("grace_until", 0.0)):
+			return "Late. %s left before it fails." % _span_text(float(c["grace_until"]) - game_seconds)
+		return "Expired"
+	if state == "done":
+		return str(c.get("timing", "done")).capitalize()
+	if state == "failed":
+		return "Failed"
+	return state.capitalize()
+
+func _day_word(days: int) -> String:
+	return "1 day" if days == 1 else "%d days" % days
+
+func _span_text(seconds: float) -> String:
+	if seconds <= 0.0:
+		return "no time"
+	var hours := int(seconds / 3600.0)
+	var mins := int(fmod(seconds, 3600.0) / 60.0)
+	if hours >= 48:
+		return "%d days %d h" % [hours / 24, hours % 24]
+	if hours >= 1:
+		return "%d h %d m" % [hours, mins]
+	return "%d m" % maxi(1, mins)
+
+func commission_timing(c: Dictionary) -> String:
+	var duration := float(int(c.get("days", 1))) * 86400.0
+	var left := float(c.get("deadline", 0.0)) - game_seconds
+	if game_seconds > float(c.get("grace_until", 0.0)):
+		return "expired"
+	if left < 0.0:
+		return "late"
+	var early := float(_board_cfg().get("early_fraction", 0.35))
+	if left >= duration * early:
+		return "early"
+	return "on_time"
+
+func _assigned_worker(c: Dictionary) -> Dictionary:
+	return get_worker(str(c.get("worker_id", "")))
+
+func commission_payout(c: Dictionary) -> Dictionary:
+	var board := _board_cfg()
+	var mult := 1.0
+	var w := _assigned_worker(c)
+	if not w.is_empty():
+		var charm := float(skill_level(w, "charisma") - 1) * float(board.get("charisma_pay", 0.004))
+		mult += minf(float(board.get("charisma_pay_cap", 0.4)), charm)
+		var over := 0
+		for row in c.get("skills", []):
+			over += maxi(0, skill_level(w, str(row.get("skill", ""))) - int(row.get("level", 1)))
+		mult += minf(float(board.get("skill_pay_cap", 0.3)), float(over) * float(board.get("skill_pay", 0.003)))
+	var timing := commission_timing(c)
+	var rep := int(c.get("rep", 0))
+	if timing == "early":
+		mult *= 1.0 + float(board.get("early_bonus", 0.2))
+		rep += int(board.get("early_rep", 1))
+	elif timing == "late":
+		mult *= float(board.get("late_pay", 0.65))
+		rep = 0
+	elif timing == "expired":
+		mult = 0.0
+		rep = 0
+	return {"gold": int(round(float(c.get("gold", 0)) * mult)), "rep": rep, "xp": int(c.get("xp", 0)), "timing": timing}
+
+func accept_commission(id: String) -> String:
+	var c := _find_commission(id)
+	if c.is_empty():
+		return "missing"
+	if str(c["state"]) != "offered":
+		return "not offered"
+	if _active_count() >= int(_board_cfg().get("max_active", 3)):
+		return "too many active"
+	var days := int(c.get("days", 1))
+	c["state"] = "accepted"
+	c["accepted_at"] = game_seconds
+	c["deadline"] = game_seconds + float(days) * 86400.0
+	c["grace_until"] = float(c["deadline"]) + float(_board_cfg().get("late_grace_hours", 6)) * 3600.0
+	_post("Accepted %s. %s." % [c["name"], commission_time_text(c)])
+	return "ok"
+
+func decline_commission(id: String) -> String:
+	var c := _find_commission(id)
+	if c.is_empty():
+		return "missing"
+	if str(c["state"]) != "offered":
+		return "not offered"
+	c["state"] = "declined"
+	c["worker_id"] = ""
+	_post("Declined %s." % c["name"])
+	return "ok"
+
+func assign_commission(id: String, worker_id: String) -> String:
+	var c := _find_commission(id)
+	if c.is_empty():
+		return "missing"
+	if str(c["state"]) not in ["offered", "accepted"]:
+		return "not open"
+	if worker_id == "":
+		c["worker_id"] = ""
+		return "ok"
+	var w := get_worker(worker_id)
+	if w.is_empty():
+		return "missing spirit"
+	if bool(w.get("suspended", false)):
+		return "away"
+	if not _spirit_meets(w, c):
+		return "skill"
+	for other in commissions:
+		if str(other["id"]) == id:
+			continue
+		if str(other["state"]) == "accepted" and str(other.get("worker_id", "")) == worker_id:
+			return "busy"
+	c["worker_id"] = worker_id
+	return "ok"
+
+func deliver_commission(id: String) -> String:
+	var c := _find_commission(id)
+	if c.is_empty():
+		return "missing"
+	if bool(c.get("claimed", false)) or str(c["state"]) == "done":
+		return "already"
+	if str(c["state"]) == "failed":
+		return "expired"
+	if str(c["state"]) != "accepted":
+		return "not active"
+	if game_seconds > float(c.get("grace_until", 0.0)):
+		_settle_commissions()
+		return "expired"
+	var skills: Array = c.get("skills", [])
+	if not skills.is_empty():
+		var w := _assigned_worker(c)
+		if w.is_empty():
+			return "unassigned"
+		if not _spirit_meets(w, c):
+			return "skill"
+	for row in c.get("needs", []):
+		if commission_stored(str(row.get("item", ""))) < int(row.get("qty", 0)):
+			return "short"
+	c["claimed"] = true
+	c["timing"] = commission_timing(c)
+	c["state"] = "done"
+	for row in c.get("needs", []):
+		_consume_base(str(row.get("item", "")), int(row.get("qty", 0)))
+	var pay := commission_payout(c)
+	c["paid"] = int(pay["gold"])
+	if int(pay["gold"]) > 0:
+		ledger.earn(int(pay["gold"]))
+	if int(pay["xp"]) > 0:
+		add_shop_xp(int(pay["xp"]))
+	if int(pay["rep"]) > 0:
+		reputation = mini(100, reputation + int(pay["rep"]))
+	for reward in c.get("rewards", []):
+		_grant_commission_item(str(reward.get("item", "")), int(reward.get("qty", 0)))
+	var grant_id := str(c.get("grants", ""))
+	if grant_id != "":
+		unlocked[grant_id] = true
+	var word := "Turned in"
+	if str(c["timing"]) == "early":
+		word = "Turned in early"
+	elif str(c["timing"]) == "late":
+		word = "Turned in late"
+	_post("%s: %s. +%d gold." % [word, c["name"], int(pay["gold"])])
+	return "ok"
+
+func _grant_commission_item(item: String, qty: int) -> void:
+	if item == "" or qty <= 0:
+		return
+	var dest := _best_storage("shop", item, qty)
+	if dest.is_empty():
+		dest = _any_storage(item, qty)
+	if dest.is_empty():
+		grant("overflow", item, qty)
+	else:
+		grant("loc:" + str(dest["id"]), item, qty)
+
 func _quality_ok(item: String, minimum: String) -> bool:
 	return _best_quality(item) >= int(content["quality_rank"].get(minimum, 0))
 
@@ -7231,8 +7677,9 @@ func _hurt_enemy(foe: Dictionary, amount: int, user) -> void:
 	if user != null:
 		dmg += _stack_of(user, "buff_damage")
 		dmg = int(round(float(dmg) * (1.0 + float(spirits[str(user["spirit_id"])]["bonuses"].get("combat_damage", 0.0)))))
-		dmg = int(round(float(dmg) * fighter_factor(str(user["spirit_id"]), _hit_kind)))
-		_train_fighter(str(user["spirit_id"]), _hit_kind, SKILL_XP_HIT)
+		# Basic attacks and abilities both train Strength. Magic is not its own skill.
+		dmg = int(round(float(dmg) * fighter_factor(str(user["spirit_id"]), "strength")))
+		_train_fighter(str(user["spirit_id"]), "strength", SKILL_XP_HIT)
 	var shield := int(foe.get("shield", 0))
 	if shield > 0:
 		var used := mini(shield, dmg)
@@ -7697,6 +8144,9 @@ func to_dict() -> Dictionary:
 		"goals": goals.duplicate(true),
 		"rules": rules.duplicate(true),
 		"contracts": contracts.duplicate(true),
+		"commissions": commissions.duplicate(true),
+		"commission_next": commission_next,
+		"commission_seq": commission_seq,
 		"templates": templates.duplicate(true),
 		"research_queue": research_queue.duplicate(),
 		"research_done": research_done.duplicate(),
@@ -7905,6 +8355,11 @@ func _apply_save(data: Dictionary) -> void:
 	goals = data.get("goals", [])
 	rules = data.get("rules", [])
 	contracts = data.get("contracts", [])
+	var fresh_board := not data.has("commissions")
+	commissions = data.get("commissions", [])
+	commission_next = float(data.get("commission_next", 0.0))
+	commission_seq = int(data.get("commission_seq", 1))
+	_fresh_board = fresh_board
 	templates = data.get("templates", [])
 	research_queue = data.get("research_queue", [])
 	research_done = data.get("research_done", [])
@@ -7991,6 +8446,9 @@ func _apply_save(data: Dictionary) -> void:
 	_move_counter_boxes()
 	_tidy_storefront()
 	_rebuild_nav()
+	if _fresh_board:
+		_seed_commissions()
+	_settle_commissions()
 
 func effect_ops() -> PackedStringArray:
 	return EFFECT_OPS

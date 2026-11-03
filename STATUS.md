@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 5:51 PM Eastern. Download: [ShamanShop-1.2.88.apk](https://gofile.io/d/W2EcKwx5) (353,162,720 bytes, SHA-256 `30680ba24b15d2069146abdb039c90cd212803597b0cef755b2f91ae39df57fa`, MD5 `5f6f35b17ceded5afa90ca2a1fa5e2aa`). Package `com.shamanshop.meadow`, version 1.2.88 (code 91). The gold line shows `v1.2.88` when this build is the one running. New: the shaman walks 10 percent faster, and every spirit walks 10 percent slower. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 6:09 PM Eastern. Download: [ShamanShop-1.2.89.apk](https://gofile.io/d/BbFJTxwu) (353,189,962 bytes, SHA-256 `14e41219703c7cda6c5c1d457764e7181b507f654ebdc0430f892a8eeb1b08b6`, MD5 `45890da7bf0b75a08f07352f6de4c14e`). Package `com.shamanshop.meadow`, version 1.2.89 (code 92). The gold line shows `v1.2.89` when this build is the one running. New: a commission board, and the skill list is ten skills. Climbing folds into Gathering and Magic into Strength. The web build at the browser link is rebuilt to match.
+
+1.2.89: Customers pin commissions on a board in the shop. Climbing and Magic are removed. Climbing experience becomes Gathering, and Magic experience becomes Strength.
 
 1.2.88: The shaman walks 10 percent faster, at 4.158 meters per second. Every spirit walks another 10 percent slower.
 
