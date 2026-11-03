@@ -45,6 +45,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_speed_skill(session_script)
 	_spirit_skills(session_script)
 	_commissions(session_script)
+	_consultations(session_script)
 	_storefront_outside(session_script)
 	_spirit_jobs(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
@@ -2929,3 +2930,217 @@ func _recipe_tiers(session_script) -> void:
 	var back = session_script.new()
 	back.load_from("user://plants_old.json")
 	expect(back.plants.size() == shop.plants.size() and int(back.get_plant(picked_id)["amount"]) == 1, "an older save gains the outcrops and keeps what was picked")
+
+func _finish_rite(shop, cid: String, gestures: Array) -> String:
+	var fox: Dictionary = shop.workers[0]
+	expect(shop.accept_commission(cid) == "ok", "the consultation is accepted")
+	expect(shop.assign_commission(cid, str(fox["id"])) == "ok", "the fox can take a consultation that fits")
+	for gesture in gestures:
+		expect(shop.perform_ritual(cid, str(gesture)) == "ok", "the gesture %s holds" % str(gesture))
+	return cid
+
+func _consultations(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var offers_before: int = shop._offer_count()
+	expect(shop._consult_offer_count() == 0 and shop.consult_next > shop.game_seconds, "a new shop does not open with a consultation")
+	var cid: String = shop.offer_consultation("quiet_cleanse")
+	var job: Dictionary = shop._find_commission(cid)
+	expect(cid != "" and shop.is_consultation(job) and shop._offer_count() == offers_before, "a consultation sits beside commissions and does not take their slots")
+	var rep: int = shop.reputation
+	var gold: int = shop.ledger.gold
+	expect(shop.decline_commission(cid) == "ok" and shop.reputation == rep and shop.ledger.gold == gold, "declining a consultation is free")
+	cid = shop.offer_consultation("quiet_cleanse")
+	job = shop._find_commission(cid)
+	var fox: Dictionary = shop.workers[0]
+	fox["skills"]["charisma"] = shop.xp_for_level(1)
+	expect(shop.accept_commission(cid) == "ok", "the cleansing is accepted")
+	expect(shop.deliver_commission(cid) == "unassigned", "a rite needs an assigned spirit")
+	expect(shop.assign_commission(cid, str(fox["id"])) == "ok", "no extra skill is required for a cleansing")
+	expect(shop.perform_ritual(cid, "name") == "slip" and int(job["step_i"]) == 0, "the wrong gesture resets the rite")
+	expect(shop.perform_ritual(cid, "circle") == "ok", "the circle is the first gesture")
+	expect(shop.perform_ritual(cid, "salt") == "ok" and shop.perform_ritual(cid, "name") == "ok" and int(job["step_i"]) == 3, "the cleansing finishes in order")
+	expect(shop.deliver_commission(cid) == "short", "the rite still needs the herb")
+	var chest := _shop_chest(shop)
+	shop.grant("loc:" + chest, "dried_herb", 1)
+	job["customer"] = "Hana, a villager"
+	job["customer_type"] = "villager"
+	var paid: int = shop.ledger.gold
+	expect(shop.deliver_commission(cid) == "ok", "the cleansing pays when the rite and the herb are ready")
+	expect(shop.ledger.gold == paid + int(job["paid"]) and shop.deliver_commission(cid) == "already", "a consultation pays once")
+	expect(shop.patrons.size() == 1 and str(shop.patrons[0]["name"]) == "Hana" and int(shop.patrons[0]["helped"]) == 1, "a helped customer is remembered")
+	cid = shop.offer_consultation("quiet_cleanse")
+	job = shop._find_commission(cid)
+	job["customer"] = "Hana, a villager"
+	_finish_rite(shop, cid, ["circle", "salt", "name"])
+	shop.grant("loc:" + chest, "dried_herb", 1)
+	var board_before: int = shop._offer_count()
+	expect(shop.deliver_commission(cid) == "ok", "Hana can be helped again")
+	expect(int(shop.patrons[0]["helped"]) == 2 and shop._offer_count() == board_before + 1, "a second success brings a neighbor's commission")
+	var referred := false
+	for c in shop.commissions:
+		if str(c.get("customer", "")).begins_with("Neighbor of Hana") and str(c["state"]) == "offered":
+			referred = true
+	expect(referred, "the neighbor's commission names Hana")
+	cid = shop.offer_consultation("foxfire_follow")
+	job = shop._find_commission(cid)
+	shop.accept_commission(cid)
+	expect(shop.deliver_commission(cid) == "unread", "the follow needs a reading before it can be completed")
+	expect(shop.read_consultation(cid, "damp") == "wrong" and not bool(job["read_ok"]), "a damp trail is the wrong sign")
+	expect(shop.read_consultation(cid, "foxfire") == "ok" and bool(job["read_ok"]) and str(job["element"]) == "fire", "foxfire names a fire spirit")
+	fox["skills"]["charisma"] = shop.xp_for_level(1)
+	expect(shop.assign_commission(cid, str(fox["id"])) == "skill", "appeasement refuses a spirit short on charisma")
+	fox["skills"]["charisma"] = shop.xp_for_level(8)
+	expect(shop.assign_commission(cid, str(fox["id"])) == "ok", "a charismatic fox can take the appeasement")
+	shop.perform_ritual(cid, "offer")
+	shop.perform_ritual(cid, "listen")
+	shop.perform_ritual(cid, "soothe")
+	shop.grant("loc:" + chest, "dried_herb", 1)
+	var shards: int = shop.commission_stored("crystal_shard")
+	expect(shop.deliver_commission(cid) == "ok" and shop.commission_stored("crystal_shard") == shards + 1, "the follow pays a crystal shard")
+	cid = shop.offer_consultation("missing_light")
+	expect(shop.assign_commission(cid, str(fox["id"])) == "element", "a fire spirit cannot take a light consultation")
+	shop.owned.append("white_stag")
+	var stag: Dictionary = shop._add_worker("white_stag", "shop", Vector3(1, 0, 1))
+	stag["skills"]["charisma"] = shop.xp_for_level(8)
+	expect(shop.assign_commission(cid, str(stag["id"])) == "ok", "the white stag matches the missing spirit")
+	cid = shop.offer_consultation("buried_bell")
+	shop.accept_commission(cid)
+	expect(shop.assign_commission(cid, str(fox["id"])) == "element", "the buried bell wants an earth spirit")
+	shop.owned.append("basilisk")
+	var digger: Dictionary = shop._add_worker("basilisk", "shop", Vector3(2, 0, 1))
+	digger["skills"]["digging"] = shop.xp_for_level(2)
+	expect(shop.assign_commission(cid, str(digger["id"])) == "skill", "earth alone is not enough without digging")
+	digger["skills"]["digging"] = shop.xp_for_level(8)
+	expect(shop.assign_commission(cid, str(digger["id"])) == "ok", "a digging earth spirit can wake the bell")
+	shop.perform_ritual(cid, "knock")
+	shop.perform_ritual(cid, "dig")
+	shop.perform_ritual(cid, "call")
+	shop.grant("loc:" + chest, "stone", 2)
+	shop.grant("loc:" + chest, "gnarled_root", 1)
+	var ore: int = shop.commission_stored("gold_ore")
+	expect(shop.deliver_commission(cid) == "ok" and shop.commission_stored("gold_ore") == ore + 1, "the awakening turns up buried ore")
+	cid = shop.offer_consultation("door_ward")
+	shop.accept_commission(cid)
+	shop.assign_commission(cid, str(fox["id"]))
+	shop.perform_ritual(cid, "bind")
+	shop.perform_ritual(cid, "ward")
+	shop.perform_ritual(cid, "seal")
+	shop.grant("loc:" + chest, "wooden_charm", 1)
+	shop.grant("loc:" + chest, "crystal_shard", 1)
+	expect(shop.deliver_commission(cid) == "ok" and shop.ward_until > shop.game_seconds, "a protective rite wards the shop")
+	expect(shop.force_omen("invasion") == "warded" and str(shop.omen.get("state", "")) != "open", "the ward turns a hostile spirit aside")
+	cid = shop.offer_consultation("door_shade")
+	shop.accept_commission(cid)
+	shop.assign_commission(cid, str(fox["id"]))
+	expect(shop.deliver_commission(cid) == "unfought", "the shade has to be met before the consultation pays")
+	var before_gold: int = shop.ledger.gold
+	expect(shop.begin_consult_fight(cid) == "ok" and bool(shop.combat["skirmish"]) and str(shop.combat["enemies"][0]["name"]) == "Door shade", "the shade is fought with the existing expedition")
+	expect(shop.force_omen("accident") == "fighting", "a disturbance will not open during a fight")
+	shop.combat["enemies"][0]["hp"] = 0
+	shop.combat["enemies"][0]["alive"] = false
+	shop.tick(0.2)
+	job = shop._find_commission(cid)
+	expect(bool(job["fought"]) and str(shop.view_area) == "shop" and shop.ledger.gold == before_gold, "winning the skirmish returns to the shop without meadow pay")
+	expect(not bool(shop.regions_state["forest"]["unlocked"]) and not bool(shop.defeated.get("meadow", false)), "a shop skirmish does not clear the meadow or open the forest")
+	expect(not bool(fox.get("suspended", false)), "the spirit comes back to work after the skirmish")
+	var shade_pay: int = shop.ledger.gold
+	expect(shop.deliver_commission(cid) == "ok" and shop.ledger.gold > shade_pay, "the shade consultation pays after the fight")
+	shop.dismiss_combat()
+	shop.ward_until = 0.0
+	var walker: String = shop.spawn_test_customer()
+	expect(walker != "", "a customer is in the shop")
+	var walkouts: int = shop.day_walkouts
+	rep = shop.reputation
+	var omen_id: String = shop.force_omen("invasion")
+	expect(omen_id.begins_with("om"), "a hostile spirit can be forced for a test")
+	var spooked := false
+	for c in shop.customers:
+		if str(c["id"]) == walker:
+			spooked = str(c["phase"]) == "leave" and bool(c.get("walked_out", false))
+	expect(spooked and shop.reputation == rep and shop.day_walkouts == walkouts, "frightened customers leave without a reputation penalty")
+	var shade2: String = shop.offer_consultation("door_shade")
+	shop.accept_commission(shade2)
+	shop.assign_commission(shade2, str(fox["id"]))
+	expect(shop.begin_consult_fight(shade2) == "disturbance", "a consultation fight waits while a spirit is invading")
+	var parked: Dictionary = shop._find_commission(shade2)
+	parked["state"] = "declined"
+	expect(shop.begin_omen_fight("kitsune") == "ok", "the invasion uses the combat system")
+	shop.combat["party"][0]["hp"] = 0
+	shop.combat["party"][0]["alive"] = false
+	shop.tick(0.2)
+	expect(str(shop.combat["result"]) == "defeat" and str(shop.omen["state"]) == "open" and shop.reputation == rep - 1, "losing the shop fight hurts reputation once and leaves the spirit")
+	shop.tick(0.2)
+	expect(shop.reputation == rep - 1, "a second look at the defeat does not stack the penalty")
+	shop.dismiss_combat()
+	expect(shop.begin_omen_fight("kitsune") == "ok", "the invasion can be fought again")
+	shop.combat["enemies"][0]["hp"] = 0
+	shop.combat["enemies"][0]["alive"] = false
+	var omen_gold: int = shop.ledger.gold
+	shop.tick(0.2)
+	expect(str(shop.omen["state"]) == "done" and shop.ledger.gold == omen_gold + int(shop.content["spiritual"]["omen_gold"]) and shop.reputation == rep - 1 + int(shop.content["spiritual"]["omen_rep"]), "driving the spirit out pays gold and reputation")
+	shop.dismiss_combat()
+	shop.omen = {}
+	shop.ledger.gold = 40
+	expect(shop.force_omen("accident").begins_with("om"), "a magical accident can start")
+	expect(shop.answer_omen("lantern") == "wrong" and shop.ledger.gold == 32, "looking in the wrong place spills stock once")
+	expect(shop.answer_omen("mat") == "wrong" and shop.ledger.gold == 32, "a second wrong look does not spill again")
+	expect(shop.answer_omen("register") == "ok" and str(shop.omen["state"]) == "done", "the warm register is the source")
+	shop.dismiss_omen()
+	expect(shop.force_omen("cursed").begins_with("om"), "cursed merchandise can start")
+	expect(shop.omen_gesture("cleanse") == "unread", "the cursed goods have to be identified first")
+	expect(shop.answer_omen("potions") == "wrong" and shop.answer_omen("charms") == "ok" and bool(shop.omen["picked"]), "the heavy charms are the cursed goods")
+	expect(shop.omen_gesture("cleanse") == "ok" and str(shop.omen["state"]) == "done", "cleansing the charms settles the curse")
+	shop.dismiss_omen()
+	expect(shop.force_omen("possession").begins_with("om"), "a possession can start")
+	expect(shop.answer_omen("voice") == "ok" and shop.omen_gesture("name") == "ok" and str(shop.omen["state"]) == "done", "naming the customer ends the possession")
+	shop.dismiss_omen()
+	expect(shop.force_omen("invasion").begins_with("om"), "another spirit can enter once the last one is gone")
+	shop.omen["until"] = 0.0
+	rep = shop.reputation
+	shop.start_day()
+	shop.tick(0.2)
+	expect(str(shop.omen["state"]) == "failed" and shop.reputation == rep - int(shop.content["spiritual"]["omen_fail_rep"]), "an ignored disturbance fails and costs reputation")
+	var held: String = shop.offer_consultation("quiet_cleanse")
+	shop.accept_commission(held)
+	shop.assign_commission(held, str(fox["id"]))
+	shop.perform_ritual(held, "circle")
+	var partial: Dictionary = shop._find_commission(held)
+	expect(int(partial["step_i"]) == 1, "the rite remembers the first gesture")
+	shop.omen = {"id": "om9", "kind": "accident", "state": "done", "name": "Magical accident"}
+	expect(shop.save_to("user://consult.json"), "the consultation save writes")
+	var loaded = session_script.new()
+	expect(loaded.load_from("user://consult.json") == "ok", "the consultation save loads")
+	var loaded_job: Dictionary = loaded._find_commission(held)
+	expect(int(loaded_job["step_i"]) == 1 and str(loaded_job["state"]) == "accepted", "a half-finished rite survives a save")
+	expect(loaded.patrons.size() == shop.patrons.size() and str(loaded.patrons[0]["name"]) == "Hana", "patrons survive a save")
+	expect(str(loaded.omen.get("state", "")) == "done" and loaded.ward_until == shop.ward_until, "the disturbance and the ward survive a save")
+	var old: Dictionary = shop.to_dict()
+	old.erase("patrons")
+	old.erase("consult_next")
+	old.erase("omen")
+	old.erase("omen_next")
+	old.erase("omen_seq")
+	old.erase("ward_until")
+	var f := FileAccess.open("user://consult_old.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var older = session_script.new()
+	expect(older.load_from("user://consult_old.json") == "ok", "an older save still loads")
+	expect(older.patrons.is_empty() and older.consult_next > older.game_seconds and older.omen.is_empty(), "an older save arms consultations later instead of breaking")
+	var cap = session_script.new()
+	cap.new_game("kitsune")
+	cap.offer_consultation("quiet_cleanse")
+	cap.consult_next = cap.game_seconds - 1.0
+	cap.start_day()
+	cap.tick(0.2)
+	expect(cap._consult_offer_count() == 1, "only one consultation is offered at a time")
+	var late: String = cap.offer_consultation("house_stir")
+	cap.accept_commission(late)
+	var row: Dictionary = cap._find_commission(late)
+	row["grace_until"] = 0.0
+	row["deadline"] = 0.0
+	var late_rep: int = cap.reputation
+	cap._settle_commissions()
+	expect(str(row["state"]) == "failed" and cap.reputation == late_rep - int(cap.content["commission_board"]["fail_rep"]), "a missed consultation fails like a commission")
+	expect(cap.deliver_commission(late) == "expired", "a failed consultation cannot be completed")

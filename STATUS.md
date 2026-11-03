@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 6:09 PM Eastern. Download: [ShamanShop-1.2.89.apk](https://gofile.io/d/BbFJTxwu) (353,189,962 bytes, SHA-256 `14e41219703c7cda6c5c1d457764e7181b507f654ebdc0430f892a8eeb1b08b6`, MD5 `45890da7bf0b75a08f07352f6de4c14e`). Package `com.shamanshop.meadow`, version 1.2.89 (code 92). The gold line shows `v1.2.89` when this build is the one running. New: a commission board, and the skill list is ten skills. Climbing folds into Gathering and Magic into Strength. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 6:32 PM Eastern. Download: [ShamanShop-1.2.90.apk](https://gofile.io/d/6kmy8TLL) (353,223,974 bytes, SHA-256 `a5d5324ee90e8e8a36856aef0711581298aecca0a4b64e3dc07e459b28be1474`, MD5 `b57c00330bcd2eb6c5ec7c5416a4ac03`). Package `com.shamanshop.meadow`, version 1.2.90 (code 93). The gold line shows `v1.2.90` when this build is the one running. New: spiritual consultations, rites worked with a spirit, and uncommon shop disturbances. The web build at the browser link is rebuilt to match.
+
+1.2.90: Customers can ask for spiritual help on the same board as commissions. The shaman reads the signs, assigns a fitting spirit, and works a cleansing, appeasement, earth awakening, or protective rite in the shop. One request is a fight and uses the existing expedition combat. A disturbance can enter the open shop, one at a time. Helped customers come back.
 
 1.2.89: Customers pin commissions on a board in the shop. Climbing and Magic are removed. Climbing experience becomes Gathering, and Magic experience becomes Strength.
 

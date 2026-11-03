@@ -1,0 +1,287 @@
+{
+  "consult_every_hours": 7,
+  "consult_max_offered": 1,
+  "consult_max_active": 1,
+  "return_chance": 0.55,
+  "omen_every_hours": 16,
+  "omen_first_hours": 8,
+  "omen_chance": 0.45,
+  "omen_grace_hours": 8,
+  "omen_gold": 18,
+  "omen_rep": 2,
+  "omen_fail_rep": 1,
+  "accident_cost": 8,
+  "invasion_hp": 42,
+  "invasion_damage": 6,
+  "ward_hours": 24,
+  "followups": [
+    "%s comes back to say the trouble has gone quiet.",
+    "%s trusts the shop with another problem.",
+    "%s stops in like a regular now."
+  ],
+  "rituals": {
+    "cleanse": {
+      "name": "Cleansing",
+      "steps": [
+        {"id": "circle", "label": "Draw the circle"},
+        {"id": "salt", "label": "Lay the salt"},
+        {"id": "name", "label": "Speak the name"}
+      ]
+    },
+    "appease": {
+      "name": "Spirit appeasement",
+      "steps": [
+        {"id": "offer", "label": "Set the offering"},
+        {"id": "listen", "label": "Listen"},
+        {"id": "soothe", "label": "Soothe"}
+      ]
+    },
+    "awaken": {
+      "name": "Earth awakening",
+      "steps": [
+        {"id": "knock", "label": "Knock the earth"},
+        {"id": "dig", "label": "Open the soil"},
+        {"id": "call", "label": "Call what sleeps"}
+      ]
+    },
+    "protect": {
+      "name": "Protective rite",
+      "steps": [
+        {"id": "bind", "label": "Bind the charm"},
+        {"id": "ward", "label": "Raise the ward"},
+        {"id": "seal", "label": "Seal the door"}
+      ]
+    },
+    "confront": {
+      "name": "Confrontation",
+      "steps": []
+    }
+  },
+  "consultations": [
+    {
+      "id": "foxfire_follow",
+      "name": "Followed home",
+      "blurb": "A customer is sure something followed them from the lane. It smells faintly of smoke.",
+      "category": "consultation",
+      "difficulty": "moderate",
+      "days": 2,
+      "ritual": "appease",
+      "element": "",
+      "reading": {
+        "prompt": "Which sign do you trust?",
+        "choices": [
+          {"id": "foxfire", "label": "Foxfire with no fox", "element": "fire", "correct": true},
+          {"id": "damp", "label": "Damp prints facing the door", "element": "water", "correct": false},
+          {"id": "cold", "label": "A cold draft that avoids the lantern", "element": "shadow", "correct": false}
+        ]
+      },
+      "skills": [{"skill": "charisma", "level": 5}],
+      "needs": [{"item": "dried_herb", "qty": 1}],
+      "gold": 72,
+      "xp": 24,
+      "rep": 3,
+      "rewards": [{"item": "crystal_shard", "qty": 1}],
+      "weight": 3,
+      "min_level": 1
+    },
+    {
+      "id": "cursed_charm",
+      "name": "A charm that will not hang",
+      "blurb": "The customer brought a charm that swings back to the floor. They want it read and cleaned.",
+      "category": "consultation",
+      "difficulty": "easy",
+      "days": 1,
+      "ritual": "cleanse",
+      "element": "",
+      "reading": {
+        "prompt": "What is wrong with the charm?",
+        "choices": [
+          {"id": "soot", "label": "Soot that reforms after wiping", "correct": true},
+          {"id": "crack", "label": "A crack through the grain", "correct": false},
+          {"id": "dampwood", "label": "Wood that is only wet", "correct": false}
+        ]
+      },
+      "skills": [],
+      "needs": [{"item": "dried_herb", "qty": 2}],
+      "gold": 64,
+      "xp": 20,
+      "rep": 2,
+      "rewards": [{"item": "gnarled_root", "qty": 1}],
+      "weight": 3,
+      "min_level": 1
+    },
+    {
+      "id": "house_stir",
+      "name": "Strange at the hearth",
+      "blurb": "Pots shift at night and the hearth ticks when no fire is lit. The customer will not stay there until you name it.",
+      "category": "consultation",
+      "difficulty": "easy",
+      "days": 2,
+      "ritual": "cleanse",
+      "element": "",
+      "reading": {
+        "prompt": "What does the hearth story point to?",
+        "choices": [
+          {"id": "ash", "label": "Ash rings with no one sweeping", "correct": true},
+          {"id": "mice", "label": "Ordinary mice in the wall", "correct": false},
+          {"id": "wind", "label": "A loose window and nothing more", "correct": false}
+        ]
+      },
+      "skills": [],
+      "needs": [{"item": "dried_herb", "qty": 1}],
+      "gold": 58,
+      "xp": 18,
+      "rep": 2,
+      "rewards": [],
+      "weight": 3,
+      "min_level": 1
+    },
+    {
+      "id": "missing_light",
+      "name": "A missing pale spirit",
+      "blurb": "A pale spirit that used to walk the lane has not been seen for three nights. The customer wants it found and calmed.",
+      "category": "consultation",
+      "difficulty": "moderate",
+      "days": 2,
+      "ritual": "appease",
+      "element": "light",
+      "skills": [{"skill": "charisma", "level": 6}],
+      "needs": [{"item": "mushroom", "qty": 1}],
+      "gold": 84,
+      "xp": 28,
+      "rep": 3,
+      "rewards": [{"item": "crystal_shard", "qty": 1}],
+      "weight": 2,
+      "min_level": 1
+    },
+    {
+      "id": "door_ward",
+      "name": "Protection for a doorway",
+      "blurb": "The customer wants a ward on their door, and will pay if the same peace sits on the shop for a while.",
+      "category": "consultation",
+      "difficulty": "moderate",
+      "days": 2,
+      "ritual": "protect",
+      "ward": true,
+      "element": "",
+      "skills": [],
+      "needs": [{"item": "wooden_charm", "qty": 1}, {"item": "crystal_shard", "qty": 1}],
+      "gold": 96,
+      "xp": 30,
+      "rep": 4,
+      "rewards": [{"item": "dried_herb", "qty": 2}],
+      "weight": 2,
+      "min_level": 1
+    },
+    {
+      "id": "buried_bell",
+      "name": "Something under the step",
+      "blurb": "The customer hears a bell under the doorstep. An earth spirit may be able to wake what is buried.",
+      "category": "consultation",
+      "difficulty": "difficult",
+      "days": 3,
+      "ritual": "awaken",
+      "element": "earth",
+      "skills": [{"skill": "digging", "level": 6}],
+      "needs": [{"item": "stone", "qty": 2}, {"item": "gnarled_root", "qty": 1}],
+      "gold": 110,
+      "xp": 36,
+      "rep": 4,
+      "rewards": [{"item": "gold_ore", "qty": 1}, {"item": "crystal_shard", "qty": 1}],
+      "weight": 1,
+      "min_level": 1
+    },
+    {
+      "id": "door_shade",
+      "name": "A shade at the door",
+      "blurb": "A hostile shade is standing in the doorway. It will not take an offering. Meet it with a fire spirit.",
+      "category": "consultation",
+      "difficulty": "difficult",
+      "days": 1,
+      "ritual": "confront",
+      "fight": true,
+      "enemy": "Door shade",
+      "hp": 36,
+      "damage": 5,
+      "element": "fire",
+      "skills": [],
+      "needs": [],
+      "gold": 120,
+      "xp": 40,
+      "rep": 4,
+      "rewards": [{"item": "crystal_shard", "qty": 2}],
+      "weight": 1,
+      "min_level": 1
+    },
+    {
+      "id": "quiet_cleanse",
+      "name": "A simple cleansing",
+      "blurb": "The customer feels heavy and wants a cleansing in the shop. No travel, no fight.",
+      "category": "consultation",
+      "difficulty": "easy",
+      "days": 1,
+      "ritual": "cleanse",
+      "element": "",
+      "skills": [],
+      "needs": [{"item": "dried_herb", "qty": 1}],
+      "gold": 44,
+      "xp": 16,
+      "rep": 2,
+      "rewards": [],
+      "weight": 4,
+      "min_level": 1
+    }
+  ],
+  "omens": [
+    {
+      "id": "invasion",
+      "kind": "invasion",
+      "name": "Hostile spirit",
+      "blurb": "A hostile spirit has come into the shop. Customers are leaving. Summon a spirit and drive it out.",
+      "weight": 2
+    },
+    {
+      "id": "possession",
+      "kind": "possession",
+      "name": "A still customer",
+      "blurb": "One customer has gone still in the aisle. Something else is wearing their posture.",
+      "prompt": "What gives the possession away?",
+      "choices": [
+        {"id": "voice", "label": "Their voice answers before the question ends", "correct": true},
+        {"id": "coin", "label": "They are counting coins", "correct": false},
+        {"id": "yawn", "label": "They look tired", "correct": false}
+      ],
+      "gesture": "name",
+      "gesture_label": "Speak their name",
+      "weight": 3
+    },
+    {
+      "id": "cursed_goods",
+      "kind": "cursed",
+      "name": "Cursed merchandise",
+      "blurb": "A product on the shelves has gone wrong. Find it and cleanse it before the feeling spreads.",
+      "prompt": "Which goods feel corrupted?",
+      "choices": [
+        {"id": "charms", "label": "The wooden charms feel heavier than wood", "correct": true},
+        {"id": "potions", "label": "The healing potions are only cloudy", "correct": false},
+        {"id": "planks", "label": "The planks are dusty", "correct": false}
+      ],
+      "gesture": "cleanse",
+      "gesture_label": "Cleanse the charms",
+      "weight": 3
+    },
+    {
+      "id": "accident",
+      "kind": "accident",
+      "name": "Magical accident",
+      "blurb": "A crack of light jumped from the counter and something in the shop is humming. Find the source.",
+      "prompt": "Where do you look first?",
+      "choices": [
+        {"id": "register", "label": "The register drawer, which is warm", "correct": true},
+        {"id": "lantern", "label": "The street lantern", "correct": false},
+        {"id": "mat", "label": "The door mat", "correct": false}
+      ],
+      "weight": 3
+    }
+  ]
+}

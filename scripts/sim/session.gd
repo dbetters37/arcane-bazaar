@@ -34,6 +34,12 @@ var commissions: Array = []
 var commission_next := 0.0
 var commission_seq := 1
 var _fresh_board := false
+var patrons: Array = []
+var consult_next := 0.0
+var omen: Dictionary = {}
+var omen_next := 0.0
+var omen_seq := 1
+var ward_until := 0.0
 var templates: Array = []
 var research_queue: Array = []
 var research_done: Array = []
@@ -164,6 +170,7 @@ func _init() -> void:
 func _load_content() -> void:
 	content = _read_json("res://data/content.json")
 	content["commission_board"] = _read_json("res://data/commissions.json")
+	content["spiritual"] = _read_json("res://data/spiritual.json")
 	var roster := _read_json("res://data/spirits.json")
 	spirits = {}
 	for row in roster.get("spirits", []):
@@ -219,6 +226,7 @@ func new_game(spirit_id: String) -> String:
 	started = true
 	_rebuild_nav()
 	_seed_commissions()
+	_arm_spiritual()
 	return "ok"
 
 func _reset() -> void:
@@ -237,6 +245,12 @@ func _reset() -> void:
 	commission_next = 0.0
 	commission_seq = 1
 	_fresh_board = false
+	patrons.clear()
+	consult_next = 0.0
+	omen = {}
+	omen_next = 0.0
+	omen_seq = 1
+	ward_until = 0.0
 	templates.clear()
 	research_queue.clear()
 	research_done.clear()
@@ -366,6 +380,8 @@ func _substep(dt: float) -> void:
 	_tick_research(dt)
 	_tick_contracts(dt)
 	_tick_commissions(dt)
+	_tick_consults(dt)
+	_tick_omens(dt)
 	planner_cd -= dt
 	if planner_cd <= 0.0:
 		planner_cd = 1.5
@@ -6023,7 +6039,8 @@ func _tick_customers(dt: float) -> void:
 		return
 	spawn_cd -= dt
 	var interval := _customer_interval()
-	if spawn_cd <= 0.0 and customers.size() < 6:
+	var invasion := str(omen.get("kind", "")) == "invasion" and str(omen.get("state", "")) == "open"
+	if not invasion and spawn_cd <= 0.0 and customers.size() < 6:
 		spawn_cd = interval
 		_spawn_customer(false)
 	_send_cashier()
@@ -6918,17 +6935,34 @@ func _commission_days(tpl: Dictionary) -> int:
 			return 5
 	return 2
 
+func is_consultation(c: Dictionary) -> bool:
+	return str(c.get("category", "")) == "consultation"
+
 func _offer_count() -> int:
 	var n := 0
 	for c in commissions:
-		if str(c["state"]) == "offered":
+		if str(c["state"]) == "offered" and not is_consultation(c):
 			n += 1
 	return n
 
 func _active_count() -> int:
 	var n := 0
 	for c in commissions:
-		if str(c["state"]) == "accepted":
+		if str(c["state"]) == "accepted" and not is_consultation(c):
+			n += 1
+	return n
+
+func _consult_offer_count() -> int:
+	var n := 0
+	for c in commissions:
+		if str(c["state"]) == "offered" and is_consultation(c):
+			n += 1
+	return n
+
+func _consult_active_count() -> int:
+	var n := 0
+	for c in commissions:
+		if str(c["state"]) == "accepted" and is_consultation(c):
 			n += 1
 	return n
 
@@ -7008,7 +7042,22 @@ func _post_commission(tpl: Dictionary, who: Dictionary, quiet: bool = false) -> 
 		"grace_until": 0.0,
 		"claimed": false,
 		"timing": "",
+		"ritual": str(tpl.get("ritual", "")),
+		"reading": _reading_copy(tpl),
+		"read_ok": false,
+		"step_i": 0,
+		"element": str(tpl.get("element", "")),
+		"fight": bool(tpl.get("fight", false)),
+		"fought": false,
+		"ward": bool(tpl.get("ward", false)),
+		"enemy": str(tpl.get("enemy", "")),
+		"fight_hp": int(tpl.get("hp", 40)),
+		"fight_damage": int(tpl.get("damage", 6)),
 	})
+	if bool(who.get("returning", false)):
+		var line := _patron_line(str(who.get("name", "")), int(who.get("helped", 1)))
+		if line != "":
+			commissions[commissions.size() - 1]["blurb"] = line + " " + str(commissions[commissions.size() - 1]["blurb"])
 	if not quiet:
 		_post("%s pinned %s on the board." % [who.get("label", "A customer"), tpl.get("name", "a commission")])
 	return cid
@@ -7052,7 +7101,8 @@ func _settle_commissions() -> void:
 			c["state"] = "failed"
 			c["timing"] = "expired"
 			reputation = maxi(0, reputation - penalty)
-			_post("Commission failed: %s" % c["name"])
+			var kind := "Consultation" if is_consultation(c) else "Commission"
+			_post("%s failed: %s" % [kind, c["name"]])
 
 func _find_commission(id: String) -> Dictionary:
 	for c in commissions:
@@ -7195,7 +7245,10 @@ func accept_commission(id: String) -> String:
 		return "missing"
 	if str(c["state"]) != "offered":
 		return "not offered"
-	if _active_count() >= int(_board_cfg().get("max_active", 3)):
+	if is_consultation(c):
+		if _consult_active_count() >= int(_spirit_cfg().get("consult_max_active", 1)):
+			return "too many active"
+	elif _active_count() >= int(_board_cfg().get("max_active", 3)):
 		return "too many active"
 	var days := int(c.get("days", 1))
 	c["state"] = "accepted"
@@ -7230,6 +7283,9 @@ func assign_commission(id: String, worker_id: String) -> String:
 		return "missing spirit"
 	if bool(w.get("suspended", false)):
 		return "away"
+	var el := str(c.get("element", ""))
+	if el != "" and spirit_element(w) != el:
+		return "element"
 	if not _spirit_meets(w, c):
 		return "skill"
 	for other in commissions:
@@ -7253,6 +7309,10 @@ func deliver_commission(id: String) -> String:
 	if game_seconds > float(c.get("grace_until", 0.0)):
 		_settle_commissions()
 		return "expired"
+	if is_consultation(c):
+		var blocked := _consult_block(c)
+		if blocked != "":
+			return blocked
 	var skills: Array = c.get("skills", [])
 	if not skills.is_empty():
 		var w := _assigned_worker(c)
@@ -7281,11 +7341,16 @@ func deliver_commission(id: String) -> String:
 	var grant_id := str(c.get("grants", ""))
 	if grant_id != "":
 		unlocked[grant_id] = true
-	var word := "Turned in"
+	if is_consultation(c):
+		_remember_patron(c)
+		if bool(c.get("ward", false)):
+			ward_until = game_seconds + float(_spirit_cfg().get("ward_hours", 24)) * 3600.0
+			_post("A ward settles over the shop.")
+	var word := "Helped" if is_consultation(c) else "Turned in"
 	if str(c["timing"]) == "early":
-		word = "Turned in early"
+		word = "Helped early" if is_consultation(c) else "Turned in early"
 	elif str(c["timing"]) == "late":
-		word = "Turned in late"
+		word = "Helped late" if is_consultation(c) else "Turned in late"
 	_post("%s: %s. +%d gold." % [word, c["name"], int(pay["gold"])])
 	return "ok"
 
@@ -7314,9 +7379,477 @@ func _best_quality(item: String) -> int:
 			best = maxi(best, int(content["quality_rank"].get(_quality(str(stack)), 0)))
 	return best
 
+# --- consultations and omens ----------------------------------------------
+
+func _spirit_cfg() -> Dictionary:
+	var cfg: Variant = content.get("spiritual", {})
+	if cfg is Dictionary:
+		return cfg
+	return {}
+
+func _arm_spiritual() -> void:
+	var cfg := _spirit_cfg()
+	consult_next = game_seconds + float(cfg.get("consult_every_hours", 7)) * 3600.0
+	omen_next = game_seconds + float(cfg.get("omen_first_hours", 8)) * 3600.0
+
+func _reading_copy(tpl: Dictionary) -> Dictionary:
+	var raw: Variant = tpl.get("reading", {})
+	if raw is Dictionary:
+		return (raw as Dictionary).duplicate(true)
+	return {}
+
+func spirit_element(w: Dictionary) -> String:
+	if w.is_empty() or not spirits.has(str(w.get("spirit_id", ""))):
+		return ""
+	return str(spirits[str(w["spirit_id"])].get("element", ""))
+
+func ritual_steps(c: Dictionary) -> Array:
+	var rites: Variant = _spirit_cfg().get("rituals", {})
+	if not (rites is Dictionary):
+		return []
+	var rite: Variant = (rites as Dictionary).get(str(c.get("ritual", "")), {})
+	if rite is Dictionary:
+		return (rite as Dictionary).get("steps", [])
+	return []
+
+func consult_hint(c: Dictionary) -> String:
+	if not is_consultation(c):
+		return ""
+	if str(c.get("state", "")) == "offered":
+		return "A consultation. Accept it, then work it yourself with a fitting spirit."
+	var parts: Array = []
+	var reading: Dictionary = c.get("reading", {}) if c.get("reading", {}) is Dictionary else {}
+	if not reading.is_empty() and not bool(c.get("read_ok", false)):
+		parts.append(str(reading.get("prompt", "Read the signs.")))
+	elif str(c.get("element", "")) != "":
+		parts.append("Needs a %s spirit." % str(c["element"]))
+	var steps: Array = ritual_steps(c)
+	var i := int(c.get("step_i", 0))
+	if i < steps.size() and steps[i] is Dictionary:
+		parts.append("Next gesture: %s." % str(steps[i].get("label", "")))
+	elif not steps.is_empty():
+		parts.append("The rite is complete.")
+	if bool(c.get("fight", false)) and not bool(c.get("fought", false)):
+		parts.append("The entity is still here.")
+	elif bool(c.get("fight", false)):
+		parts.append("The entity has yielded.")
+	return " ".join(parts)
+
+func _consult_block(c: Dictionary) -> String:
+	var reading: Dictionary = c.get("reading", {}) if c.get("reading", {}) is Dictionary else {}
+	if not reading.is_empty() and not bool(c.get("read_ok", false)):
+		return "unread"
+	var w := _assigned_worker(c)
+	if str(c.get("ritual", "")) != "" or bool(c.get("fight", false)) or str(c.get("element", "")) != "":
+		if w.is_empty():
+			return "unassigned"
+	var el := str(c.get("element", ""))
+	if el != "" and spirit_element(w) != el:
+		return "element"
+	if bool(c.get("fight", false)) and not bool(c.get("fought", false)):
+		return "unfought"
+	if int(c.get("step_i", 0)) < ritual_steps(c).size():
+		return "unfinished"
+	return ""
+
+func _consult_template(template_id: String) -> Dictionary:
+	for tpl in _spirit_cfg().get("consultations", []):
+		if str(tpl.get("id", "")) == template_id:
+			return tpl
+	return {}
+
+func offer_consultation(template_id: String) -> String:
+	var tpl := _consult_template(template_id)
+	if tpl.is_empty():
+		return ""
+	return _post_commission(tpl, _commission_customer())
+
+func _pick_consult_template() -> Dictionary:
+	var bag: Array = []
+	for tpl in _spirit_cfg().get("consultations", []):
+		if shop_level < int(tpl.get("min_level", 1)):
+			continue
+		if _template_open(str(tpl.get("id", ""))):
+			continue
+		for _i in maxi(1, int(tpl.get("weight", 1))):
+			bag.append(tpl)
+	if bag.is_empty():
+		return {}
+	return bag[rng.randi() % bag.size()]
+
+func _consult_customer() -> Dictionary:
+	var chance := float(_spirit_cfg().get("return_chance", 0.5))
+	if not patrons.is_empty() and rng.randf() < chance:
+		var p: Dictionary = patrons[rng.randi() % patrons.size()]
+		var name := str(p.get("name", "Hana"))
+		var kind := str(p.get("type", "villager"))
+		return {"type": kind, "label": "%s, a %s" % [name, kind], "returning": true, "name": name, "helped": int(p.get("helped", 1))}
+	return _commission_customer()
+
+func _tick_consults(_dt: float) -> void:
+	if not day_running:
+		return
+	if game_seconds + 0.001 < consult_next:
+		return
+	var every := float(_spirit_cfg().get("consult_every_hours", 7)) * 3600.0
+	consult_next = game_seconds + every
+	if _consult_offer_count() >= int(_spirit_cfg().get("consult_max_offered", 1)):
+		return
+	if _consult_active_count() >= int(_spirit_cfg().get("consult_max_active", 1)) and _consult_offer_count() >= 1:
+		return
+	var tpl := _pick_consult_template()
+	if tpl.is_empty():
+		return
+	_post_commission(tpl, _consult_customer())
+
+func read_consultation(id: String, choice_id: String) -> String:
+	var c := _find_commission(id)
+	if c.is_empty():
+		return "missing"
+	if str(c["state"]) != "accepted":
+		return "not active"
+	var reading: Dictionary = c.get("reading", {}) if c.get("reading", {}) is Dictionary else {}
+	if reading.is_empty():
+		return "no reading"
+	if bool(c.get("read_ok", false)):
+		return "done"
+	var found: Dictionary = {}
+	for choice in reading.get("choices", []):
+		if str(choice.get("id", "")) == choice_id:
+			found = choice
+			break
+	if found.is_empty():
+		return "unknown"
+	if not bool(found.get("correct", false)):
+		_post("That sign is a false trail.")
+		return "wrong"
+	c["read_ok"] = true
+	if str(found.get("element", "")) != "":
+		c["element"] = str(found["element"])
+	var named := str(c.get("element", ""))
+	if named == "":
+		named = "clear"
+	_post("The reading holds. It is %s." % named)
+	return "ok"
+
+func perform_ritual(id: String, gesture: String) -> String:
+	var c := _find_commission(id)
+	if c.is_empty():
+		return "missing"
+	if str(c["state"]) != "accepted":
+		return "not active"
+	if not is_consultation(c):
+		return "not a consultation"
+	var reading: Dictionary = c.get("reading", {}) if c.get("reading", {}) is Dictionary else {}
+	if not reading.is_empty() and not bool(c.get("read_ok", false)):
+		return "unread"
+	var w := _assigned_worker(c)
+	if w.is_empty():
+		return "unassigned"
+	var el := str(c.get("element", ""))
+	if el != "" and spirit_element(w) != el:
+		return "element"
+	var steps: Array = ritual_steps(c)
+	var i := int(c.get("step_i", 0))
+	if i >= steps.size():
+		return "done"
+	var expect := ""
+	if steps[i] is Dictionary:
+		expect = str(steps[i].get("id", ""))
+	if gesture != expect:
+		c["step_i"] = 0
+		_post("The gesture slips. %s begins again." % c["name"])
+		return "slip"
+	c["step_i"] = i + 1
+	if int(c["step_i"]) >= steps.size():
+		_post("The rite holds.")
+	return "ok"
+
+func begin_consult_fight(id: String) -> String:
+	var c := _find_commission(id)
+	if c.is_empty():
+		return "missing"
+	if str(c["state"]) != "accepted":
+		return "not active"
+	if not bool(c.get("fight", false)):
+		return "no fight"
+	if bool(c.get("fought", false)):
+		return "done"
+	if str(omen.get("state", "")) == "open" and str(omen.get("kind", "")) == "invasion":
+		return "disturbance"
+	var reading: Dictionary = c.get("reading", {}) if c.get("reading", {}) is Dictionary else {}
+	if not reading.is_empty() and not bool(c.get("read_ok", false)):
+		return "unread"
+	var w := _assigned_worker(c)
+	if w.is_empty():
+		return "unassigned"
+	var el := str(c.get("element", ""))
+	if el != "" and spirit_element(w) != el:
+		return "element"
+	var res := start_expedition("meadow", [str(w["spirit_id"])], {
+		"skirmish": true,
+		"force": true,
+		"count": 1,
+		"hp": int(c.get("fight_hp", 40)),
+		"damage": int(c.get("fight_damage", 6)),
+		"enemy_name": str(c.get("enemy", "Shade")),
+		"consult_id": id,
+		"return_area": "shop",
+	})
+	if not bool(res.get("ok", false)):
+		return str(res.get("error", "no"))
+	return "ok"
+
+func _patron_name(label: String) -> String:
+	var bits := label.split(",")
+	return str(bits[0]).strip_edges()
+
+func _find_patron(name: String) -> Dictionary:
+	for p in patrons:
+		if str(p.get("name", "")) == name:
+			return p
+	return {}
+
+func _patron_line(name: String, helped: int) -> String:
+	var lines: Array = _spirit_cfg().get("followups", [])
+	if lines.is_empty() or name == "":
+		return ""
+	var idx := mini(maxi(0, helped - 1), lines.size() - 1)
+	return str(lines[idx]) % name
+
+func _remember_patron(c: Dictionary) -> void:
+	var name := _patron_name(str(c.get("customer", "")))
+	if name == "":
+		return
+	var kind := str(c.get("customer_type", "villager"))
+	var p := _find_patron(name)
+	if p.is_empty():
+		patrons.append({"name": name, "type": kind, "helped": 1, "visits": 1})
+		var first := _patron_line(name, 1)
+		if first != "":
+			_post(first)
+		return
+	p["helped"] = int(p.get("helped", 0)) + 1
+	p["visits"] = int(p.get("visits", 0)) + 1
+	var line := _patron_line(name, int(p["helped"]))
+	if line != "":
+		_post(line)
+	if int(p["helped"]) >= 2:
+		_offer_referral(name, kind)
+
+func _offer_referral(name: String, kind: String) -> void:
+	if _offer_count() >= int(_board_cfg().get("max_offered", 3)):
+		return
+	var tpl: Dictionary = {}
+	for row in _board_cfg().get("templates", []):
+		if str(row.get("category", "")) == "basic":
+			tpl = row
+			break
+	if tpl.is_empty():
+		return
+	_post_commission(tpl, {"type": kind, "label": "Neighbor of %s, a %s" % [name, kind]})
+	_post("%s's recommendation pinned a new commission." % name)
+
+func _tick_omens(_dt: float) -> void:
+	if not day_running:
+		return
+	if str(omen.get("state", "")) == "open":
+		if game_seconds > float(omen.get("until", game_seconds + 1.0)):
+			_finish_omen(false)
+		return
+	if bool(combat.get("active", false)):
+		return
+	if game_seconds + 0.001 < omen_next:
+		return
+	var every := float(_spirit_cfg().get("omen_every_hours", 16)) * 3600.0
+	omen_next = game_seconds + every
+	if rng.randf() > float(_spirit_cfg().get("omen_chance", 0.45)):
+		return
+	_roll_omen()
+
+func _pick_omen() -> Dictionary:
+	var last := str(omen.get("kind", ""))
+	var bag: Array = []
+	var fallback: Array = []
+	for tpl in _spirit_cfg().get("omens", []):
+		for _i in maxi(1, int(tpl.get("weight", 1))):
+			fallback.append(tpl)
+			if str(tpl.get("kind", "")) != last:
+				bag.append(tpl)
+	var pool: Array = bag if not bag.is_empty() else fallback
+	if pool.is_empty():
+		return {}
+	return pool[rng.randi() % pool.size()]
+
+func _roll_omen() -> void:
+	var tpl := _pick_omen()
+	if tpl.is_empty():
+		return
+	if str(tpl.get("kind", "")) == "invasion" and game_seconds < ward_until:
+		_post("The ward hums, and a hostile spirit turns aside.")
+		return
+	_open_omen(tpl)
+
+func _open_omen(tpl: Dictionary) -> void:
+	omen_seq += 1
+	var choices: Array = []
+	if tpl.get("choices", []) is Array:
+		choices = (tpl.get("choices", []) as Array).duplicate(true)
+	omen = {
+		"id": "om%d" % omen_seq,
+		"kind": str(tpl.get("kind", "")),
+		"name": str(tpl.get("name", "Disturbance")),
+		"blurb": str(tpl.get("blurb", "")),
+		"prompt": str(tpl.get("prompt", "")),
+		"choices": choices,
+		"gesture": str(tpl.get("gesture", "")),
+		"gesture_label": str(tpl.get("gesture_label", "Finish the rite")),
+		"state": "open",
+		"picked": false,
+		"misses": 0,
+		"spilled": false,
+		"punished": false,
+		"until": game_seconds + float(_spirit_cfg().get("omen_grace_hours", 8)) * 3600.0,
+	}
+	if str(omen["kind"]) == "invasion":
+		_spook_customers()
+	_post(str(omen["blurb"]))
+
+func force_omen(kind: String) -> String:
+	if str(omen.get("state", "")) == "open":
+		return "busy"
+	if bool(combat.get("active", false)):
+		return "fighting"
+	for tpl in _spirit_cfg().get("omens", []):
+		if str(tpl.get("kind", "")) != kind and str(tpl.get("id", "")) != kind:
+			continue
+		if str(tpl.get("kind", "")) == "invasion" and game_seconds < ward_until:
+			return "warded"
+		_open_omen(tpl)
+		return str(omen.get("id", ""))
+	return "unknown"
+
+func answer_omen(choice_id: String) -> String:
+	if str(omen.get("state", "")) != "open":
+		return "quiet"
+	if str(omen.get("kind", "")) == "invasion":
+		return "fight"
+	var found: Dictionary = {}
+	for choice in omen.get("choices", []):
+		if str(choice.get("id", "")) == choice_id:
+			found = choice
+			break
+	if found.is_empty():
+		return "unknown"
+	if not bool(found.get("correct", false)):
+		omen["misses"] = int(omen.get("misses", 0)) + 1
+		if str(omen.get("kind", "")) == "accident" and not bool(omen.get("spilled", false)):
+			omen["spilled"] = true
+			var cost := mini(int(_spirit_cfg().get("accident_cost", 8)), ledger.gold)
+			if cost > 0:
+				ledger.spend(cost)
+			_post("That was not the source. Something spills.")
+		else:
+			_post("That is not it.")
+		return "wrong"
+	omen["picked"] = true
+	if str(omen.get("gesture", "")) == "":
+		_finish_omen(true)
+	return "ok"
+
+func omen_gesture(gesture: String) -> String:
+	if str(omen.get("state", "")) != "open":
+		return "quiet"
+	if not bool(omen.get("picked", false)):
+		return "unread"
+	if gesture != str(omen.get("gesture", "")):
+		return "slip"
+	_finish_omen(true)
+	return "ok"
+
+func begin_omen_fight(spirit_id: String) -> String:
+	if str(omen.get("state", "")) != "open" or str(omen.get("kind", "")) != "invasion":
+		return "quiet"
+	if not owned.has(spirit_id):
+		return "missing spirit"
+	var cfg := _spirit_cfg()
+	var res := start_expedition("meadow", [spirit_id], {
+		"skirmish": true,
+		"force": true,
+		"count": 1,
+		"hp": int(cfg.get("invasion_hp", 42)),
+		"damage": int(cfg.get("invasion_damage", 6)),
+		"enemy_name": "Shop shade",
+		"omen_id": str(omen.get("id", "")),
+		"return_area": "shop",
+	})
+	if not bool(res.get("ok", false)):
+		return str(res.get("error", "no"))
+	return "ok"
+
+func dismiss_omen() -> String:
+	if str(omen.get("state", "")) == "open":
+		return "open"
+	omen = {}
+	return "ok"
+
+func _finish_omen(ok: bool) -> void:
+	if str(omen.get("state", "")) != "open":
+		return
+	omen["state"] = "done" if ok else "failed"
+	if ok:
+		var gold := int(_spirit_cfg().get("omen_gold", 18))
+		var rep := int(_spirit_cfg().get("omen_rep", 2))
+		if gold > 0:
+			ledger.earn(gold)
+		reputation = mini(100, reputation + rep)
+		_post("The disturbance settles. +%d gold." % gold)
+	else:
+		var pen := int(_spirit_cfg().get("omen_fail_rep", 1))
+		reputation = maxi(0, reputation - pen)
+		_post("The disturbance ran its course.")
+	omen_next = game_seconds + float(_spirit_cfg().get("omen_every_hours", 16)) * 3600.0
+
+func _spook_customers() -> void:
+	for c in customers:
+		if str(c.get("phase", "")) == "leave":
+			continue
+		c["spooked"] = true
+		c["walked_out"] = true
+		_release_hold(c)
+		c["phase"] = "leave"
+		c["dest"] = _exit_of(c)
+		c["path"] = []
+		c["say"] = "Something is in the shop."
+		c["say_t"] = 2.0
+
+func _note_skirmish(won: bool) -> void:
+	var cid := str(combat.get("consult_id", ""))
+	if cid != "":
+		var c := _find_commission(cid)
+		if not c.is_empty() and won:
+			c["fought"] = true
+			_post("The entity yields. The consultation can be completed.")
+		elif not won:
+			_post("The entity remains. You can try again.")
+	var oid := str(combat.get("omen_id", ""))
+	if oid == "" or str(omen.get("id", "")) != oid:
+		return
+	if won:
+		_finish_omen(true)
+		return
+	if not bool(omen.get("punished", false)):
+		omen["punished"] = true
+		reputation = maxi(0, reputation - int(_spirit_cfg().get("omen_fail_rep", 1)))
+	_post("The spirit is still in the shop.")
+
 # --- combat ----------------------------------------------------------------
 
 func start_expedition(region_id: String, party_ids: Array, tuning: Dictionary = {}) -> Dictionary:
+	if bool(combat.get("active", false)):
+		return {"ok": false, "error": "already fighting"}
+	var back_area := view_area
+	var back_pos := player_pos
 	if not regions_state.has(region_id):
 		return {"ok": false, "error": "unknown region"}
 	if not bool(regions_state[region_id]["unlocked"]) and not bool(tuning.get("force", false)):
@@ -7387,7 +7920,14 @@ func start_expedition(region_id: String, party_ids: Array, tuning: Dictionary = 
 		"summons": [],
 		"revealed": false,
 		"hitstop": 0.0,
+		"skirmish": bool(tuning.get("skirmish", false)),
+		"return_area": str(tuning.get("return_area", back_area)),
+		"return_pos": back_pos,
+		"consult_id": str(tuning.get("consult_id", "")),
+		"omen_id": str(tuning.get("omen_id", "")),
 	}
+	if str(tuning.get("enemy_name", "")) != "" and not enemies.is_empty():
+		enemies[0]["name"] = str(tuning["enemy_name"])
 	view_area = "expedition"
 	player_pos = Vector3(0, 0, -4)
 	combat_input = {}
@@ -7759,6 +8299,16 @@ func _heal_unit(user: Dictionary, amount: int) -> void:
 	_apply_hooks(user, "heal", null)
 
 func _victory() -> void:
+	if bool(combat.get("skirmish", false)):
+		combat["result"] = "victory"
+		combat["active"] = false
+		_note_skirmish(true)
+		_restore_party()
+		view_area = str(combat.get("return_area", "shop"))
+		var back: Variant = combat.get("return_pos", null)
+		if back is Vector3:
+			player_pos = back
+		return
 	combat["result"] = "victory"
 	combat["active"] = false
 	var region := str(combat["region"])
@@ -7782,6 +8332,16 @@ func _victory() -> void:
 	_post("The %s yields." % reg["guardian"])
 
 func _defeat() -> void:
+	if bool(combat.get("skirmish", false)):
+		combat["result"] = "defeat"
+		combat["active"] = false
+		_note_skirmish(false)
+		_restore_party()
+		view_area = str(combat.get("return_area", "shop"))
+		var back: Variant = combat.get("return_pos", null)
+		if back is Vector3:
+			player_pos = back
+		return
 	combat["result"] = "defeat"
 	combat["active"] = false
 	_restore_party()
@@ -8147,6 +8707,12 @@ func to_dict() -> Dictionary:
 		"commissions": commissions.duplicate(true),
 		"commission_next": commission_next,
 		"commission_seq": commission_seq,
+		"patrons": patrons.duplicate(true),
+		"consult_next": consult_next,
+		"omen": omen.duplicate(true),
+		"omen_next": omen_next,
+		"omen_seq": omen_seq,
+		"ward_until": ward_until,
 		"templates": templates.duplicate(true),
 		"research_queue": research_queue.duplicate(),
 		"research_done": research_done.duplicate(),
@@ -8359,6 +8925,10 @@ func _apply_save(data: Dictionary) -> void:
 	commissions = data.get("commissions", [])
 	commission_next = float(data.get("commission_next", 0.0))
 	commission_seq = int(data.get("commission_seq", 1))
+	patrons = data.get("patrons", [])
+	omen = data.get("omen", {}) if data.get("omen", {}) is Dictionary else {}
+	omen_seq = int(data.get("omen_seq", 1))
+	ward_until = float(data.get("ward_until", 0.0))
 	_fresh_board = fresh_board
 	templates = data.get("templates", [])
 	research_queue = data.get("research_queue", [])
@@ -8413,6 +8983,14 @@ func _apply_save(data: Dictionary) -> void:
 	camera_mode = str(data.get("camera_mode", "third"))
 	game_seconds = float(data.get("game_seconds", 0.0))
 	sim_time = float(data.get("sim_time", 0.0))
+	if data.has("consult_next"):
+		consult_next = float(data["consult_next"])
+	else:
+		consult_next = game_seconds + float(_spirit_cfg().get("consult_every_hours", 7)) * 3600.0
+	if data.has("omen_next"):
+		omen_next = float(data["omen_next"])
+	else:
+		omen_next = game_seconds + float(_spirit_cfg().get("omen_first_hours", 8)) * 3600.0
 	var cp: Dictionary = data.get("checkpoint", {})
 	checkpoint = {"area": str(cp.get("area", "meadow")), "floor": int(cp.get("floor", 0)), "pos": _v3(cp.get("pos", {"x": 0, "y": 0, "z": 0}))}
 	for area in data.get("bounds", {}).keys():

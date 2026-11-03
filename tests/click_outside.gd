@@ -27,6 +27,7 @@ func _go() -> void:
 		"Kitchen": func() -> void: hud.toggle_kitchen(),
 		"Spirits": func() -> void: hud.toggle_profiles(),
 		"Ledger": func() -> void: hud._toggle_book(),
+		"Board": func() -> void: hud.toggle_board(),
 		"Map": func() -> void: hud.toggle_map(),
 		"Chest": func() -> void: hud.open_storage(str(chest["id"])),
 	}
