@@ -3008,6 +3008,8 @@ func _report_door(result: String) -> void:
 		hud.toast(result)
 
 func _use_interact() -> void:
+	if _shop_service():
+		return
 	var here: Vector3 = player.global_position
 	for stove in session.stoves():
 		if str(stove["area"]) == session.view_area and here.distance_to(stove["pos"]) < 1.9 and session.carried_box == "":
@@ -3046,6 +3048,40 @@ func _use_interact() -> void:
 		return
 	if switch_d < 1.55:
 		_toggle_light()
+
+func _shop_service() -> bool:
+	if session.view_area != "shop" or session.carried_box != "":
+		return false
+	if session.player_at_counter() and session.checkout_waiting():
+		var paid: String = session.ring_checkout()
+		if paid == "ok":
+			hud.toast("Payment taken.")
+		else:
+			hud.toast(paid)
+		return true
+	var ask: String = session.nearest_question()
+	if ask != "":
+		var helped: String = session.assist_nearby()
+		if helped == "ok":
+			hud.toast("You point them to the right goods.")
+		else:
+			hud.toast(helped)
+		return true
+	var thief: String = session.nearest_thief()
+	if thief != "":
+		var stopped: String = session.stop_thief(thief)
+		if stopped == "ok":
+			hud.toast("You stop them and the goods stay on the shelf.")
+		else:
+			hud.toast(stopped)
+		return true
+	if session.shop_mess > 0 and not session.checkout_waiting():
+		var reg: Dictionary = session._first_kind("register")
+		if not reg.is_empty() and player.global_position.distance_to(reg["pos"]) <= 1.8:
+			session.clean_shop()
+			hud.toast("You tidy the shop.")
+			return true
+	return false
 
 func use_storage(chest: Dictionary) -> void:
 	if edit_mode or chest.is_empty():

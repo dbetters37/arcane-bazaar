@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 6:32 PM Eastern. Download: [ShamanShop-1.2.90.apk](https://gofile.io/d/6kmy8TLL) (353,223,974 bytes, SHA-256 `a5d5324ee90e8e8a36856aef0711581298aecca0a4b64e3dc07e459b28be1474`, MD5 `b57c00330bcd2eb6c5ec7c5416a4ac03`). Package `com.shamanshop.meadow`, version 1.2.90 (code 93). The gold line shows `v1.2.90` when this build is the one running. New: spiritual consultations, rites worked with a spirit, and uncommon shop disturbances. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 6:57 PM Eastern. Download: [ShamanShop-1.2.91.apk](https://gofile.io/d/zCNtymye) (353,248,490 bytes, SHA-256 `07c03539b141d3b0477b8662eb7a1dc84cc2c3ddc6a6f324b1396cab9ead3fb0`, MD5 `4ddd65f062863fd9e249ea9f0866b669`). Package `com.shamanshop.meadow`, version 1.2.91 (code 94). The gold line shows `v1.2.91` when this build is the one running. New: the counter is a real checkout. Customers browse by personality, queue, and leave a mood behind. The web build at the browser link is rebuilt to match.
+
+1.2.91: Customers walk the shelves, pick by budget and personality, and line up at the register. Take payment, or press E, lists the goods and the total and sends them out. A pleased visit tips and can send a neighbor. A shelf shows how full it is, and a good down to one or two is mentioned once that day. Spirits can still restock, tidy, and answer a question. A magical accident leaves a mess, cursed charms are left alone until they are cleansed, and a shoplifter has to be stopped before the street.
 
 1.2.90: Customers can ask for spiritual help on the same board as commissions. The shaman reads the signs, assigns a fitting spirit, and works a cleansing, appeasement, earth awakening, or protective rite in the shop. One request is a fight and uses the existing expedition combat. A disturbance can enter the open shop, one at a time. Helped customers come back.
 

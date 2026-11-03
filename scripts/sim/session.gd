@@ -67,6 +67,12 @@ var day_earned := 0
 var day_spent := 0
 var day_walkouts := 0
 var day_sold_out: Array = []
+var day_low: Array = []
+var shop_mood := 64
+var shop_mess := 0
+var shop_favor := 0
+var tidy_t := 0.0
+var queue_seq := 1
 var gold_earned := 0
 var gold_spent := 0
 var deliveries: Array = []
@@ -295,6 +301,12 @@ func _reset() -> void:
 	day_spent = 0
 	day_walkouts = 0
 	day_sold_out.clear()
+	day_low.clear()
+	shop_mood = 64
+	shop_mess = 0
+	shop_favor = 0
+	tidy_t = 0.0
+	queue_seq = 1
 	gold_earned = 0
 	gold_spent = 0
 	deliveries.clear()
@@ -387,6 +399,7 @@ func _substep(dt: float) -> void:
 		planner_cd = 1.5
 		_plan()
 	_tick_customers(dt)
+	_tick_tidying(dt)
 	_tick_chute(dt)
 	_tick_boxes(dt)
 	if bool(combat.get("active", false)):
@@ -4856,6 +4869,7 @@ func start_day() -> String:
 	day_earned = 0
 	day_walkouts = 0
 	day_sold_out.clear()
+	day_low.clear()
 	hours["open"] = int(DAY_OPEN_HOUR)
 	hours["close"] = int(DAY_CLOSE_HOUR)
 	hours["closed"] = false
@@ -5728,6 +5742,16 @@ func _check_sold_out(item: String) -> void:
 	var name := str(content["items"].get(_base(item), {}).get("name", item))
 	_post("The shelves are out of %s. Order a box, or have a spirit restock it." % name)
 
+func _check_low_stock(item: String) -> void:
+	if not day_running or day_low.has(item):
+		return
+	var n := on_display(item)
+	if n <= 0 or n > 2:
+		return
+	day_low.append(item)
+	var name := str(content["items"].get(_base(item), {}).get("name", item))
+	_post("%s is down to %d on the shelves." % [name, n])
+
 func _dock_columns() -> Array:
 	# Just inside the front wall, left and right of the door, clear of the sign at the middle.
 	var spots: Array = []
@@ -6045,6 +6069,9 @@ func _tick_customers(dt: float) -> void:
 		_spawn_customer(false)
 	_send_cashier()
 	_move_customers(dt)
+	_arrange_queue()
+	_help_customers()
+	_watch_thieves()
 	_drop_gone()
 
 func spawn_test_customer() -> String:
@@ -6069,13 +6096,25 @@ func _spawn_customer(forced: bool) -> String:
 			if str(opt["type"]) == "villager":
 				picked = opt
 	var budget_range: Array = picked["budget"]
+	var persona := _personality_for(str(picked["type"]))
+	var patience := float(picked["patience"])
+	if persona == "impatient":
+		patience *= 0.72
+	var extra := 0.55
+	if persona == "curious":
+		extra = 0.8
 	var c := {
 		"id": _nid("c"),
 		"type": str(picked["type"]),
+		"personality": persona,
 		"budget": rng.randi_range(int(budget_range[0]), int(budget_range[1])),
 		"tags": picked["tags"],
-		"patience": float(picked["patience"]),
-		"max_patience": float(picked["patience"]),
+		"patience": patience,
+		"max_patience": patience,
+		"mood": 64,
+		"help": "",
+		"helped": false,
+		"thief": false,
 		"pos": _spawn_point(),
 		"floor": 0,
 		"phase": "approach",
@@ -6089,7 +6128,7 @@ func _spawn_customer(forced: bool) -> String:
 		"basket": [],
 		"wait": 0.0,
 		"gone": false,
-		"extra_chance": 0.55,
+		"extra_chance": extra,
 		"coin": 0.0,
 	}
 	_choose_good(c)
@@ -6378,13 +6417,18 @@ func _offerings(c: Dictionary, skip: Dictionary, ignore_tags: bool = false) -> A
 						fits = true
 				if not fits:
 					continue
+			if _item_cursed(item_id):
+				continue
 			var price := price_of(item_id)
 			var fair := fair_price(item_id)
 			if price > room or price <= 0:
 				continue
-			if float(price) > float(fair) * float(content["economy"]["max_price_ratio"]):
+			var ratio := float(content["economy"]["max_price_ratio"])
+			if _personality_for(str(c.get("type", ""))) == "wealthy":
+				ratio *= 1.35
+			if float(price) > float(fair) * ratio:
 				continue
-			var score := 1.2 - float(price) / float(maxi(1, fair))
+			var score := _offer_score(c, piece, item_id, price, fair)
 			out.append({"piece": piece, "item": item_id, "price": price, "avail": _available(piece, item_id), "score": score})
 	return out
 
@@ -6414,24 +6458,429 @@ func _assign_line(c: Dictionary, offer: Dictionary) -> void:
 		piece["holds"] = {}
 	piece["holds"][str(offer["item"])] = int(piece["holds"].get(offer["item"], 0)) + qty
 
+func _offer_score(c: Dictionary, piece: Dictionary, item_id: String, price: int, fair: int) -> float:
+	var persona := personality_of(c)
+	var ratio := float(price) / float(maxi(1, fair))
+	var score := 1.2 - ratio
+	if persona == "bargain":
+		score += 0.45 * (1.0 - clampf(ratio, 0.0, 1.6))
+		if str(piece.get("kind", "")) == "shelf":
+			score += 0.12
+	elif persona == "wealthy":
+		score += 0.9 * clampf(ratio, 0.0, 1.6)
+		if str(piece.get("kind", "")) == "display":
+			score += 0.18
+	elif persona == "collector":
+		var spec: Dictionary = content["items"].get(_base(item_id), {})
+		var tags: Array = spec.get("tags", [])
+		if tags.has("crystal") or tags.has("staff") or tags.has("spirit") or tags.has("weapon"):
+			score += 0.45
+		if int(content["quality_rank"].get(_quality(item_id), 0)) >= 2:
+			score += 0.25
+		if str(piece.get("kind", "")) == "display":
+			score += 0.18
+	elif persona == "curious":
+		score += 0.05
+	return score
+
+func _item_cursed(item_id: String) -> bool:
+	if str(omen.get("kind", "")) != "cursed" or str(omen.get("state", "")) != "open":
+		return false
+	return _base(item_id) == "wooden_charm"
+
+func _examine_seconds(c: Dictionary) -> float:
+	var per := 0.4
+	match personality_of(c):
+		"curious":
+			per = 0.85
+		"impatient":
+			per = 0.25
+	return per * float(maxi(1, int(c.get("qty", 1))))
+
+func _notice_goods(c: Dictionary) -> void:
+	var item := str(c.get("item", ""))
+	var name := str(content["items"].get(_base(item), {}).get("name", item))
+	var persona := personality_of(c)
+	if persona == "curious" or persona == "collector":
+		if str(c.get("help", "")) == "":
+			c["help"] = "where"
+			c["say"] = "Which %s should I take?" % name
+			c["say_t"] = 3.5
+			return
+	if float(c.get("say_t", 0.0)) <= 0.0:
+		c["say"] = "Looking at the %s." % name
+		c["say_t"] = 2.2
+
+func _mutter(c: Dictionary) -> void:
+	if bool(c.get("muttered", false)):
+		return
+	var line := ""
+	if shop_mess > 0:
+		line = "The shop is a mess."
+	elif str(omen.get("state", "")) == "open":
+		match str(omen.get("kind", "")):
+			"cursed":
+				line = "Those charms feel wrong."
+			"accident":
+				line = "What happened in here?"
+			"possession":
+				line = "That person is not blinking."
+			"shoplift":
+				line = "Someone is walking out with goods."
+	if line == "":
+		return
+	c["muttered"] = true
+	c["say"] = line
+	c["say_t"] = 3.0
+
+func _queue_index(c: Dictionary) -> int:
+	var n := 0
+	var mine := int(c.get("queue", 0))
+	for other in customers:
+		if str(other.get("phase", "")) != "checkout":
+			continue
+		if int(other.get("queue", 0)) < mine:
+			n += 1
+	return n
+
+func _arrange_queue() -> void:
+	var reg := _first_kind("register")
+	if reg.is_empty():
+		return
+	var line: Array = []
+	for c in customers:
+		if str(c.get("phase", "")) == "checkout":
+			line.append(c)
+	line.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("queue", 0)) < int(b.get("queue", 0)))
+	var base: Vector3 = reg["pos"] + Vector3(0, 0, 1.1)
+	for i in line.size():
+		var spot := base + Vector3(0.75 * float(i), 0, 0.15 * float(i))
+		var c: Dictionary = line[i]
+		var dest: Vector3 = c.get("dest", spot)
+		if dest.distance_to(spot) > 0.2:
+			c["dest"] = spot
+			c["path"] = []
+			c["path_i"] = 0
+
+func _front_customer() -> Dictionary:
+	var best: Dictionary = {}
+	var best_q := 999999
+	for c in customers:
+		if str(c.get("phase", "")) != "checkout":
+			continue
+		var q := int(c.get("queue", 0))
+		if q < best_q:
+			best_q = q
+			best = c
+	return best
+
+func checkout_waiting() -> bool:
+	return not _front_customer().is_empty()
+
+func player_at_counter() -> bool:
+	var reg := _first_kind("register")
+	if reg.is_empty():
+		return false
+	return _shaman_at(reg)
+
+func checkout_text() -> String:
+	var c := _front_customer()
+	if c.is_empty():
+		return ""
+	var lines: Array = ["%s is ready to pay." % str(c.get("type", "A customer")).capitalize()]
+	for line in c.get("basket", []):
+		var item := str(line.get("item", ""))
+		var name := str(content["items"].get(_base(item), {}).get("name", item))
+		var qty := int(line.get("qty", 0))
+		var price := int(line.get("price", 0))
+		lines.append("%s ×%d   %d gold" % [name, qty, price * qty])
+	lines.append("Total %d gold" % _basket_cost(c))
+	var behind := 0
+	for other in customers:
+		if str(other.get("phase", "")) == "checkout":
+			behind += 1
+	if behind > 1:
+		lines.append("%d waiting behind." % (behind - 1))
+	return "\n".join(lines)
+
+func ring_checkout() -> String:
+	var c := _front_customer()
+	if c.is_empty():
+		return "empty"
+	var reg := _first_kind("register")
+	if reg.is_empty():
+		return "no register"
+	if not _shaman_at(reg) and _shopkeeper_near() == null:
+		return "counter"
+	_complete_sale(c)
+	return "ok"
+
+func _rate_visit(c: Dictionary) -> int:
+	var mood := int(c.get("mood", 64))
+	if not (c.get("basket", []) as Array).is_empty():
+		mood += 8
+	var persona := personality_of(c)
+	var over := false
+	var fair_or_less := true
+	for line in c.get("basket", []):
+		var item := str(line.get("item", ""))
+		var price := int(line.get("price", 0))
+		var fair := fair_price(item)
+		if price > fair:
+			over = true
+			fair_or_less = false
+		if persona == "collector" and int(content["quality_rank"].get(_quality(item), 0)) >= 2:
+			mood += 4
+	if fair_or_less and persona == "bargain":
+		mood += 8
+	elif over and persona == "wealthy":
+		mood += 4
+	elif over:
+		mood -= 10
+	if float(c.get("wait", 0.0)) > 8.0:
+		mood -= 12 if persona == "impatient" else 4
+	if shop_mess > 0:
+		mood -= 8
+	if bool(c.get("helped", false)):
+		mood += 12
+	if shop_mood >= 80:
+		mood += 4
+	if str(omen.get("state", "")) == "open":
+		mood -= 6
+	return clampi(mood, 0, 100)
+
+func _find_customer(id: String) -> Dictionary:
+	for c in customers:
+		if str(c.get("id", "")) == id:
+			return c
+	return {}
+
+func _player_near_customer(c: Dictionary) -> bool:
+	if str(view_area) != "shop":
+		return false
+	return player_pos.distance_to(c.get("pos", player_pos)) <= 2.4
+
+func _spirit_near_customer(c: Dictionary) -> bool:
+	var at: Vector3 = c.get("pos", Vector3.ZERO)
+	for w in workers:
+		if bool(w.get("suspended", false)) or str(w.get("area", "")) != "shop":
+			continue
+		if str(w.get("job", "")) != "shopkeep" and str(w.get("job", "")) != "assist":
+			continue
+		if w["pos"].distance_to(at) <= 2.2:
+			return true
+	return false
+
+func answer_customer(id: String) -> String:
+	var c := _find_customer(id)
+	if c.is_empty():
+		return "missing"
+	if str(c.get("help", "")) != "where":
+		return "quiet"
+	if not _player_near_customer(c) and not _spirit_near_customer(c):
+		return "far"
+	c["help"] = "done"
+	c["helped"] = true
+	c["say"] = "Thanks. That settles it."
+	c["say_t"] = 2.0
+	return "ok"
+
+func assist_nearby() -> String:
+	for c in customers:
+		if str(c.get("help", "")) != "where":
+			continue
+		if _player_near_customer(c) or _spirit_near_customer(c):
+			return answer_customer(str(c["id"]))
+	return "quiet"
+
+func _help_customers() -> void:
+	for c in customers:
+		if str(c.get("help", "")) != "where":
+			continue
+		if _spirit_near_customer(c):
+			answer_customer(str(c["id"]))
+			return
+
+func clean_shop() -> String:
+	if shop_mess <= 0:
+		return "clean"
+	shop_mess -= 1
+	_post("You tidy the shop.")
+	return "ok"
+
+func _tick_tidying(dt: float) -> void:
+	if shop_mess <= 0 or checkout_waiting():
+		tidy_t = 0.0
+		return
+	if _shopkeeper_near() == null:
+		tidy_t = 0.0
+		return
+	tidy_t += dt
+	if tidy_t < 6.0:
+		return
+	tidy_t = 0.0
+	shop_mess -= 1
+	_post("A spirit tidies the shop.")
+
+func _slip_out(c: Dictionary) -> void:
+	c["phase"] = "leave"
+	c["dest"] = _exit_of(c)
+	c["path"] = []
+	c["path_i"] = 0
+	c["wait"] = 0.0
+	c["say"] = "They tuck the goods under a coat."
+	c["say_t"] = 2.0
+
+func _arm_thief() -> void:
+	for c in customers:
+		if bool(c.get("thief", false)):
+			return
+		var phase := str(c.get("phase", ""))
+		if phase == "leave" or phase == "sulk":
+			continue
+		c["thief"] = true
+		if phase == "checkout":
+			_slip_out(c)
+		return
+
+func stop_thief(id: String = "") -> String:
+	var c := _find_customer(id) if id != "" else {}
+	if c.is_empty():
+		for other in customers:
+			if bool(other.get("thief", false)):
+				c = other
+				break
+	if c.is_empty() or not bool(c.get("thief", false)):
+		return "quiet"
+	_release_hold(c)
+	c["thief"] = false
+	c["stopped"] = true
+	c["phase"] = "leave"
+	c["dest"] = _exit_of(c)
+	c["path"] = []
+	c["path_i"] = 0
+	c["say"] = "Alright. Put it back."
+	c["say_t"] = 2.0
+	if str(omen.get("kind", "")) == "shoplift" and str(omen.get("state", "")) == "open":
+		_finish_omen(true)
+	else:
+		_post("You stop a shoplifter.")
+	return "ok"
+
+func _thief_escaped(c: Dictionary) -> void:
+	if bool(c.get("stopped", false)) or bool(c.get("escaped", false)) or not bool(c.get("thief", false)):
+		return
+	c["escaped"] = true
+	var names: Array = []
+	for line in c.get("basket", []):
+		var piece := get_piece(str(line.get("display_id", "")))
+		var item := str(line.get("item", ""))
+		var want := int(line.get("qty", 0))
+		if piece.is_empty() or item == "" or want <= 0:
+			continue
+		var removed := 0
+		while removed < want and ledger.remove("loc:" + str(piece["id"]), item, 1):
+			removed += 1
+		if removed > 0:
+			names.append("%d %s" % [removed, str(content["items"].get(_base(item), {}).get("name", item))])
+			_ensure_boards(piece)
+	_release_hold(c)
+	if names.is_empty():
+		_post("A shoplifter slips out empty-handed.")
+	else:
+		_post("A shoplifter gets out with %s." % ", ".join(names))
+	if str(omen.get("kind", "")) == "shoplift" and str(omen.get("state", "")) == "open":
+		_finish_omen(false)
+
+func _watch_thieves() -> void:
+	if str(omen.get("kind", "")) != "shoplift" or str(omen.get("state", "")) != "open":
+		return
+	var armed := false
+	for c in customers:
+		if bool(c.get("thief", false)):
+			armed = true
+	if not armed:
+		_arm_thief()
+	for c in customers:
+		if not bool(c.get("thief", false)) or bool(c.get("stopped", false)):
+			continue
+		if _spirit_near_customer(c):
+			stop_thief(str(c.get("id", "")))
+			return
+		if bool(c.get("gone", false)):
+			_thief_escaped(c)
+
+func nearest_thief() -> String:
+	if str(view_area) != "shop":
+		return ""
+	var best := ""
+	var best_d := 2.41
+	for c in customers:
+		if not bool(c.get("thief", false)) or bool(c.get("stopped", false)):
+			continue
+		if str(c.get("phase", "")) == "leave":
+			continue
+		var dist := player_pos.distance_to(c.get("pos", player_pos))
+		if dist < best_d:
+			best_d = dist
+			best = str(c.get("id", ""))
+	return best
+
+func nearest_question() -> String:
+	var best := ""
+	var best_d := 2.41
+	for c in customers:
+		if str(c.get("help", "")) != "where":
+			continue
+		var dist := player_pos.distance_to(c.get("pos", player_pos))
+		if dist < best_d:
+			best_d = dist
+			best = str(c.get("id", ""))
+	return best
+
+func personality_of(c: Dictionary) -> String:
+	var stored := str(c.get("personality", ""))
+	if stored != "":
+		return stored
+	return _personality_for(str(c.get("type", "villager")))
+
+func _personality_for(kind: String) -> String:
+	match kind:
+		"adventurer":
+			return "impatient"
+		"mage":
+			return "curious"
+		"noble":
+			return "wealthy"
+		"shaman":
+			return "collector"
+		_:
+			return "bargain"
+
 func customer_blurb(c: Dictionary) -> String:
 	var kind := str(c.get("type", "customer"))
 	var phase := str(c.get("phase", ""))
+	var who := "%s · %s" % [kind, personality_of(c)]
+	if bool(c.get("thief", false)) and phase != "leave":
+		return "%s\nshopping" % who
 	if float(c.get("coin", 0.0)) > 0.0:
-		return "%s\npaid" % kind
+		return "%s\npaid" % who
 	if phase == "approach":
-		return "%s\nwalking up" % kind
+		return "%s\nwalking up" % who
 	if phase == "enter":
-		return "%s\nentering" % kind
+		return "%s\nentering" % who
 	if phase == "pickup":
-		return "%s\npicking up %d" % [kind, int(c.get("qty", 1))]
+		return "%s\nlooking" % who
 	if phase == "checkout":
-		return "%s\ncheckout" % kind
+		var spot := _queue_index(c)
+		if spot > 0:
+			return "%s\nin line" % who
+		return "%s\npay %dg" % [who, _basket_cost(c)]
 	if phase == "leave" or phase == "sulk":
-		return "%s\nleaving" % kind
+		return "%s\nleaving" % who
 	if phase == "to_shelf":
-		return "%s\nto the shelf" % kind
-	return kind
+		return "%s\nto the shelf" % who
+	return who
 
 func _available(piece: Dictionary, item: String) -> int:
 	var held := 0
@@ -6486,19 +6935,29 @@ func _move_customers(dt: float) -> void:
 		elif phase == "enter":
 			_aim_shelf(c)
 		elif phase == "to_shelf":
+			_mutter(c)
 			c["phase"] = "pickup"
 			c["wait"] = 0.0
 		elif phase == "pickup":
+			if float(c["wait"]) <= 0.0:
+				_notice_goods(c)
+			_mutter(c)
 			c["wait"] = float(c["wait"]) + dt
-			if float(c["wait"]) >= 0.4 * float(maxi(1, int(c.get("qty", 1)))):
+			if float(c["wait"]) >= _examine_seconds(c):
 				_pocket_line(c)
-				if not _consider_another(c):
+				if bool(c.get("thief", false)) or not _consider_another(c):
 					_send_checkout(c, reg)
 		elif phase == "checkout":
+			_mutter(c)
 			if reg.is_empty():
 				_note_once("Customers are waiting because the shop has no register.")
 				continue
 			if not _cashier_here(reg):
+				if personality_of(c) == "impatient":
+					c["patience"] = float(c["patience"]) - dt
+					if float(c["patience"]) <= 0.0:
+						_walk_out(c, true)
+						continue
 				c["wait"] = 0.0
 				continue
 			c["wait"] = float(c["wait"]) + dt
@@ -6608,11 +7067,16 @@ func _send_checkout(c: Dictionary, reg: Dictionary) -> void:
 		if not _choose_good(c):
 			_leave_disappointed(c)
 		return
+	if bool(c.get("thief", false)):
+		_slip_out(c)
+		return
 	if reg.is_empty():
 		_note_once("Customers are waiting because the shop has no register.")
 		c["phase"] = "checkout"
 		c["wait"] = 0.0
 		return
+	queue_seq += 1
+	c["queue"] = queue_seq
 	c["phase"] = "checkout"
 	c["dest"] = reg["pos"] + Vector3(0, 0, 1.1)
 	c["path"] = []
@@ -6645,20 +7109,34 @@ func _complete_sale(c: Dictionary) -> void:
 		sales.append({"item": item, "price": price * removed, "qty": removed, "type": str(c["type"]), "time": sim_time})
 		if sales.size() > 40:
 			sales.pop_front()
+	var mood := _rate_visit(c)
+	c["mood"] = mood
 	_release_hold(c)
 	# The boards already stopped drawing what was in the basket, so they follow the ledger now.
 	for pair in touched:
 		_ensure_boards(pair[0])
 		_check_sold_out(str(pair[1]))
+		_check_low_stock(str(pair[1]))
 	if total <= 0:
 		_leave_disappointed(c)
 		c["gone"] = false
 		return
+	var tip := 0
+	if mood >= 78:
+		tip = int(round(float(total) * 0.15))
+	total += tip
 	ledger.earn(total)
 	gold_earned += total
 	day_earned += total
 	add_shop_xp(xp)
-	reputation = mini(100, reputation + 1)
+	shop_mood = int(round(lerpf(float(shop_mood), float(mood), 0.25)))
+	if mood < 42:
+		_post("The %s leaves unhappy." % str(c.get("type", "customer")))
+	else:
+		reputation = mini(100, reputation + 1)
+	if mood >= 88:
+		shop_favor += 1
+		_post("They leave pleased and say a neighbor should visit.")
 	var who := "The shaman"
 	var reg := _first_kind("register")
 	if not reg.is_empty() and _shopkeeper_near() != null and not _shaman_at(reg):
@@ -7713,6 +8191,10 @@ func _open_omen(tpl: Dictionary) -> void:
 	}
 	if str(omen["kind"]) == "invasion":
 		_spook_customers()
+	elif str(omen["kind"]) == "accident":
+		shop_mess = maxi(shop_mess, 2)
+	elif str(omen["kind"]) == "shoplift":
+		_arm_thief()
 	_post(str(omen["blurb"]))
 
 func force_omen(kind: String) -> String:
@@ -7796,6 +8278,8 @@ func dismiss_omen() -> String:
 func _finish_omen(ok: bool) -> void:
 	if str(omen.get("state", "")) != "open":
 		return
+	if str(omen.get("kind", "")) == "accident":
+		shop_mess = 0
 	omen["state"] = "done" if ok else "failed"
 	if ok:
 		var gold := int(_spirit_cfg().get("omen_gold", 18))
@@ -8731,6 +9215,10 @@ func to_dict() -> Dictionary:
 		"day_spent": day_spent,
 		"day_walkouts": day_walkouts,
 		"day_sold_out": day_sold_out.duplicate(),
+		"day_low": day_low.duplicate(),
+		"shop_mood": shop_mood,
+		"shop_mess": shop_mess,
+		"shop_favor": shop_favor,
 		"gold_earned": gold_earned,
 		"gold_spent": gold_spent,
 		"carried_box": carried_box,
@@ -8948,6 +9436,10 @@ func _apply_save(data: Dictionary) -> void:
 	day_spent = int(data.get("day_spent", 0))
 	day_walkouts = int(data.get("day_walkouts", 0))
 	day_sold_out = (data.get("day_sold_out", []) as Array).duplicate()
+	day_low = (data.get("day_low", []) as Array).duplicate()
+	shop_mood = int(data.get("shop_mood", 64))
+	shop_mess = int(data.get("shop_mess", 0))
+	shop_favor = int(data.get("shop_favor", 0))
 	gold_earned = int(data.get("gold_earned", 0))
 	gold_spent = int(data.get("gold_spent", 0))
 	carried_box = str(data.get("carried_box", ""))

@@ -282,6 +282,13 @@
         {"id": "mat", "label": "The door mat", "correct": false}
       ],
       "weight": 3
+    },
+    {
+      "id": "shoplift",
+      "kind": "shoplift",
+      "name": "Shoplifter",
+      "blurb": "Someone is trying to walk out with merchandise. Stop them before they reach the street.",
+      "weight": 2
     }
   ]
 }

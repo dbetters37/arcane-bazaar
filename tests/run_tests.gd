@@ -46,6 +46,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_spirit_skills(session_script)
 	_commissions(session_script)
 	_consultations(session_script)
+	_shopkeeping(session_script)
 	_storefront_outside(session_script)
 	_spirit_jobs(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
@@ -3144,3 +3145,253 @@ func _consultations(session_script) -> void:
 	cap._settle_commissions()
 	expect(str(row["state"]) == "failed" and cap.reputation == late_rep - int(cap.content["commission_board"]["fail_rep"]), "a missed consultation fails like a commission")
 	expect(cap.deliver_commission(late) == "expired", "a failed consultation cannot be completed")
+
+func _shopkeeping(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	expect(shop._personality_for("villager") == "bargain", "villagers hunt bargains")
+	expect(shop._personality_for("adventurer") == "impatient", "adventurers are impatient")
+	expect(shop._personality_for("mage") == "curious", "mages browse")
+	expect(shop._personality_for("noble") == "wealthy", "nobles can spend")
+	expect(shop._personality_for("shaman") == "collector", "shamans collect")
+	var villager_patience := 28.0
+	for opt in shop.content["customers"]:
+		if str(opt["type"]) == "villager":
+			villager_patience = float(opt["patience"])
+	shop.shop_level = 30
+	shop.start_day()
+	shop.spawn_test_customer()
+	var born: Dictionary = shop.customers[0]
+	expect(str(born["personality"]) == "bargain", "a test customer is a bargain hunter")
+	expect(absf(float(born["patience"]) - villager_patience) < 0.01, "a villager keeps the full patience from the catalog")
+	expect(absf(float(born["extra_chance"]) - 0.55) < 0.001, "a villager still looks for a second item at the old rate")
+	var shelf_piece := {"kind": "shelf"}
+	var plinth := {"kind": "display"}
+	var hunter := {"type": "villager", "personality": "bargain"}
+	expect(shop._offer_score(hunter, shelf_piece, "wooden_charm", 6, 12) > shop._offer_score(hunter, shelf_piece, "wooden_charm", 18, 12), "a bargain hunter prefers the cheaper charm")
+	var rich := {"type": "noble", "personality": "wealthy"}
+	expect(shop._offer_score(rich, plinth, "lantern", 40, 32) > shop._offer_score(rich, shelf_piece, "wooden_charm", 6, 12), "a wealthy customer prefers the expensive display")
+	var collector := {"type": "shaman", "personality": "collector"}
+	expect(shop._offer_score(collector, plinth, "lantern", 32, 32) > shop._offer_score(collector, shelf_piece, "wooden_charm", 12, 12), "a collector prefers the crystal lantern on a display")
+	var curious := {"type": "mage", "personality": "curious", "item": "wooden_charm", "help": "", "say_t": 0.0}
+	shop._notice_goods(curious)
+	expect(str(curious["help"]) == "where", "a curious customer asks which charm to take")
+	curious["id"] = "ask1"
+	curious["pos"] = shop.player_pos
+	shop.view_area = "shop"
+	shop.customers.append(curious)
+	expect(shop.answer_customer("ask1") == "ok" and bool(curious["helped"]), "standing beside them answers the question")
+	var happy := {"mood": 64, "personality": "bargain", "type": "villager", "basket": [{"item": "wooden_charm", "price": 12, "qty": 1}], "wait": 0.0, "helped": false}
+	expect(shop._rate_visit(happy) >= 78, "a fair-priced visit leaves a bargain hunter ready to tip")
+	var mood = session_script.new()
+	mood.new_game("kitsune")
+	mood.shop_mess = 1
+	expect(str(mood.force_omen("accident")).begins_with("om") and mood.shop_mess == 2, "a magical accident leaves a mess")
+	var sour := {"mood": 64, "personality": "impatient", "type": "adventurer", "basket": [{"item": "wooden_charm", "price": 40, "qty": 1}], "wait": 9.0, "helped": false}
+	expect(mood._rate_visit(sour) < 42, "price, waiting, a mess, and a disturbance make the visit unhappy")
+	var sweep_gold: int = mood.ledger.gold
+	expect(mood.clean_shop() == "ok" and mood.shop_mess == 1 and mood.ledger.gold == sweep_gold, "the shaman can sweep without spending gold")
+	expect(mood.answer_omen("register") == "ok" and mood.shop_mess == 0, "settling the accident clears the rest of the mess")
+	var tidy = session_script.new()
+	tidy.new_game("kitsune")
+	tidy.shop_mess = 1
+	var clerk: Dictionary = tidy.workers[0]
+	clerk["job"] = "shopkeep"
+	clerk["area"] = "shop"
+	clerk["pos"] = tidy._shop_post()
+	tidy._tick_tidying(6.0)
+	expect(tidy.shop_mess == 0, "a spirit at the counter tidies the shop when nobody is paying")
+	var aide = session_script.new()
+	aide.new_game("kitsune")
+	aide.start_day()
+	var asker := {
+		"id": "q1",
+		"type": "mage",
+		"personality": "curious",
+		"help": "where",
+		"helped": false,
+		"pos": Vector3(1, 0, 1),
+		"phase": "pickup",
+		"patience": 20.0,
+		"basket": [],
+		"item": "wooden_charm",
+		"qty": 1,
+		"price": 12,
+		"display_id": aide.shelf_id,
+		"dest": Vector3(1, 0, 1),
+		"path": [],
+		"wait": 0.0,
+		"gone": false,
+		"say_t": 0.0,
+	}
+	aide.customers.append(asker)
+	var fox: Dictionary = aide.workers[0]
+	fox["job"] = "assist"
+	fox["area"] = "shop"
+	fox["pos"] = Vector3(1, 0, 1)
+	for w in aide.workers:
+		if str(w["id"]) != str(fox["id"]):
+			w["suspended"] = true
+	aide.player_pos = Vector3(-15, 0, -15)
+	aide.tick(0.3)
+	expect(bool(asker["helped"]), "a nearby shop spirit answers a customer")
+	var till = session_script.new()
+	till.new_game("kitsune")
+	till.shop_level = 30
+	till.grant("loc:" + till.shelf_id, "wooden_charm", 2)
+	till.start_day()
+	for w in till.workers:
+		w["suspended"] = true
+	till.spawn_cd = 9999.0
+	till.spawn_test_customer()
+	var buyer: Dictionary = till.customers[0]
+	buyer["qty"] = 1
+	buyer["budget"] = 200
+	buyer["extra_chance"] = 0.0
+	var rack: Dictionary = till.get_piece(str(buyer["display_id"]))
+	rack["holds"][str(buyer["item"])] = 1
+	till.player_pos = till._first_kind("register")["pos"]
+	till.view_area = "shop"
+	var reached := false
+	for i in range(100):
+		till.tick(0.5)
+		if str(buyer["phase"]) == "checkout":
+			reached = true
+			break
+	expect(reached, "the customer comes to the counter")
+	var price: int = till.price_of("wooden_charm")
+	var before: int = till.ledger.gold
+	var rep: int = till.reputation
+	var on_before: int = till.ledger.count("loc:" + till.shelf_id, "wooden_charm")
+	expect(till.checkout_text().find("Total") >= 0, "the counter lists what they are buying")
+	expect(till.ring_checkout() == "ok", "the shaman can take payment immediately")
+	var tip := int(round(float(price) * 0.15))
+	expect(till.ledger.gold == before + price + tip, "a pleased bargain hunter adds a tip")
+	expect(till.reputation == rep + 1, "a decent visit still raises reputation")
+	expect(till.ledger.count("loc:" + till.shelf_id, "wooden_charm") == on_before - 1, "the shelf loses the sold charm once")
+	expect(till.day_low.has("wooden_charm"), "one charm left on the shelf prompts a low-stock note")
+	expect(str(buyer["phase"]) == "leave", "they leave after paying")
+	var paid: int = till.ledger.gold
+	expect(till.ring_checkout() == "empty" and till.ledger.gold == paid, "ringing again does not sell the same basket")
+	var low_notes := 0
+	for msg in till.messages:
+		if str(msg).find("down to") >= 0:
+			low_notes += 1
+	till._check_low_stock("wooden_charm")
+	var low_again := 0
+	for msg in till.messages:
+		if str(msg).find("down to") >= 0:
+			low_again += 1
+	expect(low_notes == 1 and low_again == 1, "the low-stock note is posted once")
+	var line = session_script.new()
+	line.new_game("kitsune")
+	line.shop_level = 30
+	line.grant("loc:" + line.shelf_id, "wooden_charm", 4)
+	line.start_day()
+	for w in line.workers:
+		w["suspended"] = true
+	line.spawn_test_customer()
+	line.spawn_test_customer()
+	var regp: Vector3 = line._first_kind("register")["pos"]
+	var spot: Vector3 = regp + Vector3(0, 0, 1.1)
+	line.customers[0]["phase"] = "checkout"
+	line.customers[0]["queue"] = 1
+	line.customers[0]["dest"] = spot
+	line.customers[0]["basket"] = [{"item": "wooden_charm", "qty": 1, "price": 12, "display_id": line.shelf_id}]
+	line.customers[1]["phase"] = "checkout"
+	line.customers[1]["queue"] = 2
+	line.customers[1]["dest"] = Vector3(12, 0, 12)
+	line.customers[1]["basket"] = [{"item": "wooden_charm", "qty": 1, "price": 12, "display_id": line.shelf_id}]
+	line._arrange_queue()
+	expect((line.customers[0]["dest"] as Vector3).distance_to(spot) < 0.05, "the first customer stays at the counter")
+	expect((line.customers[1]["dest"] as Vector3).distance_to(spot + Vector3(0.75, 0, 0.15)) < 0.05, "the second customer waits beside them")
+	expect(line.checkout_text().find("waiting behind") >= 0, "the counter says who is waiting behind")
+	var curse = session_script.new()
+	curse.new_game("kitsune")
+	curse.shop_level = 30
+	curse.grant("loc:" + curse.shelf_id, "wooden_charm", 3)
+	curse.start_day()
+	var offers_before: int = curse._offer_count()
+	expect(str(curse.force_omen("cursed")).begins_with("om"), "cursed merchandise can sit on the shelf")
+	var browser := {"budget": 80, "tags": ["charm", "merchandise"], "type": "villager", "personality": "bargain", "basket": []}
+	expect(curse._offerings(browser, {}).is_empty(), "customers leave the cursed charms alone")
+	expect(curse._offer_count() == offers_before, "a cursed shelf does not invent a commission")
+	expect(curse.answer_omen("charms") == "ok" and curse.omen_gesture("cleanse") == "ok", "cleansing the charms ends the curse")
+	expect(not curse._offerings(browser, {}).is_empty(), "cleansed charms can be sold again")
+	var lift = session_script.new()
+	lift.new_game("kitsune")
+	lift.shop_level = 30
+	lift.grant("loc:" + lift.shelf_id, "wooden_charm", 3)
+	lift.start_day()
+	for w in lift.workers:
+		w["suspended"] = true
+	lift.spawn_cd = 9999.0
+	lift.spawn_test_customer()
+	var stock_before: int = lift.ledger.count("loc:" + lift.shelf_id, "wooden_charm")
+	expect(str(lift.force_omen("shoplift")).begins_with("om") and bool(lift.customers[0]["thief"]), "the disturbance marks a customer in the shop")
+	var purse: int = lift.ledger.gold
+	expect(lift.stop_thief() == "ok", "the shaman can stop the theft")
+	expect(lift.ledger.count("loc:" + lift.shelf_id, "wooden_charm") == stock_before, "stopped goods stay on the shelf")
+	expect(str(lift.omen["state"]) == "done", "stopping the theft settles the disturbance")
+	expect(lift.ledger.gold == purse + int(lift.content["spiritual"]["omen_gold"]), "stopping them pays the disturbance")
+	var flee = session_script.new()
+	flee.new_game("kitsune")
+	flee.shop_level = 30
+	flee.grant("loc:" + flee.shelf_id, "wooden_charm", 3)
+	flee.start_day()
+	for w in flee.workers:
+		w["suspended"] = true
+	flee.spawn_cd = 9999.0
+	flee.spawn_test_customer()
+	expect(str(flee.force_omen("shoplift")).begins_with("om"), "a second shop can face a theft")
+	var thief: Dictionary = flee.customers[0]
+	thief["basket"] = [{"item": "wooden_charm", "qty": 1, "price": 12, "display_id": flee.shelf_id}]
+	thief["qty"] = 0
+	thief["phase"] = "leave"
+	thief["gone"] = true
+	var left: int = flee.ledger.count("loc:" + flee.shelf_id, "wooden_charm")
+	flee._watch_thieves()
+	expect(flee.ledger.count("loc:" + flee.shelf_id, "wooden_charm") == left - 1, "a thief who reaches the street takes one charm")
+	expect(str(flee.omen["state"]) == "failed", "a successful theft fails the disturbance")
+	flee._watch_thieves()
+	expect(flee.ledger.count("loc:" + flee.shelf_id, "wooden_charm") == left - 1, "the same theft is not charged twice")
+	var rush = session_script.new()
+	rush.new_game("kitsune")
+	rush.shop_level = 30
+	rush.start_day()
+	for w in rush.workers:
+		w["suspended"] = true
+	rush.player_pos = Vector3(-20, 0, 20)
+	rush.spawn_cd = 9999.0
+	rush.spawn_test_customer()
+	var impatient: Dictionary = rush.customers[0]
+	impatient["personality"] = "impatient"
+	impatient["patience"] = 0.3
+	impatient["phase"] = "checkout"
+	impatient["queue"] = 1
+	impatient["basket"] = [{"item": "wooden_charm", "qty": 1, "price": 12, "display_id": rush.shelf_id}]
+	impatient["pos"] = rush._first_kind("register")["pos"] + Vector3(0, 0, 1.1)
+	impatient["dest"] = impatient["pos"]
+	rush.tick(1.0)
+	expect(str(impatient["phase"]) != "checkout", "an impatient customer leaves a counter with nobody at it")
+	var keep = session_script.new()
+	keep.new_game("kitsune")
+	keep.shop_mood = 81
+	keep.shop_mess = 1
+	keep.shop_favor = 2
+	keep.day_low = ["wooden_charm"]
+	expect(keep.save_to("user://shopkeep.json"), "the shopkeeping save writes")
+	var back = session_script.new()
+	expect(back.load_from("user://shopkeep.json") == "ok", "the shopkeeping save loads")
+	expect(back.shop_mood == 81 and back.shop_mess == 1 and back.shop_favor == 2 and back.day_low.has("wooden_charm"), "mood, mess, favor, and low stock survive a save")
+	var old: Dictionary = keep.to_dict()
+	old.erase("shop_mood")
+	old.erase("shop_mess")
+	old.erase("shop_favor")
+	old.erase("day_low")
+	var f := FileAccess.open("user://shopkeep_old.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var older = session_script.new()
+	expect(older.load_from("user://shopkeep_old.json") == "ok", "an older shop save still loads")
+	expect(older.shop_mood == 64 and older.shop_mess == 0 and older.shop_favor == 0 and older.day_low.is_empty(), "an older save starts with a calm, clean shop")

@@ -38,6 +38,8 @@ var shelf_numbers: Control
 var shelf_number_id := ""
 var shelf_number_sig := ""
 var shelf_rows: Array = []
+var counter_card: PanelContainer
+var counter_label: Label
 var spirit_picker: Panel
 var spirit_grid: GridContainer
 var spirit_title: Label
@@ -115,6 +117,7 @@ func setup(owner) -> void:
 	_touch()
 	_edit_ui()
 	_shelf_numbers()
+	_counter_card()
 	_spirit_picker()
 	_storage_panel()
 	_gather_panel()
@@ -1838,7 +1841,10 @@ func _layout_shelf_numbers() -> void:
 			back.position = number.position + Vector2(60, 0)
 		var note: Label = row["note"]
 		note.visible = note.text != ""
-		note.position = number.position + Vector2(60, 9)
+		if carrying:
+			note.position = number.position + Vector2(60, 9)
+		else:
+			note.position = number.position + Vector2(0, -28)
 
 func _build_shelf_rows(boards: Array, carrying: bool, box_item: String = "") -> void:
 	var old: Array = shelf_numbers.get_children()
@@ -1887,6 +1893,15 @@ func _build_shelf_rows(boards: Array, carrying: bool, box_item: String = "") -> 
 				open.set_border_width_all(2)
 				open.set_corner_radius_all(6)
 				number.add_theme_stylebox_override(state, open)
+		elif not carrying:
+			var listed := str(boards[i].get("item", ""))
+			var qty := int(boards[i].get("qty", 0))
+			if listed != "" and qty > 0:
+				var name := str(session.content["items"].get(session._base(listed), {}).get("name", listed))
+				note.text = "%d/%d %s" % [qty, session.BOARD_LIMIT, name]
+				note.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+				note_box.bg_color = Color(0.11, 0.09, 0.08, 0.9)
+				number.tooltip_text = note.text
 		shelf_numbers.add_child(note)
 		var back := Button.new()
 		back.text = "Return"
@@ -1921,6 +1936,55 @@ func _press_shelf_return(board_i: int) -> void:
 	else:
 		toast(str(res.get("error", "cannot box that shelf")))
 	shelf_number_sig = ""
+
+func _counter_card() -> void:
+	counter_card = PanelContainer.new()
+	counter_card.visible = false
+	counter_card.position = Vector2(24, 148)
+	counter_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 0.94)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	counter_card.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	counter_card.add_child(box)
+	counter_label = Label.new()
+	counter_label.custom_minimum_size = Vector2(280, 0)
+	counter_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	counter_label.add_theme_font_size_override("font_size", 16)
+	counter_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	box.add_child(counter_label)
+	var pay := Button.new()
+	pay.text = "Take payment"
+	pay.custom_minimum_size = Vector2(160, 40)
+	pay.pressed.connect(_take_payment)
+	box.add_child(pay)
+	add_child(counter_card)
+
+func _take_payment() -> void:
+	var paid: String = session.ring_checkout()
+	if paid == "ok":
+		toast("Payment taken.")
+	elif paid == "empty":
+		toast("Nobody is ready to pay.")
+	elif paid == "counter":
+		toast("Stand at the counter.")
+	else:
+		toast(paid)
+
+func _refresh_counter() -> void:
+	if counter_card == null:
+		return
+	var show: bool = session.view_area == "shop" and session.player_at_counter() and session.checkout_waiting()
+	counter_card.visible = show and not world.edit_mode
+	if not counter_card.visible:
+		return
+	counter_label.text = session.checkout_text()
 
 func _alerts() -> void:
 	# The log sits on a dark backdrop that grows with the text, so it reads over a bright floor.
@@ -2277,6 +2341,10 @@ func refresh() -> void:
 		lines.append("Fight over. E returns to work.")
 	if str(session.omen.get("state", "")) == "open":
 		lines.append("Disturbance: %s. Open the board." % str(session.omen.get("name", "the shop")))
+	if session.view_area == "shop" and session.checkout_waiting() and not session.player_at_counter():
+		lines.append("A customer is waiting at the counter.")
+	if session.view_area == "shop" and session.shop_mess > 0:
+		lines.append("The floor needs a sweep.")
 	for msg in session.messages.slice(maxi(0, session.messages.size() - 2), session.messages.size()):
 		lines.append(str(msg))
 	alerts.text = "\n".join(lines)
@@ -2288,6 +2356,7 @@ func refresh() -> void:
 	_refresh_catalog()
 	_refresh_report()
 	_layout_shelf_numbers()
+	_refresh_counter()
 	_refresh_spirit_picker()
 	refresh_storage()
 	refresh_gather()
