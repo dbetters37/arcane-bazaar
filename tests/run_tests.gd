@@ -36,6 +36,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_day_spending(session_script)
 	_storage_chest(session_script)
 	_chest_solid(session_script)
+	_shelf_stock_face(session_script)
 	_chest_restocker(session_script)
 	_foraging(session_script)
 	_kitchen_cooking(session_script)
@@ -1382,6 +1383,80 @@ func _chest_solid(session_script) -> void:
 			delivered = true
 			break
 	expect(delivered and not inside, "the hauler puts the herbs in the chest without standing inside it")
+
+func _shelf_stock_face(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var shelf: Dictionary = shop.get_piece(shop.shelf_id)
+	var front: Vector3 = shop.shop_front(shelf)
+	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
+	w["suspended"] = false
+	w["role"] = ""
+	w["job"] = ""
+	w["phase"] = "goto"
+	w["task"] = {}
+	w["area"] = "shop"
+	w["pos"] = shelf["pos"] + Vector3(0, 0, -2.2)
+	w["dest"] = shelf["pos"] + Vector3(0, 0, 2.2)
+	w["dest_area"] = "shop"
+	w["dest_floor"] = 0
+	w["path"] = []
+	var crossed := false
+	var moved := false
+	for _i in 500:
+		var before: Vector3 = w["pos"]
+		shop.tick(0.1)
+		var after: Vector3 = w["pos"]
+		if after.distance_to(before) > 0.01:
+			moved = true
+		if shop._point_in_display(shelf, after, 0.0):
+			crossed = true
+	expect(moved and not crossed, "a spirit walking past a shelf stays outside it (ended %s)" % str(w["pos"]))
+	w["pos"] = shelf["pos"]
+	shop._push_out_of_shelf(w)
+	var stood: Vector3 = w["pos"]
+	expect(stood.distance_to(front) < 0.05 and not shop._point_in_display(shelf, stood, 0.0), "a spirit left inside a shelf is moved to its front (%s)" % str(stood))
+	shop.shop_level = 30
+	shop.get_piece(shop.shelf_id)["display"]["item"] = "wooden_charm"
+	shop.raise_level()
+	shop.choose_spirit("oni")
+	shop.get_worker_by_spirit("kitsune")["suspended"] = true
+	shop.order_stock_boxes("wooden_charm", 1)
+	var hand: Dictionary = shop.get_worker_by_spirit("oni")
+	var inside := false
+	var faced := false
+	var on_front := false
+	var world_script = load("res://scripts/presentation/world.gd")
+	var view = world_script.new()
+	view.session = shop
+	for _i in 400:
+		shop.tick(0.1)
+		hand = shop.get_worker_by_spirit("oni")
+		var at: Vector3 = hand["pos"]
+		if shop._point_in_display(shelf, at, 0.0):
+			inside = true
+		var look: Variant = view._stock_look(hand)
+		if look is Vector3:
+			faced = (look as Vector3).distance_to(shelf["pos"]) < 0.01
+			var yaw := float(shelf.get("rot", 0)) * PI * 0.5
+			var local: Vector3 = Basis(Vector3.UP, -yaw) * (at - (shelf["pos"] as Vector3))
+			if str(hand.get("task", {}).get("kind", "")) == "stock_box" and local.z > float(shelf["d"]) * 0.5:
+				on_front = true
+		if shop._count_at("loc:" + shop.shelf_id, "wooden_charm") >= 12 and str(hand.get("box_id", "")) == "":
+			break
+	expect(shop._count_at("loc:" + shop.shelf_id, "wooden_charm") == 12, "the restocker still fills the shelf from in front")
+	expect(not inside and on_front, "the restocker stocks while standing at the shelf's face (front %s, inside %s)" % [on_front, inside])
+	expect(faced, "a stocking spirit looks at the shelf")
+	var node := Node3D.new()
+	root.add_child(node)
+	node.position = front
+	node.rotation.y = 0.0
+	view._face_toward(node, 0.5, shelf["pos"])
+	var flat: Vector3 = (shelf["pos"] as Vector3) - front
+	var want := atan2(flat.x, flat.z)
+	expect(absf(angle_difference(node.rotation.y, want)) < 0.05, "standing at the front, the spirit turns to face the shelf")
+	node.queue_free()
+	view.free()
 
 func _storage_chest(session_script) -> void:
 	var shop = session_script.new()

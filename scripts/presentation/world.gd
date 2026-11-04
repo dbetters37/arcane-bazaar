@@ -1605,7 +1605,11 @@ func _sync_actors(delta: float) -> void:
 			else:
 				node.position.y = _height(area, node.position.x, node.position.z)
 			_pose_actor(node, delta)
-			_face_walk(node, delta, _worker_look(w))
+			var stocking: Variant = _stock_look(w)
+			if stocking is Vector3 and node.position.distance_to(stocking) < 1.8:
+				_face_toward(node, delta, stocking)
+			else:
+				_face_walk(node, delta, _worker_look(w))
 			_set_label(node, "%s\n%s" % [w["name"], w["label"]])
 			if float(w.get("say_t", 0.0)) > 0.0 and str(w.get("say", "")) != "":
 				talking[str(w["id"])] = true
@@ -2475,8 +2479,26 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String, center
 			anim.play(start)
 	return true
 
+# The shelf a spirit is stocking, so they look at its face instead of the room.
+func _stock_look(w: Dictionary) -> Variant:
+	var task: Dictionary = w.get("task", {})
+	var kind := str(task.get("kind", ""))
+	var piece: Dictionary = {}
+	if kind == "stock_box":
+		piece = session.get_piece(str(task.get("shelf_id", "")))
+	elif kind == "deposit" or (kind == "pickup" and str(task.get("next", "")) == "shelf"):
+		var loc := str(task.get("loc", "")) if kind == "deposit" else str(task.get("dst", ""))
+		if loc.begins_with("loc:"):
+			piece = session.get_piece(loc.substr(4))
+	if piece.is_empty() or not piece.has("display"):
+		return null
+	return piece["pos"]
+
 # Where a standing spirit looks; null keeps the heading it walked in with.
 func _worker_look(w: Dictionary) -> Variant:
+	var stocking: Variant = _stock_look(w)
+	if stocking is Vector3:
+		return stocking
 	var tending := str(w["job"]) == "shopkeep" or str(w["label"]) == "helping" or str(w["label"]) == "shopkeeping"
 	if tending and str(w["area"]) == "shop":
 		var reg: Dictionary = session._first_kind("register")
@@ -2510,6 +2532,15 @@ func _face_walk(node: Node3D, delta: float, idle_target: Variant) -> void:
 		want = atan2(flat.x, flat.z)
 	else:
 		return
+	node.rotation.y = lerp_angle(node.rotation.y, want, clampf(TURN_RATE * delta, 0.0, 1.0))
+
+func _face_toward(node: Node3D, delta: float, target: Vector3) -> void:
+	node.set_meta("face_prev", node.position)
+	var flat := target - node.position
+	flat.y = 0.0
+	if flat.length() < 0.2:
+		return
+	var want := atan2(flat.x, flat.z)
 	node.rotation.y = lerp_angle(node.rotation.y, want, clampf(TURN_RATE * delta, 0.0, 1.0))
 
 func _sync_pay_coin(actor: Node3D, c: Dictionary) -> void:

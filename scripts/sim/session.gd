@@ -844,11 +844,12 @@ func _retarget_display(id: String) -> void:
 		if str(task.get("dst", "")) != "loc:" + id and str(task.get("loc", "")) != "loc:" + id:
 			continue
 		var old: Vector3 = task["shelf_pos"]
-		task["shelf_pos"] = piece["pos"]
+		var stand := shop_front(piece)
+		task["shelf_pos"] = stand
 		w["task"] = task
 		var dest: Vector3 = w.get("dest", Vector3.ZERO)
-		if dest.distance_to(old) < 0.75:
-			w["dest"] = piece["pos"]
+		if dest.distance_to(old) < 0.75 or _point_in_display(piece, dest, 0.0):
+			w["dest"] = stand
 			w["path"] = []
 
 func undo() -> bool:
@@ -1560,6 +1561,7 @@ func _tick_workers(dt: float) -> void:
 
 func _step_worker(w: Dictionary, dt: float) -> void:
 	_push_out_of_chest(w)
+	_push_out_of_shelf(w)
 	var phase := str(w["phase"])
 	if phase == "stuck":
 		w["stuck_t"] = float(w["stuck_t"]) + dt
@@ -2122,7 +2124,7 @@ func _try_restock(w: Dictionary) -> bool:
 			continue
 		w["phase"] = "goto"
 		w["job"] = "restock"
-		w["task"] = {"kind": "pickup", "src": "loc:" + str(src["id"]), "dst": "loc:" + str(piece["id"]), "item": want, "qty": room, "next": "shelf", "shelf_pos": piece["pos"], "shelf_area": str(piece["area"]), "shelf_floor": int(piece["floor"])}
+		w["task"] = {"kind": "pickup", "src": "loc:" + str(src["id"]), "dst": "loc:" + str(piece["id"]), "item": want, "qty": room, "next": "shelf", "shelf_pos": shop_front(piece), "shelf_area": str(piece["area"]), "shelf_floor": int(piece["floor"])}
 		w["dest"] = src["pos"]
 		w["dest_area"] = str(src["area"])
 		w["dest_floor"] = int(src["floor"])
@@ -2239,14 +2241,15 @@ func _try_box_restock(w: Dictionary) -> bool:
 func _walk_box_to_shelf(w: Dictionary, box: Dictionary, piece: Dictionary) -> void:
 	w["phase"] = "goto"
 	w["job"] = "restock"
+	var stand := shop_front(piece)
 	w["task"] = {
 		"kind": "stock_box",
 		"box_id": str(box["id"]),
 		"shelf_id": str(piece["id"]),
-		"shelf_pos": piece["pos"],
+		"shelf_pos": stand,
 		"dst": "loc:" + str(piece["id"]),
 	}
-	w["dest"] = piece["pos"]
+	w["dest"] = stand
 	w["dest_area"] = str(piece["area"])
 	w["dest_floor"] = int(piece["floor"])
 	w["path"] = []
@@ -2713,6 +2716,79 @@ func _slide_off_chests(area: String, from: Vector3, to: Vector3) -> Vector3:
 		return along_z
 	return from
 
+func _point_in_display(piece: Dictionary, pos: Vector3, margin: float) -> bool:
+	return _segment_in_display(piece, pos, pos, margin)
+
+func _display_holding(area: String, pos: Vector3, margin: float) -> Dictionary:
+	for piece in pieces:
+		if str(piece.get("area", "")) != area or not piece.has("display"):
+			continue
+		if _point_in_display(piece, pos, margin):
+			return piece
+	return {}
+
+func _segment_hits_display(area: String, a: Vector3, b: Vector3, margin: float) -> bool:
+	for piece in pieces:
+		if str(piece.get("area", "")) != area or not piece.has("display"):
+			continue
+		if _segment_in_display(piece, a, b, margin):
+			return true
+	return false
+
+func _segment_in_display(piece: Dictionary, a: Vector3, b: Vector3, margin: float) -> bool:
+	var yaw := float(piece.get("rot", 0)) * PI * 0.5
+	var origin: Vector3 = piece["pos"]
+	var la: Vector3 = Basis(Vector3.UP, -yaw) * (a - origin)
+	var lb: Vector3 = Basis(Vector3.UP, -yaw) * (b - origin)
+	var hx := float(piece.get("w", 1.0)) * 0.5 + margin
+	var hz := float(piece.get("d", 0.5)) * 0.5 + margin
+	return _seg_hits_box(la.x, la.z, lb.x, lb.z, hx, hz)
+
+func _seg_hits_box(x0: float, z0: float, x1: float, z1: float, hx: float, hz: float) -> bool:
+	var dx := x1 - x0
+	var dz := z1 - z0
+	var t0 := 0.0
+	var t1 := 1.0
+	var ps: Array = [-dx, dx, -dz, dz]
+	var qs: Array = [x0 + hx, hx - x0, z0 + hz, hz - z0]
+	for i in 4:
+		var p: float = ps[i]
+		var q: float = qs[i]
+		if absf(p) < 0.0000001:
+			if q < 0.0:
+				return false
+		else:
+			var t := q / p
+			if p < 0.0:
+				if t > t1:
+					return false
+				if t > t0:
+					t0 = t
+			else:
+				if t < t0:
+					return false
+				if t < t1:
+					t1 = t
+	return t0 <= t1
+
+func _push_out_of_shelf(w: Dictionary) -> void:
+	var hit := _display_holding(str(w.get("area", "")), w["pos"], 0.0)
+	if hit.is_empty():
+		return
+	w["pos"] = shop_front(hit)
+	w["path"] = []
+
+func _slide_off_displays(area: String, from: Vector3, to: Vector3) -> Vector3:
+	if not _segment_hits_display(area, from, to, 0.0):
+		return to
+	var along_x := Vector3(to.x, from.y, from.z)
+	if along_x.distance_to(from) > 0.001 and not _segment_hits_display(area, from, along_x, 0.0):
+		return along_x
+	var along_z := Vector3(from.x, from.y, to.z)
+	if along_z.distance_to(from) > 0.001 and not _segment_hits_display(area, from, along_z, 0.0):
+		return along_z
+	return from
+
 func _move_toward(w: Dictionary, dest: Vector3, floor: int, dt: float) -> bool:
 	var from_pos: Vector3 = w["pos"]
 	var arrived := _move_along(w, dest, floor, dt)
@@ -2735,10 +2811,18 @@ func _move_along(w: Dictionary, dest: Vector3, floor: int, dt: float) -> bool:
 	var inside := _storage_hit(area, dest, -0.02)
 	if not inside.is_empty():
 		dest = chest_spot(inside)
-	if w["pos"].distance_to(dest) < 1.15 and int(w["floor"]) == floor and str(w["area"]) == str(w["dest_area"]):
+		w["dest"] = dest
+	var rack := _display_holding(area, dest, 0.0)
+	if not rack.is_empty():
+		dest = shop_front(rack)
+		w["dest"] = dest
+	var same := int(w["floor"]) == floor and str(w["area"]) == str(w["dest_area"])
+	var clear := not _segment_hits_display(area, w["pos"], dest, 0.0)
+	if w["pos"].distance_to(dest) < 1.15 and same and clear:
 		w["pos"] = dest
 		w["floor"] = floor
 		_push_out_of_chest(w)
+		_push_out_of_shelf(w)
 		return true
 	var path: Array = w["path"]
 	if path.is_empty():
@@ -2771,7 +2855,8 @@ func _move_along(w: Dictionary, dest: Vector3, floor: int, dt: float) -> bool:
 		w["path_i"] = idx + 1
 	else:
 		next = (w["pos"] as Vector3) + delta.normalized() * step
-	w["pos"] = _slide_off_chests(area, w["pos"], next)
+	var stepped := _slide_off_chests(area, w["pos"], next)
+	w["pos"] = _slide_off_displays(area, w["pos"], stepped)
 	if w["pos"].distance_to(w["last_pos"]) > 0.2:
 		w["last_pos"] = w["pos"]
 		w["progress_t"] = 0.0
