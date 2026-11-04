@@ -32,6 +32,8 @@ func texture_for(job: String) -> ImageTexture:
 			_cart(img)
 		"craft":
 			_hammer(img)
+		"maker":
+			_saw(img)
 		"research":
 			_book(img)
 		_:
@@ -117,6 +119,12 @@ func _cart(img: Image) -> void:
 	_line(img, Vector2(44, 26), Vector2(52, 18), 3.0, Color(0.55, 0.38, 0.2))
 	_disc(img, 21, 42, 5, Color(0.3, 0.3, 0.32))
 	_disc(img, 37, 42, 5, Color(0.3, 0.3, 0.32))
+
+func _saw(img: Image) -> void:
+	_line(img, Vector2(18, 46), Vector2(30, 30), 4.0, Color(0.62, 0.42, 0.22))
+	_poly(img, PackedVector2Array([Vector2(28, 32), Vector2(50, 14), Vector2(46, 22), Vector2(30, 38)]), Color(0.78, 0.8, 0.84))
+	for i in 5:
+		_rect(img, 34 + i * 3, 18 + i * 2, 2, 4, Color(0.45, 0.48, 0.52))
 
 func _hammer(img: Image) -> void:
 	_line(img, Vector2(22, 48), Vector2(38, 24), 4.0, Color(0.62, 0.42, 0.22))

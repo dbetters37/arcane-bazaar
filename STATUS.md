@@ -1,6 +1,8 @@
 # Status
 
-Updated 4 Nov 2026, 12:34 AM Eastern. Download: [ShamanShop-1.3.3.apk](https://gofile.io/d/yjJTHmWC) (353,360,854 bytes, SHA-256 `1012a6cdcdde5211a82842e8b0d8296323b9ced19cc1a309bf98215b07664fcb`, MD5 `ca6f34d5aa6e68e29a1149f94a44e0a4`). Package `com.shamanshop.meadow`, version 1.3.3 (code 106). The gold line shows `v1.3.3` when this build is the one running. New: every spirit walks another 40 percent slower. The shaman's pace is unchanged. The web build at the browser link is rebuilt to match.
+Updated 4 Nov 2026, 12:57 AM Eastern. Download: [ShamanShop-1.3.4.apk](https://gofile.io/d/KWRJ9Yqs) (353,394,458 bytes, SHA-256 `71cce3334d71ba61c2c2415cf0fa15a68296720818e47d32b5367db069b5e6fa`, MD5 `dbb80e5a009947eacdeb814e6991fd97`). Package `com.shamanshop.meadow`, version 1.3.4 (code 107). The gold line shows `v1.3.4` when this build is the one running. New: a workshop on the street side of the kitchen, with a door beside the kitchen door, a crafting table, and a bench. The web build at the browser link is rebuilt to match.
+
+1.3.4: The workshop sits between the house and the sidewalk, south of the kitchen. Its door opens into the shop just south of the kitchen door and starts open. A spirit assigned to the crafting table works there the way a cook works the stove. The bench holds ingredients the way the prep counter does, and a hauler fills it. Finished goods stack in boxes by the craft door. The stove still cooks Healing Potion, Marsh Salve, Bramble Pie, Forest Stew, and Pumpkin Bread. The table makes the other eleven goods the shop sells, from ingredients already in the game. Older saves grow the room when they load.
 
 1.3.3: Every spirit walks another 40 percent slower. That is a 40 percent cut, then 10 percent, then another 40 percent, so a new spirit moves at about a third of the original pace. The Speed skill still brings that back. The shaman still walks at 4.158 meters per second.
 

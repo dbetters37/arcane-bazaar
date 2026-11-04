@@ -41,6 +41,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_chest_restocker(session_script)
 	_foraging(session_script)
 	_kitchen_cooking(session_script)
+	_craft_room(session_script)
 	_shop_corners(session_script)
 	_prep_counter(session_script)
 	_board_refusal(session_script)
@@ -2257,6 +2258,7 @@ func _unlocks(session_script) -> void:
 	expect(seed_list.size() == shop.crop_ids().size() and seed_list[0] == "herb" and shop.catalog_seeds() == seed_list, "the seeds list shows every seed in unlock order and does not reshuffle (%s)" % str(seed_list))
 	shop.shop_level = 1
 	expect(shop.cook_recipes() == ["healing_potion"] or (shop.cook_recipes().size() <= 2 and not shop.cook_recipes().has("wooden_charm")), "the stove only offers unlocked goods (%s)" % str(shop.cook_recipes()))
+	expect(shop.craft_recipes() == ["blossom_wreath"], "the crafting table starts with the blossom wreath (%s)" % str(shop.craft_recipes()))
 	expect(not shop.forage_products().has("wooden_charm"), "gatherers only gather for unlocked goods")
 	var refused: Dictionary = shop.order_stock_boxes("wooden_charm", 1)
 	expect(not bool(refused["ok"]) and str(refused["error"]).contains("level 2"), "a locked good can't be ordered and says when it unlocks")
@@ -2529,7 +2531,9 @@ func _expect_shop_corners(shop, label: String) -> void:
 			past_back = true
 		if r.position.x < -8.24:
 			past_west = true
-		if r.end.x > 8.24 and r.position.y < -4.0:
+		# The shop's own east wall, near x = 8, must stop on that line. The workshop's outer wall is farther east.
+		var mid_x := (r.position.x + r.end.x) * 0.5
+		if absf(mid_x - 8.0) < 0.55 and r.end.x > 8.24 and r.position.y < -4.0:
 			past_east = true
 	expect(not past_front, "%s stops the front corners on the front wall" % label)
 	expect(not past_back, "%s stops the back corner on the back wall" % label)
@@ -2587,13 +2591,13 @@ func _kitchen_cooking(session_script) -> void:
 	var sid := str(stove["id"])
 	var route: Dictionary = shop.nav_for("shop").find_path(Vector3(4, 0, 1), shop._stove_spot(stove), 0, 0)
 	expect(bool(route["ok"]) and route["path"].size() < 16, "the kitchen is a short walk through the doorway (%d steps)" % route["path"].size())
-	var outside: Dictionary = shop.nav_for("shop").find_path(Vector3(4, 0, 1), Vector3(12, 0, -2), 0, 0)
-	expect(not bool(outside["ok"]) or outside["path"].size() > 16, "the kitchen walls keep the room closed off from the street")
+	var outside: Dictionary = shop.nav_for("shop").find_path(Vector3(4, 0, 1), Vector3(12, 0, -8), 0, 0)
+	expect(not bool(outside["ok"]) or outside["path"].size() > 16, "the walls keep the workshop closed off from the street")
 	var all_ready := true
 	for product in shop.cook_recipes():
 		if not shop.cook_ready(str(product)):
 			all_ready = false
-	expect(shop.cook_recipes().size() == 16 and all_ready, "every good is a recipe the stove can make")
+	expect(shop.cook_recipes().size() == 5 and shop.craft_recipes().size() == 11 and all_ready, "the stove cooks the food and medicine, and the crafting table makes the other eleven")
 	expect(not bool(shop.set_stove_recipe(sid, "plank").get("ok", true)), "something that is not a recipe cannot be set")
 	shop.ledger.add(loc, "herb", 6)
 	shop.ledger.add(loc, "wildflower", 6)
@@ -2695,6 +2699,140 @@ func _kitchen_cooking(session_script) -> void:
 	foraged.assign_cook(str(fw["id"]), str(foraged.stoves()[0]["id"]))
 	foraged.dismiss_cook(str(fw["id"]))
 	expect(str(fw["role"]) == "shopkeep" and not fw.has("forage"), "a gatherer moved to the stove and dismissed returns to its first job")
+
+func _craft_room(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.shop_level = 30
+	var tables: Array = shop.craft_tables()
+	expect(tables.size() == 1 and shop.in_craft(tables[0]["pos"]) and not shop.in_kitchen(tables[0]["pos"]), "a new shop has a crafting table between the kitchen and the sidewalk")
+	var bench: Dictionary = shop.craft_bench()
+	expect(not bench.is_empty() and str(bench["name"]) == "Craft bench" and shop.in_craft(bench["pos"]), "the workshop bench holds ingredients the way the prep counter does")
+	expect(shop.ledger.free_space(shop.bench_loc(bench)) == shop.PREP_CAP, "the bench holds a counter's worth of ingredients")
+	var craft_door: Dictionary = {}
+	var doorway_wall := false
+	var craft_floor := 0
+	for piece in shop.pieces:
+		var at: Vector3 = piece["pos"]
+		if str(piece["kind"]) == "door" and str(piece.get("name", "")) == "Craft door":
+			craft_door = piece
+		if str(piece["kind"]) == "wall" and absf(at.x - 8.0) < 0.2 and at.z > -2.7 and at.z < -1.3:
+			doorway_wall = true
+		if str(piece["kind"]) == "floor" and shop.in_craft(at):
+			craft_floor += 1
+	expect(not craft_door.is_empty() and bool(craft_door.get("open", false)) and not doorway_wall, "a door stands open beside the kitchen door")
+	if not craft_door.is_empty():
+		var dp: Vector3 = craft_door["pos"]
+		expect(absf(dp.x - 8.0) < 0.35 and absf(dp.z + 2.0) < 0.2, "the craft door is the next opening south of the kitchen doorway")
+	expect(craft_floor == 12, "the workshop has its own floor (%d)" % craft_floor)
+	var front: Dictionary = shop.get_piece(shop.front_door_id)
+	expect(not front.is_empty() and absf((front["pos"] as Vector3).x) < 0.2 and absf((front["pos"] as Vector3).z + 6.0) < 0.4, "the front door stays the shop's front door")
+	var table: Dictionary = tables[0]
+	var route: Dictionary = shop.nav_for("shop").find_path(Vector3(4, 0, 1), shop._table_spot(table), 0, 0)
+	expect(bool(route["ok"]) and route["path"].size() < 18, "the workshop is a short walk through its door (%d steps)" % route["path"].size())
+	var street: Dictionary = shop.nav_for("shop").find_path(Vector3(10, 0, -3), Vector3(12, 0, -8), 0, 0)
+	expect(not bool(street["ok"]) or street["path"].size() > 16, "the workshop's street wall keeps the sidewalk out")
+	var covered := {}
+	for key in shop.COOKED_GOODS:
+		covered[str(key)] = "cook"
+	for key in shop.CRAFTED_GOODS:
+		covered[str(key)] = "craft"
+	var missing: Array = []
+	for key in shop.content.get("cooking", {}).keys():
+		if not covered.has(str(key)):
+			missing.append(str(key))
+	expect(missing.is_empty() and shop.COOKED_GOODS.size() + shop.CRAFTED_GOODS.size() == shop.content["cooking"].size(), "every sale good is cooked or crafted (%s)" % str(missing))
+	var need: Dictionary = shop.product_ingredients("wooden_charm")
+	var known := true
+	for item in need.keys():
+		if not shop.content["items"].has(str(item)):
+			known = false
+	expect(need.size() == 2 and known and not shop.catalog_kinds().has("craft_table") and not shop.catalog_kinds().has("craft_bench"), "charm ingredients are already in the game, and the table is not something you order")
+	var chest := _shop_chest(shop)
+	var loc := "loc:" + chest
+	shop.ledger.add(loc, "wood", 4)
+	shop.ledger.add(loc, "willow_bark", 4)
+	shop.get_piece(shop.shelf_id)["display"]["item"] = "healing_potion"
+	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
+	var wid := str(w["id"])
+	var tid := str(table["id"])
+	expect(bool(shop.set_craft_recipe(tid, "wooden_charm", 4).get("ok", false)), "the table can be set to wooden charms")
+	expect(bool(shop.assign_maker(wid, tid).get("ok", false)) and str(w["role"]) == "maker" and str(shop.table_maker(tid).get("id", "")) == wid, "a spirit can be assigned to the crafting table")
+	var saw_making := false
+	var made_inside := true
+	for _i in 2500:
+		shop.tick(0.2)
+		if str(w["phase"]) == "make":
+			saw_making = true
+			if not shop.in_craft(w["pos"]) or not shop.table_busy(tid):
+				made_inside = false
+		if shop.craft_stock("wooden_charm") >= 4 and shop.ledger.total("carry:" + wid) == 0:
+			break
+	expect(saw_making and made_inside, "the spirit works at the crafting table")
+	expect(shop.craft_pack_box_count("wooden_charm") == 4 and shop.chest_count("wood") == 0 and shop.chest_count("willow_bark") == 0, "four charms are boxed by the craft door (%d boxed, %d wood, %d bark)" % [shop.craft_pack_box_count("wooden_charm"), shop.chest_count("wood"), shop.chest_count("willow_bark")])
+	expect(shop.pack_box_count("wooden_charm") == 0, "crafted goods do not stack in the kitchen")
+	expect(int(table["craft"]["made"]) == 4 and int(w["make"]["made"]) == 4, "the table and the spirit count what they made")
+	var save_path := "user://craft_test.json"
+	expect(shop.save_to(save_path), "a game with a maker saves")
+	var back = session_script.new()
+	back.load_from(save_path)
+	expect(back.craft_tables().size() == 1 and str(back.get_worker(wid).get("role", "")) == "maker", "the workshop and its maker survive a save")
+	expect(bool(back.dismiss_maker(wid).get("ok", false)) and str(back.get_worker(wid)["role"]) == "shopkeep", "a dismissed maker goes back to the counter")
+	var old: Dictionary = shop.to_dict()
+	old.erase("craft_built")
+	var kept: Array = []
+	for row in old["pieces"]:
+		var kind := str(row["kind"])
+		if kind == "craft_table" or kind == "craft_bench":
+			continue
+		if kind == "door" and str(row.get("name", "")) == "Craft door":
+			continue
+		kept.append(row)
+	old["pieces"] = kept
+	var f := FileAccess.open("user://craft_old.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var older = session_script.new()
+	older.load_from("user://craft_old.json")
+	expect(older.craft_tables().size() == 1 and not older.craft_bench().is_empty(), "a save from before the workshop gets one when it loads")
+	var hauled = session_script.new()
+	hauled.new_game("kitsune")
+	hauled.shop_level = 30
+	var hb: Dictionary = hauled.craft_bench()
+	var hloc: String = hauled.bench_loc(hb)
+	var hchest := _shop_chest(hauled)
+	hauled.ledger.add("loc:" + hchest, "wood", 2)
+	hauled.ledger.add("loc:" + hchest, "willow_bark", 2)
+	var maker: Dictionary = hauled.get_worker_by_spirit("kitsune")
+	var hauler: Dictionary = hauled._add_worker("oni", "shop", Vector3(6, 0, 2))
+	var hid := str(hauled.craft_tables()[0]["id"])
+	hauled.set_craft_recipe(hid, "wooden_charm", 2)
+	expect(bool(hauled.set_spirit_job(str(maker["id"]), "maker").get("ok", false)), "the workshop job takes the table")
+	expect(bool(hauled.set_spirit_job(str(hauler["id"]), "haul").get("ok", false)), "a hauler can supply the bench")
+	var hauled_to_bench := false
+	var maker_at_chest := false
+	var maker_took_bench := false
+	for _j in 2500:
+		hauled.tick(0.2)
+		var htask: Dictionary = hauler.get("task", {})
+		if str(htask.get("kind", "")) == "pickup" and str(htask.get("dst", "")) == hloc:
+			hauled_to_bench = true
+		var mkind := str(maker.get("task", {}).get("kind", ""))
+		if mkind == "fetch_craft":
+			maker_at_chest = true
+		if mkind == "fetch_bench":
+			maker_took_bench = true
+		if hauled.craft_pack_box_count("wooden_charm") >= 2 and hauled.ledger.total("carry:" + str(maker["id"])) == 0:
+			break
+	expect(hauled_to_bench and maker_took_bench and not maker_at_chest, "with a hauler the maker takes ingredients from the bench")
+	expect(hauled.craft_pack_box_count("wooden_charm") == 2, "the bench's ingredients become boxed charms (%d)" % hauled.craft_pack_box_count("wooden_charm"))
+	var shut: Dictionary = {}
+	for piece2 in hauled.pieces:
+		if str(piece2.get("name", "")) == "Craft door":
+			shut = piece2
+	if not shut.is_empty() and bool(shut.get("open", false)):
+		hauled.use_door_id(str(shut["id"]))
+	expect(not shut.is_empty() and not bool(shut.get("open", false)), "the craft door can be closed")
 
 func _board_refusal(session_script) -> void:
 	var shop = session_script.new()
@@ -3122,17 +3260,18 @@ func _recipe_tiers(session_script) -> void:
 	expect(pairs.size() == 6, "cross-skill goods remain for the four separate gathering skills (%d)" % pairs.size())
 	expect(shop.product_ingredients("iron_blade").has("wood") and shop.product_ingredients("iron_blade").has("iron_ore"), "an iron blade is a wooden hilt and an iron blade")
 	var chest := _shop_chest(shop)
-	shop.ledger.add("loc:" + chest, "wood", 2)
-	shop.ledger.add("loc:" + chest, "iron_ore", 2)
-	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
-	var sid := str(shop.stoves()[0]["id"])
-	expect(bool(shop.set_stove_recipe(sid, "iron_blade").get("ok", false)), "the stove can be set to forge an iron blade")
-	shop.assign_cook(str(w["id"]), sid)
-	for _i in 2500:
+	var blade_loc := "loc:" + chest
+	shop.ledger.add(blade_loc, "wood", 2)
+	shop.ledger.add(blade_loc, "iron_ore", 2)
+	var smith: Dictionary = shop.get_worker_by_spirit("kitsune")
+	var blade_table := str(shop.craft_tables()[0]["id"])
+	expect(bool(shop.set_craft_recipe(blade_table, "iron_blade").get("ok", false)), "the crafting table can be set to forge an iron blade")
+	shop.assign_maker(str(smith["id"]), blade_table)
+	for _blade in 2500:
 		shop.tick(0.2)
-		if shop.cook_stock("iron_blade") >= 2 and shop.ledger.total("carry:" + str(w["id"])) == 0:
+		if shop.craft_stock("iron_blade") >= 2 and shop.ledger.total("carry:" + str(smith["id"])) == 0:
 			break
-	expect(shop.pack_box_count("iron_blade") == 2 and shop.chest_count("wood") == 0 and shop.chest_count("iron_ore") == 0, "two wood and two iron ore become two iron blades")
+	expect(shop.craft_pack_box_count("iron_blade") == 2 and shop.chest_count("wood") == 0 and shop.chest_count("iron_ore") == 0, "two wood and two iron ore become two iron blades")
 	var rocks := 0
 	for plant in shop.plants:
 		if shop.skill_for_item(str(plant["item"])) == "mining":

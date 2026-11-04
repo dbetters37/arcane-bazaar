@@ -14,6 +14,7 @@ const FACADE_Z := -18.7
 const STREET_X := 22.0
 const SHOP_ROOM := Rect2(-8.0, -6.0, 16.0, 14.0)
 const KITCHEN_ROOM := Rect2(8.0, 0.0, 8.0, 8.0)
+const CRAFT_ROOM := Rect2(8.0, -6.0, 8.0, 6.0)
 const TORCH_GAP := 4.2
 
 const HOUSES := [
@@ -88,10 +89,15 @@ func timber_mat() -> StandardMaterial3D:
 func floor_mat(at: Vector3) -> StandardMaterial3D:
 	if in_kitchen(at):
 		return surface("flagstone_old", 3.0, Color(0.95, 0.93, 0.9), 0.85)
+	if in_craft(at):
+		return surface("timber_old", 2.2, Color(0.86, 0.7, 0.48), 0.72)
 	return surface("hardwood_old", 2.6, Color(1.0, 0.96, 0.92), 0.7)
 
 func in_kitchen(at: Vector3) -> bool:
 	return at.x > KITCHEN_ROOM.position.x + 0.05 and at.x < KITCHEN_ROOM.end.x and at.z > KITCHEN_ROOM.position.y and at.z < KITCHEN_ROOM.end.y
+
+func in_craft(at: Vector3) -> bool:
+	return at.x > CRAFT_ROOM.position.x + 0.05 and at.x < CRAFT_ROOM.end.x and at.z > CRAFT_ROOM.position.y and at.z < CRAFT_ROOM.end.y
 
 func outdoors(at: Vector3) -> bool:
 	return at.z < SHOP_ROOM.position.y - 0.1
@@ -131,6 +137,7 @@ func build(shop: Node3D) -> void:
 	# Under the floor tiles, so the strip along each wall is boards too, not street.
 	_plane(root, SHOP_ROOM.size, Vector3(SHOP_ROOM.get_center().x, floor_y, SHOP_ROOM.get_center().y), surface("hardwood_old", 2.6, Color(1.0, 0.96, 0.92), 0.7))
 	_plane(root, KITCHEN_ROOM.size, Vector3(KITCHEN_ROOM.get_center().x, floor_y + 0.001, KITCHEN_ROOM.get_center().y), surface("flagstone_old", 3.0, Color(0.95, 0.93, 0.9), 0.85))
+	_plane(root, CRAFT_ROOM.size, Vector3(CRAFT_ROOM.get_center().x, floor_y + 0.001, CRAFT_ROOM.get_center().y), surface("timber_old", 2.2, Color(0.86, 0.7, 0.48), 0.72))
 	_street(root)
 	_houses(root)
 	_rain(root)

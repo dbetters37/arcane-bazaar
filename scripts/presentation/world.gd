@@ -763,6 +763,14 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		mesh.visible = false
 		_build_stove(root, piece)
 		showed_holder = true
+	elif kind == "craft_table":
+		mesh.visible = false
+		_build_craft_table(root, piece)
+		showed_holder = true
+	elif kind == "craft_bench":
+		mesh.visible = false
+		_build_craft_bench(root, piece)
+		showed_holder = true
 	elif kind == "wall" and str(piece["area"]) == "shop":
 		mesh.visible = false
 		dressing.build_wall(root, piece)
@@ -811,7 +819,7 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		_add_stock(root, piece)
 	if kind == "light" and str(piece["area"]) == "shop":
 		dressing.lamp_glow(root)
-	if piece.has("prep"):
+	if piece.has("prep") or piece.has("bench"):
 		_add_prep_goods(root, piece)
 	if bool(piece.get("blocks", false)):
 		if bool(piece.get("passage", false)):
@@ -2188,6 +2196,98 @@ func _build_stove(root: Node3D, piece: Dictionary) -> void:
 	root.add_child(pipe)
 	stove_glow[str(piece["id"])] = glows
 
+func _build_craft_table(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var d := float(piece["d"])
+	var h := float(piece["h"])
+	var timber := StandardMaterial3D.new()
+	timber.albedo_color = Color(0.45, 0.28, 0.16)
+	timber.roughness = 0.78
+	var plank := StandardMaterial3D.new()
+	plank.albedo_color = Color(0.62, 0.42, 0.24)
+	plank.roughness = 0.7
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.28, 0.28, 0.3)
+	iron.metallic = 0.65
+	iron.roughness = 0.4
+	for corner in [Vector3(-w * 0.38, h * 0.38, -d * 0.32), Vector3(w * 0.38, h * 0.38, -d * 0.32), Vector3(-w * 0.38, h * 0.38, d * 0.32), Vector3(w * 0.38, h * 0.38, d * 0.32)]:
+		_stove_box(root, Vector3(0.1, h * 0.76, 0.1), corner, timber)
+	_stove_box(root, Vector3(w, 0.1, d), Vector3(0, h - 0.05, 0), plank)
+	_stove_box(root, Vector3(w * 0.92, 0.04, d * 0.55), Vector3(0, h * 0.62, 0), timber)
+	# A vise on the right end, so the table reads as a place to work rather than a counter.
+	_stove_box(root, Vector3(0.16, 0.1, d * 0.42), Vector3(w * 0.42, h + 0.05, 0), iron)
+	_stove_box(root, Vector3(0.06, 0.16, d * 0.28), Vector3(w * 0.5, h + 0.12, 0), iron)
+	var screw := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.04
+	sm.bottom_radius = 0.04
+	sm.height = 0.22
+	screw.mesh = sm
+	screw.rotation.z = PI * 0.5
+	screw.position = Vector3(w * 0.42, h + 0.14, 0)
+	screw.material_override = iron
+	root.add_child(screw)
+	var handle := MeshInstance3D.new()
+	var hm := CylinderMesh.new()
+	hm.top_radius = 0.025
+	hm.bottom_radius = 0.025
+	hm.height = 0.28
+	handle.mesh = hm
+	handle.rotation.x = PI * 0.5
+	handle.position = Vector3(w * 0.28, h + 0.16, 0)
+	var oak := StandardMaterial3D.new()
+	oak.albedo_color = Color(0.72, 0.5, 0.28)
+	handle.material_override = oak
+	root.add_child(handle)
+	# A mallet and a curled shaving on the top.
+	var mallet := MeshInstance3D.new()
+	var mm := CylinderMesh.new()
+	mm.top_radius = 0.07
+	mm.bottom_radius = 0.07
+	mm.height = 0.16
+	mallet.mesh = mm
+	mallet.rotation.z = PI * 0.5
+	mallet.position = Vector3(-w * 0.18, h + 0.08, d * 0.12)
+	mallet.material_override = timber
+	root.add_child(mallet)
+	_stove_box(root, Vector3(0.28, 0.03, 0.03), Vector3(-w * 0.18, h + 0.04, -0.02), oak)
+	var lamp := _glow_mat(Color(1.0, 0.72, 0.32))
+	_stove_box(root, Vector3(0.08, 0.08, 0.08), Vector3(-w * 0.34, h + 0.08, -d * 0.2), lamp)
+	if not stove_glow.has(str(piece["id"])):
+		stove_glow[str(piece["id"])] = []
+	stove_glow[str(piece["id"])].append(lamp)
+
+func _build_craft_bench(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var d := float(piece["d"])
+	var h := float(piece["h"])
+	var timber := StandardMaterial3D.new()
+	timber.albedo_color = Color(0.4, 0.26, 0.15)
+	timber.roughness = 0.8
+	var seat := StandardMaterial3D.new()
+	seat.albedo_color = Color(0.58, 0.4, 0.22)
+	seat.roughness = 0.68
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color(0.35, 0.28, 0.2)
+	cloth.roughness = 0.9
+	for corner in [Vector3(-w * 0.4, h * 0.36, -d * 0.28), Vector3(w * 0.4, h * 0.36, -d * 0.28), Vector3(-w * 0.4, h * 0.36, d * 0.28), Vector3(w * 0.4, h * 0.36, d * 0.28)]:
+		_stove_box(root, Vector3(0.08, h * 0.72, 0.08), corner, timber)
+	_stove_box(root, Vector3(w, 0.08, d), Vector3(0, h - 0.04, 0), seat)
+	_stove_box(root, Vector3(w * 0.86, h * 0.28, 0.06), Vector3(0, h + h * 0.1, d * 0.28), timber)
+	# A tray of parts, the bench's job the way the prep counter holds ingredients.
+	_stove_box(root, Vector3(w * 0.34, 0.04, d * 0.46), Vector3(-w * 0.22, h + 0.02, 0), cloth)
+	var bowl := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.1
+	bm.bottom_radius = 0.07
+	bm.height = 0.06
+	bowl.mesh = bm
+	bowl.position = Vector3(w * 0.22, h + 0.05, 0)
+	var clay := StandardMaterial3D.new()
+	clay.albedo_color = Color(0.55, 0.32, 0.2)
+	bowl.material_override = clay
+	root.add_child(bowl)
+
 func _stove_box(root: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -2207,7 +2307,7 @@ func _glow_mat(col: Color) -> StandardMaterial3D:
 
 func _pulse_stoves() -> void:
 	for id in stove_glow.keys():
-		var busy: bool = session.stove_busy(str(id))
+		var busy: bool = session.stove_busy(str(id)) or session.table_busy(str(id))
 		var energy := 0.04
 		if busy:
 			energy = 1.1 + 0.45 * sin(Time.get_ticks_msec() / 160.0 + float(absi(str(id).hash()) % 7))
@@ -3205,6 +3305,10 @@ func _use_interact() -> void:
 		if str(stove["area"]) == session.view_area and here.distance_to(stove["pos"]) < 1.9 and session.carried_box == "":
 			hud.open_stove(str(stove["id"]))
 			return
+	for table in session.craft_tables():
+		if str(table["area"]) == session.view_area and here.distance_to(table["pos"]) < 1.9 and session.carried_box == "":
+			hud.open_craft(str(table["id"]))
+			return
 	var chest: Dictionary = session.nearest_storage(here, session.view_area, 2.2)
 	if not chest.is_empty():
 		var rack: Dictionary = session.nearest_display(here, session.view_area, 2.4)
@@ -3647,6 +3751,9 @@ func _resolve_pick(pick: Dictionary, ground: Vector3) -> void:
 	if kind == "stove":
 		hud.open_stove(str(pick["piece"]["id"]))
 		return
+	if kind == "craft":
+		hud.open_craft(str(pick["piece"]["id"]))
+		return
 	if kind == "farm":
 		var carrying: Dictionary = session.get_delivery(session.carried_box) if session.carried_box != "" else {}
 		if carrying.is_empty() or str(carrying.get("kind", "")) == "stock":
@@ -3726,6 +3833,8 @@ func _pick_along(origin: Vector3, dir: Vector3) -> Dictionary:
 			tag = "storage"
 		elif piece.has("stove"):
 			tag = "stove"
+		elif piece.has("craft"):
+			tag = "craft"
 		elif piece.has("plot") or piece.has("compost"):
 			tag = "farm"
 		else:

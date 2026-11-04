@@ -88,6 +88,12 @@ var stove_id := ""
 var stove_sig := ""
 var stove_status: Label
 var stove_rows := {}
+var craft_panel: Panel
+var craft_box: VBoxContainer
+var craft_id := ""
+var craft_sig := ""
+var craft_status: Label
+var craft_rows := {}
 var farm_panel: Panel
 var farm_box: VBoxContainer
 var farm_id := ""
@@ -137,6 +143,7 @@ func setup(owner) -> void:
 	_gather_panel()
 	_board_panel()
 	_stove_panel()
+	_craft_panel()
 	_farm_panel()
 	_profile_panel()
 	_menu_scrim()
@@ -175,6 +182,7 @@ func _bar() -> void:
 	row.add_child(_small("Order", func() -> void: _toggle_catalog()))
 	row.add_child(_small("Gather", func() -> void: toggle_gather()))
 	row.add_child(_small("Kitchen", func() -> void: toggle_kitchen()))
+	row.add_child(_small("Craft", func() -> void: toggle_craft()))
 	row.add_child(_small("Spirits", func() -> void: toggle_profiles()))
 	row.add_child(_small("Ledger", func() -> void: _toggle_book()))
 	board_button = _small("Board", func() -> void: toggle_board())
@@ -598,6 +606,7 @@ func toggle_gather() -> void:
 		notebook.visible = false
 		close_storage()
 		close_stove()
+		close_craft()
 		close_farm()
 		close_profiles()
 		close_shelf_numbers()
@@ -825,6 +834,7 @@ func toggle_kitchen() -> void:
 	open_stove(str(all[0]["id"]))
 
 func open_stove(id: String) -> void:
+	close_craft()
 	close_farm()
 	close_profiles()
 	catalog.visible = false
@@ -1007,6 +1017,226 @@ func _dismiss_stove_cook(wid: String) -> void:
 	gather_sig = ""
 	refresh_stove()
 
+func _craft_panel() -> void:
+	craft_panel = Panel.new()
+	craft_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	craft_panel.offset_left = 24 + MoveStick.WIDE + 16
+	craft_panel.offset_top = 92
+	craft_panel.offset_right = -16
+	craft_panel.offset_bottom = -116
+	craft_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.12, 0.09, 0.07, 1)
+	style.set_corner_radius_all(8)
+	craft_panel.add_theme_stylebox_override("panel", style)
+	add_child(craft_panel)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 16
+	scroll.offset_top = 10
+	scroll.offset_right = -16
+	scroll.offset_bottom = -10
+	craft_panel.add_child(scroll)
+	craft_box = VBoxContainer.new()
+	craft_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	craft_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(craft_box)
+
+func toggle_craft() -> void:
+	if craft_panel.visible:
+		close_craft()
+		return
+	var all: Array = session.craft_tables()
+	if all.is_empty():
+		toast("There is no crafting table yet.")
+		return
+	open_craft(str(all[0]["id"]))
+
+func open_craft(id: String) -> void:
+	close_stove()
+	close_farm()
+	close_profiles()
+	catalog.visible = false
+	notebook.visible = false
+	gather_panel.visible = false
+	board_panel.visible = false
+	close_storage()
+	close_shelf_numbers()
+	craft_id = id
+	craft_sig = ""
+	craft_panel.visible = true
+	refresh_craft()
+
+func close_craft() -> void:
+	craft_id = ""
+	if craft_panel != null:
+		craft_panel.visible = false
+
+func refresh_craft() -> void:
+	if craft_panel == null or not craft_panel.visible:
+		return
+	var table: Dictionary = session.get_piece(craft_id)
+	if table.is_empty() or not table.has("craft"):
+		close_craft()
+		return
+	var maker: Dictionary = session.table_maker(craft_id)
+	var bits: Array = [craft_id, table["craft"]["recipe"], maker.get("id", "")]
+	for w in session.workers:
+		bits.append("%s:%s:%s" % [w["id"], w.get("role", ""), w["suspended"]])
+	var sig := "|".join(bits)
+	if sig != craft_sig:
+		craft_sig = sig
+		_build_craft_panel(table, maker)
+	craft_status.text = _craft_status_text(table, maker)
+	for wid in craft_rows.keys():
+		var who: Dictionary = session.get_worker(str(wid))
+		if not who.is_empty():
+			(craft_rows[wid] as Label).text = session.forage_status(who)
+
+func _craft_status_text(table: Dictionary, maker: Dictionary) -> String:
+	var product := str(table["craft"]["recipe"])
+	var name := str(session.content["items"].get(product, {}).get("name", product))
+	var lines: Array = []
+	if maker.is_empty():
+		lines.append("No one at the table yet. Assign a spirit below.")
+	else:
+		lines.append("%s  ·  %s" % [maker["name"], session.forage_status(maker)])
+	lines.append("%s stored: %d of %d (%d boxed by the craft door)   ·   ingredients in the chest for %d more   ·   made here: %d" % [name, session.craft_stock(product), int(table["craft"].get("keep", session.COOK_KEEP)), session.craft_pack_box_count(product), session._chest_batches(product), int(table["craft"].get("made", 0))])
+	var bench: Dictionary = session.craft_bench()
+	if not bench.is_empty():
+		var bag: Dictionary = session.ledger.locations.get(session.bench_loc(bench), {})
+		var parts: Array = []
+		for item in bag.keys():
+			parts.append("%d %s" % [int(bag[item]), str(session.content["items"].get(str(item), {}).get("name", item))])
+		parts.sort()
+		lines.append("Bench: " + (", ".join(parts) if not parts.is_empty() else "empty"))
+		if not session._hauler_present():
+			lines.append("No hauler yet, so the maker fetches ingredients from the chest. Give a spirit the Hauler job to keep the bench filled.")
+	if not session.shelf_takes(product):
+		lines.append("No shelf holds %s yet. Stock a board with them once and the restocker keeps it full." % name)
+	return "\n".join(lines)
+
+func _build_craft_panel(table: Dictionary, maker: Dictionary) -> void:
+	for child in craft_box.get_children():
+		craft_box.remove_child(child)
+		child.queue_free()
+	craft_rows.clear()
+	var head := HBoxContainer.new()
+	var title := Label.new()
+	title.text = "%s  ·  Workshop" % str(table.get("name", "Crafting table"))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	head.add_child(title)
+	var close := _small("Close", close_craft)
+	close.custom_minimum_size = Vector2(92, 44)
+	head.add_child(close)
+	craft_box.add_child(head)
+	var blurb := _caption("The hauler sets ingredients on the bench. The assigned spirit takes them, works them at this table, and stacks the results in boxes by the craft door for the restocker.")
+	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	blurb.custom_minimum_size = Vector2(600, 0)
+	craft_box.add_child(blurb)
+	craft_status = Label.new()
+	craft_status.add_theme_color_override("font_color", Color(0.78, 0.7, 0.48))
+	craft_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	craft_status.custom_minimum_size = Vector2(600, 0)
+	craft_box.add_child(craft_status)
+	craft_box.add_child(_caption("Recipe"))
+	var grid := GridContainer.new()
+	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	craft_box.add_child(grid)
+	var current := str(table["craft"]["recipe"])
+	for product in session.craft_recipes():
+		var pid := str(product)
+		var spec: Dictionary = session.content["items"][pid]
+		var need: Dictionary = session.product_ingredients(pid)
+		var parts: Array = []
+		for item in need.keys():
+			parts.append("%s ×%d" % [str(session.content["items"].get(str(item), {}).get("name", item)), int(need[item])])
+		var ready: bool = session.craft_ready(pid)
+		var text := "%s\n%s" % [str(spec["name"]), " + ".join(parts) if ready else "Coming later"]
+		var b := _small(text, _pick_craft_recipe.bind(pid))
+		b.custom_minimum_size = Vector2(250, 64)
+		b.toggle_mode = true
+		b.set_pressed_no_signal(pid == current)
+		b.disabled = not ready
+		b.modulate = Color(1.0, 0.9, 0.62) if pid == current else (Color(0.8, 0.76, 0.7) if ready else Color(0.55, 0.52, 0.5))
+		grid.add_child(b)
+	var keep_row := HBoxContainer.new()
+	keep_row.add_theme_constant_override("separation", 8)
+	var keep_label := Label.new()
+	keep_label.text = "Make until the chest holds"
+	keep_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
+	keep_row.add_child(keep_label)
+	var keep := SpinBox.new()
+	keep.min_value = 1
+	keep.max_value = 96
+	keep.value = int(table["craft"].get("keep", session.COOK_KEEP))
+	keep.custom_minimum_size = Vector2(100, 36)
+	keep.value_changed.connect(func(v: float) -> void:
+		var st: Dictionary = session.get_piece(craft_id)
+		if not st.is_empty():
+			st["craft"]["keep"] = int(v)
+	)
+	keep_row.add_child(keep)
+	craft_box.add_child(keep_row)
+	craft_box.add_child(_caption("At the table"))
+	if session.workers.is_empty():
+		craft_box.add_child(_line("No spirits yet."))
+	for w in session.workers:
+		var wid := str(w["id"])
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		var name_label := Label.new()
+		name_label.text = str(w["name"])
+		name_label.custom_minimum_size = Vector2(120, 0)
+		name_label.add_theme_font_size_override("font_size", 18)
+		name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+		line.add_child(name_label)
+		var status := Label.new()
+		status.text = session.forage_status(w)
+		status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		status.clip_text = true
+		status.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
+		line.add_child(status)
+		craft_rows[wid] = status
+		var act: Button
+		if str(maker.get("id", "")) == wid:
+			act = _small("Dismiss", _dismiss_maker.bind(wid))
+		else:
+			act = _small("Work here", _assign_maker.bind(wid))
+			act.modulate = Color(0.85, 0.78, 0.45)
+			act.disabled = bool(w["suspended"])
+		act.custom_minimum_size = Vector2(124, 44)
+		line.add_child(act)
+		craft_box.add_child(line)
+
+func _pick_craft_recipe(product: String) -> void:
+	var res: Dictionary = session.set_craft_recipe(craft_id, product)
+	if not bool(res.get("ok", false)):
+		toast(str(res.get("error", "")))
+	craft_sig = ""
+	refresh_craft()
+
+func _assign_maker(wid: String) -> void:
+	var res: Dictionary = session.assign_maker(wid, craft_id)
+	var w: Dictionary = session.get_worker(wid)
+	if bool(res.get("ok", false)):
+		toast("%s heads to the crafting table." % w.get("name", "The spirit"))
+	else:
+		toast(str(res.get("error", "")))
+	craft_sig = ""
+	gather_sig = ""
+	refresh_craft()
+
+func _dismiss_maker(wid: String) -> void:
+	session.dismiss_maker(wid)
+	craft_sig = ""
+	gather_sig = ""
+	refresh_craft()
+
 func _farm_panel() -> void:
 	farm_panel = Panel.new()
 	farm_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1034,6 +1264,7 @@ func _farm_panel() -> void:
 
 func open_farm(id: String) -> void:
 	close_stove()
+	close_craft()
 	close_storage()
 	close_profiles()
 	close_shelf_numbers()
@@ -1461,6 +1692,7 @@ func open_profile(worker_id: String) -> void:
 	gather_panel.visible = false
 	board_panel.visible = false
 	close_stove()
+	close_craft()
 	close_storage()
 	close_shelf_numbers()
 	if worker_id == "" and not session.workers.is_empty():
@@ -2423,7 +2655,7 @@ func _menu_scrim() -> void:
 	move_child(menu_scrim, 0)
 
 func _menus() -> Array:
-	return [catalog, gather_panel, board_panel, stove_panel, profile_panel, notebook, map_panel, storage_panel, farm_panel]
+	return [catalog, gather_panel, board_panel, stove_panel, craft_panel, profile_panel, notebook, map_panel, storage_panel, farm_panel]
 
 func menu_open() -> bool:
 	for panel in _menus():
@@ -2438,6 +2670,7 @@ func close_menus() -> void:
 	notebook.visible = false
 	map_panel.visible = false
 	close_stove()
+	close_craft()
 	close_profiles()
 	close_storage()
 	close_farm()
@@ -2537,6 +2770,7 @@ func refresh() -> void:
 	refresh_gather()
 	refresh_board()
 	refresh_farm()
+	refresh_craft()
 
 func _refresh_build() -> void:
 	var show_build: bool = world.build_mode
@@ -2802,6 +3036,7 @@ func toggle_board() -> void:
 		map_panel.visible = false
 		close_storage()
 		close_stove()
+		close_craft()
 		close_farm()
 		close_profiles()
 		close_shelf_numbers()

@@ -25,6 +25,7 @@ func _go() -> void:
 		"Order": func() -> void: hud._toggle_catalog(),
 		"Gather": func() -> void: hud.toggle_gather(),
 		"Kitchen": func() -> void: hud.toggle_kitchen(),
+		"Craft": func() -> void: hud.toggle_craft(),
 		"Spirits": func() -> void: hud.toggle_profiles(),
 		"Ledger": func() -> void: hud._toggle_book(),
 		"Board": func() -> void: hud.toggle_board(),
