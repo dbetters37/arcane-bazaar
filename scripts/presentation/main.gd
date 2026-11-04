@@ -103,9 +103,9 @@ func _build_settings() -> void:
 	box.add_child(sens)
 	var clock := HSlider.new()
 	clock.min_value = 12
-	clock.max_value = 120
+	clock.max_value = 240
 	clock.step = 1
-	clock.value = 48
+	clock.value = float(Game.session.content["economy"].get("clock_scale", 120))
 	clock.custom_minimum_size = Vector2(320, 24)
 	clock.value_changed.connect(func(v: float) -> void:
 		Game.session.content["economy"]["clock_scale"] = v

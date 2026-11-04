@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 8:11 PM Eastern. Download: [ShamanShop-1.2.96.apk](https://gofile.io/d/HKRU44Wr) (353,291,378 bytes, SHA-256 `428c9315138bceb6a42f6da0233ceaf5916bc63c4986f9409d27c927829498ab`, MD5 `b092e287b316acc49b49224acad9ea4b`). Package `com.shamanshop.meadow`, version 1.2.96 (code 99). The gold line shows `v1.2.96` when this build is the one running. New: spirits stock a shelf from the front, facing it. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 8:18 PM Eastern. Download: [ShamanShop-1.2.97.apk](https://gofile.io/d/npi4L7wD) (353,291,646 bytes, SHA-256 `997c10577a6ff27635445dc482c74915f8cf5ebb6263d18e153905d848116283`, MD5 `bf585020b46c93827e67b4f6c0dc2eed`). Package `com.shamanshop.meadow`, version 1.2.97 (code 100). The gold line shows `v1.2.97` when this build is the one running. New: the shop clock jumps ten minutes every five seconds. The web build at the browser link is rebuilt to match.
+
+1.2.97: The clock in the upper right stays on a ten-minute mark, then moves ahead ten minutes every five seconds. It still opens at 8:00 AM and closes at 9:00 PM.
 
 1.2.96: A spirit stocking a shelf stands on the side it faces and looks at the shelf while stocking. Spirits do not walk through shelves. A spirit already inside one is moved out to the front.
 

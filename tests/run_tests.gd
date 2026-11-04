@@ -19,6 +19,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_combat(session_script)
 	_save(session_script)
 	_storefront(session_script)
+	_clock_steps(session_script)
 	_shoppers(session_script)
 	_stick()
 	_edit_shelves(session_script)
@@ -649,6 +650,21 @@ func _storefront(session_script) -> void:
 	fly.land_stock(str(launched["token"]))
 	expect(fly.ledger.count("loc:" + fly.shelf_id, "wooden_charm") == 1, "the charm lands on the shelf")
 	expect(int(fly.get_piece(fly.shelf_id)["display"]["boards"][0]["qty"]) == 1, "the landed charm is on the first shelf")
+
+func _clock_steps(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.start_day()
+	expect(shop.clock_label().find("8:00 AM") >= 0, "the clock shows 8:00 when the day opens")
+	shop.tick(4.9)
+	expect(shop.clock_label().find("8:00 AM") >= 0, "the clock holds 8:00 across a five-second interval (%s)" % shop.clock_label())
+	expect(absf(shop.hour() - 8.0) < 0.02, "shop time stays put until five seconds have passed")
+	shop.tick(0.2)
+	var jumped: String = shop.clock_label()
+	expect(jumped.find("8:10 AM") >= 0, "the clock jumps ten minutes after five seconds (%s)" % jumped)
+	expect(jumped.find("8:01") < 0 and jumped.find("8:05") < 0, "the clock does not show the minutes in between")
+	shop.tick(5.0)
+	expect(shop.clock_label().find("8:20 AM") >= 0, "the next five seconds add another ten minutes (%s)" % shop.clock_label())
 
 func _save(session_script) -> void:
 	var s = session_script.new()

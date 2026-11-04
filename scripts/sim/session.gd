@@ -137,6 +137,8 @@ var extra_blocked: Dictionary = {}
 var next_id: int = 1
 var sim_time: float = 0.0
 var game_seconds: float = 8.0 * 3600.0
+# Shop time waits here until a full ten minutes is due, then the clock jumps.
+var clock_bank: float = 0.0
 var spawn_cd: float = 8.0
 var research_pause: String = ""
 var planner_cd: float = 0.0
@@ -217,6 +219,7 @@ func new_game(spirit_id: String) -> String:
 	ledger.gold = int(content["economy"]["start_gold"])
 	reputation = int(content["economy"]["start_reputation"])
 	game_seconds = DAY_OPEN_HOUR * 3600.0
+	clock_bank = 0.0
 	day_running = false
 	light_on = false
 	day_number = 0
@@ -5013,8 +5016,11 @@ func hour() -> float:
 
 func clock_label() -> String:
 	var h := hour()
-	var hh := int(h)
-	var mm := int(fmod(h, 1.0) * 60.0)
+	# The face shows ten-minute marks only: 8:00, then 8:10, never 8:01.
+	var total := int(floor(h * 60.0 + 0.001))
+	total = int(total / 10) * 10
+	var hh := int(total / 60) % 24
+	var mm := total % 60
 	var suffix := "AM" if hh < 12 else "PM"
 	var shown := hh % 12
 	if shown == 0:
@@ -5029,18 +5035,28 @@ func net_profit() -> int:
 func _advance_clock(dt: float) -> void:
 	if not day_running:
 		return
-	var scale := float(content["economy"].get("clock_scale", 48))
+	var scale := float(content["economy"].get("clock_scale", 120))
 	var tod := fmod(game_seconds, 86400.0)
 	var room := DAY_CLOSE_HOUR * 3600.0 - tod
 	if room <= 0.0:
 		end_day("nine")
+		clock_bank = 0.0
 		return
-	var step := dt * scale
-	if step >= room:
-		game_seconds += room
-		end_day("nine")
-	else:
+	# Ten shop minutes per jump. At the normal pace (120 shop seconds per real
+	# second) that jump lands once every five real seconds.
+	var jump := 600.0
+	clock_bank += dt * scale
+	var guard := 0
+	while clock_bank >= jump and room > 0.0 and guard < 400:
+		guard += 1
+		var step := minf(jump, room)
 		game_seconds += step
+		clock_bank -= jump
+		room -= step
+		if room <= 0.001:
+			end_day("nine")
+			clock_bank = 0.0
+			return
 
 func _snap_to_morning() -> void:
 	var add := DAY_OPEN_HOUR - hour()
@@ -5056,6 +5072,7 @@ func start_day() -> String:
 		_farm_overnight()
 	day_number += 1
 	day_running = true
+	clock_bank = 0.0
 	light_on = true
 	day_earned = 0
 	day_walkouts = 0
@@ -5076,6 +5093,7 @@ func end_day(reason: String = "closed") -> String:
 		return "already closed"
 	day_running = false
 	light_on = false
+	clock_bank = 0.0
 	_set_front_open(false)
 	var report := {
 		"day": day_number,

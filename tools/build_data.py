@@ -1590,7 +1590,7 @@ CONTENT = {
         "max_price_ratio": 3.0,
         "portal_seconds": 3.2,
         "fast_portal_seconds": 0.6,
-        "clock_scale": 48,
+        "clock_scale": 120,
         "day_length_hours": 24,
     },
 }
