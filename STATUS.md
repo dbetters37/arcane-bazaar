@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 8:18 PM Eastern. Download: [ShamanShop-1.2.97.apk](https://gofile.io/d/npi4L7wD) (353,291,646 bytes, SHA-256 `997c10577a6ff27635445dc482c74915f8cf5ebb6263d18e153905d848116283`, MD5 `bf585020b46c93827e67b4f6c0dc2eed`). Package `com.shamanshop.meadow`, version 1.2.97 (code 100). The gold line shows `v1.2.97` when this build is the one running. New: the shop clock jumps ten minutes every five seconds. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 10:24 PM Eastern. Download: [ShamanShop-1.2.98.apk](https://gofile.io/d/RF3wN0EU) (353,298,710 bytes, SHA-256 `8dc36349f4070683c18cbfc8eeef302cc31f759d783e616870352bd53c1775e0`, MD5 `9c54d8e042f5420b8e5343defa5c3b6a`). Package `com.shamanshop.meadow`, version 1.2.98 (code 101). The gold line shows `v1.2.98` when this build is the one running. New: the commission board scrolls vertically and keeps its place when the clock jumps. The web build at the browser link is rebuilt to match.
+
+1.2.98: The commission board scrolls up and down. Dragging the list no longer slides sideways or jumps back to the top when the clock moves. Accept, decline, and assign stay on the card.
 
 1.2.97: The clock in the upper right stays on a ten-minute mark, then moves ahead ten minutes every five seconds. It still opens at 8:00 AM and closes at 9:00 PM.
 

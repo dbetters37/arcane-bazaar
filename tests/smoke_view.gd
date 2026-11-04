@@ -602,8 +602,104 @@ func _go() -> void:
 		return
 	drag_press.pressed = false
 	world._unhandled_input(drag_press)
+	if not await _board_scroll(world, game):
+		quit(1)
+		return
 	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)
+
+func _board_scroll(world, game) -> bool:
+	var session = game.session
+	var posted := 0
+	for tpl in session.content["commission_board"]["templates"]:
+		if posted >= 4:
+			break
+		session._post_commission(tpl, {"type": "villager", "label": "Hana, a villager"}, true)
+		posted += 1
+	world.hud.toggle_board()
+	if not world.hud.board_panel.visible:
+		print("SMOKE_FAIL board did not open")
+		return false
+	for _i in 4:
+		await process_frame
+	var scroll: ScrollContainer = world.hud.board_panel.get_node("board_scroll")
+	if scroll.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
+		print("SMOKE_FAIL board still scrolls sideways")
+		return false
+	if world.hud.board_box.get_combined_minimum_size().x > scroll.size.x + 24:
+		print("SMOKE_FAIL board is wider than the panel ", world.hud.board_box.get_combined_minimum_size().x, " ", scroll.size.x)
+		return false
+	var intro: Node = world.hud.board_box.get_child(0)
+	if intro is Label and (intro as Label).mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		print("SMOKE_FAIL board text still eats the drag")
+		return false
+	var max_scroll := int(scroll.get_v_scroll_bar().max_value - scroll.get_v_scroll_bar().page)
+	if max_scroll < 40:
+		print("SMOKE_FAIL board scroll range ", max_scroll, " content ", world.hud.board_box.size.y, " view ", scroll.size.y)
+		return false
+	var target := mini(160, max_scroll)
+	scroll.scroll_vertical = target
+	await process_frame
+	var placed := int(scroll.scroll_vertical)
+	if placed < 40:
+		print("SMOKE_FAIL board would not scroll ", placed, " ", max_scroll)
+		return false
+	var when := _board_clock_label(world.hud.board_box)
+	if when == null:
+		print("SMOKE_FAIL board has no deadline line")
+		return false
+	var before_text := when.text
+	var child_count: int = world.hud.board_box.get_child_count()
+	session.game_seconds += 3700.0
+	world.hud.refresh_board()
+	for _j in 3:
+		await process_frame
+	if int(scroll.scroll_vertical) < placed - 4:
+		print("SMOKE_FAIL clock jump reset the board scroll ", scroll.scroll_vertical, " ", placed)
+		return false
+	if world.hud.board_box.get_child_count() != child_count:
+		print("SMOKE_FAIL clock jump rebuilt the board")
+		return false
+	if when.text == before_text:
+		print("SMOKE_FAIL deadline line did not move ", before_text)
+		return false
+	world.hud.board_sig = ""
+	world.hud.refresh_board()
+	for _k in 4:
+		await process_frame
+	if int(scroll.scroll_vertical) < placed - 4:
+		print("SMOKE_FAIL rebuilding the board reset the scroll ", scroll.scroll_vertical, " ", placed)
+		return false
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = Vector2(48, 90)
+	scroll.gui_input.emit(down)
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(0, -160)
+	motion.position = Vector2(48, -70)
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	scroll.gui_input.emit(motion)
+	await process_frame
+	if int(scroll.scroll_vertical) <= placed + 20:
+		print("SMOKE_FAIL dragging the board did not scroll ", scroll.scroll_vertical, " ", placed)
+		return false
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = Vector2(48, -70)
+	scroll.gui_input.emit(up)
+	world.hud.toggle_board()
+	return true
+
+func _board_clock_label(node: Node) -> Label:
+	if node.has_meta("board_clock") and node is Label and str(node.get_meta("board_clock")) != "ward":
+		return node as Label
+	for child in node.get_children():
+		var found: Label = _board_clock_label(child)
+		if found != null:
+			return found
+	return null
 
 func _named_prefix(node: Node, prefix: String) -> int:
 	var n := 0

@@ -61,6 +61,11 @@ var gather_sig := ""
 var board_panel: Panel
 var board_box: VBoxContainer
 var board_sig := ""
+var board_time_sig := ""
+var board_scroll_keep := -1
+var board_scroll_hold := 0
+var board_drag := false
+var board_drag_accum := 0.0
 var gather_pick := {}
 var gather_keep := {}
 var gather_status := {}
@@ -2681,6 +2686,7 @@ func _board_panel() -> void:
 	board_panel.offset_right = -16
 	board_panel.offset_bottom = -116
 	board_panel.visible = false
+	board_panel.clip_contents = true
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.11, 0.09, 0.08, 1)
 	style.set_corner_radius_all(8)
@@ -2693,14 +2699,6 @@ func _board_panel() -> void:
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	board_panel.add_child(title)
-	var blurb := Label.new()
-	blurb.text = "Commissions and consultations are pinned here. Decline is free. Commissions want goods from the chests. Consultations need you and a fitting spirit: read the signs, work the rite, and turn the work in before the deadline. A disturbance, when one happens, sits at the top."
-	blurb.position = Vector2(16, 40)
-	blurb.size = Vector2(860, 36)
-	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	blurb.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
-	board_panel.add_child(blurb)
 	var close := _small("Close", func() -> void: board_panel.visible = false)
 	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	close.offset_left = -108
@@ -2709,15 +2707,30 @@ func _board_panel() -> void:
 	close.offset_bottom = 56
 	board_panel.add_child(close)
 	var scroll := ScrollContainer.new()
+	scroll.name = "board_scroll"
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 12
-	scroll.offset_top = 84
+	scroll.offset_top = 60
 	scroll.offset_right = -12
 	scroll.offset_bottom = -12
+	# Sideways scrolling fought the vertical drag and hid the buttons off the right edge.
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = false
+	scroll.clip_contents = true
+	var grab := StyleBoxFlat.new()
+	grab.bg_color = Color(0.72, 0.58, 0.36, 0.95)
+	grab.set_corner_radius_all(6)
+	grab.set_content_margin_all(6)
+	var bar := scroll.get_v_scroll_bar()
+	bar.custom_minimum_size.x = 22
+	bar.add_theme_stylebox_override("grabber", grab)
+	bar.add_theme_stylebox_override("grabber_highlight", grab)
+	bar.add_theme_stylebox_override("grabber_pressed", grab)
+	scroll.gui_input.connect(_board_drag)
 	board_panel.add_child(scroll)
 	board_box = VBoxContainer.new()
 	board_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	board_box.custom_minimum_size.x = 640
+	board_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board_box.add_theme_constant_override("separation", 8)
 	scroll.add_child(board_box)
 
@@ -2734,6 +2747,9 @@ func toggle_board() -> void:
 		close_profiles()
 		close_shelf_numbers()
 		board_sig = ""
+		board_time_sig = ""
+		board_scroll_keep = -1
+		board_scroll_hold = 0
 		refresh_board()
 
 func refresh_board() -> void:
@@ -2741,19 +2757,33 @@ func refresh_board() -> void:
 		return
 	var bits: Array = []
 	var omen: Dictionary = session.omen
-	bits.append("omen:%s:%s:%s:%s" % [omen.get("id", ""), omen.get("state", ""), omen.get("picked", false), int(session.ward_until)])
+	bits.append("omen:%s:%s:%s:%s" % [omen.get("id", ""), omen.get("state", ""), omen.get("picked", false), session.ward_until > session.game_seconds])
 	for c in session.commissions:
 		if str(c["state"]) not in ["offered", "accepted"]:
 			continue
 		var prog: Dictionary = session.commission_progress(c)
-		bits.append("%s:%s:%s:%s:%s:%s:%s:%s:%s" % [c["id"], c["state"], c.get("worker_id", ""), prog["have"], int(session.game_seconds / 60.0), c.get("step_i", 0), c.get("read_ok", false), c.get("fought", false), c.get("element", "")])
+		bits.append("%s:%s:%s:%s:%s:%s:%s:%s" % [c["id"], c["state"], c.get("worker_id", ""), prog["have"], c.get("step_i", 0), c.get("read_ok", false), c.get("fought", false), c.get("element", "")])
 	var sig := "|".join(bits)
+	var time_sig := str(int(session.game_seconds / 60.0))
 	if sig == board_sig:
+		# The clock moves the deadlines. Refreshing those lines must not rebuild the list, or the scroll jumps back to the top.
+		if time_sig != board_time_sig:
+			board_time_sig = time_sig
+			_refresh_board_clock()
+		_apply_board_scroll()
 		return
 	board_sig = sig
+	board_time_sig = time_sig
+	var scroller := board_box.get_parent() as ScrollContainer
+	var kept := 0
+	if scroller != null:
+		kept = scroller.scroll_vertical
 	for child in board_box.get_children():
 		board_box.remove_child(child)
 		child.queue_free()
+	# Layout does not know the new height until the next frame, so a scroll set here clamps to zero.
+	board_scroll_keep = kept
+	board_scroll_hold = 3
 	var offered := 0
 	var active := 0
 	for c in session.commissions:
@@ -2769,20 +2799,23 @@ func refresh_board() -> void:
 	for c in session.commissions:
 		if session.is_consultation(c) and str(c["state"]) in ["offered", "accepted"]:
 			consults += 1
+	var intro := _board_line("Commissions and consultations are pinned here. Decline is free. Commissions want goods from the chests. Consultations need you and a fitting spirit: read the signs, work the rite, and turn the work in before the deadline. A disturbance, when one happens, sits at the top.")
+	intro.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	board_box.add_child(intro)
 	if offered == 0 and active == 0 and consults == 0 and str(session.omen.get("state", "")) == "":
-		board_box.add_child(_line("The board is empty. Customers pin a new request every few hours the shop is open."))
+		board_box.add_child(_board_line("The board is empty. Customers pin a new request every few hours the shop is open."))
 	if consults > 0:
-		board_box.add_child(_caption("Consultations"))
+		board_box.add_child(_board_caption("Consultations"))
 	for c in session.commissions:
 		if session.is_consultation(c) and str(c["state"]) in ["offered", "accepted"]:
 			_board_card(c)
 	if offered > 0:
-		board_box.add_child(_caption("Offered"))
+		board_box.add_child(_board_caption("Offered"))
 	for c in session.commissions:
 		if str(c["state"]) == "offered" and not session.is_consultation(c):
 			_board_card(c)
 	if active > 0:
-		board_box.add_child(_caption("Active"))
+		board_box.add_child(_board_caption("Active"))
 	for c in session.commissions:
 		if str(c["state"]) == "accepted" and not session.is_consultation(c):
 			_board_card(c)
@@ -2793,50 +2826,124 @@ func refresh_board() -> void:
 		var pay := ""
 		if str(past["state"]) == "done":
 			pay = "  +%d gold" % int(past.get("paid", 0))
-		board_box.add_child(_line("Last: %s — %s.%s" % [past["name"], session.commission_time_text(past), pay]))
+		board_box.add_child(_board_line("Last: %s — %s.%s" % [past["name"], session.commission_time_text(past), pay]))
 		break
+	_apply_board_scroll()
+
+func _board_line(text: String) -> Label:
+	var line := _line(text)
+	# Ignore so a drag on the words reaches the scroll, not a label that swallows it.
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return line
+
+func _board_caption(text: String) -> Label:
+	var cap := _caption(text)
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return cap
+
+func _board_drag(event: InputEvent) -> void:
+	# Godot only drags a ScrollContainer when the device reports a touchscreen, and it skips the drag if a card eats the press.
+	var scroller := board_box.get_parent() as ScrollContainer
+	if scroller == null:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		board_drag = mb.pressed
+		board_drag_accum = 0.0
+		if mb.pressed:
+			scroller.accept_event()
+		return
+	if not board_drag or not (event is InputEventMouseMotion):
+		return
+	var motion := event as InputEventMouseMotion
+	board_drag_accum += motion.relative.y
+	if absf(board_drag_accum) < 6.0:
+		return
+	scroller.scroll_vertical -= motion.relative.y
+	scroller.accept_event()
+
+func _apply_board_scroll() -> void:
+	if board_scroll_keep < 0 or board_box == null:
+		return
+	var scroller := board_box.get_parent() as ScrollContainer
+	if scroller == null:
+		return
+	var bar := scroller.get_v_scroll_bar()
+	var limit := int(bar.max_value - bar.page)
+	if limit < 0:
+		limit = 0
+	# A rebuild reports no range until the cards have a height. Keep trying.
+	if board_scroll_keep > 0 and limit <= 0:
+		return
+	var target := mini(board_scroll_keep, limit)
+	scroller.scroll_vertical = target
+	board_scroll_hold -= 1
+	if board_scroll_hold <= 0:
+		board_scroll_keep = -1
+
+func _refresh_board_clock() -> void:
+	_stamp_board_clock(board_box)
+
+func _stamp_board_clock(node: Node) -> void:
+	if node.has_meta("board_clock") and node is Label:
+		var key := str(node.get_meta("board_clock"))
+		if key == "ward":
+			var hours := int((session.ward_until - session.game_seconds) / 3600.0)
+			(node as Label).text = "A ward lies over the shop for about %d hours." % maxi(1, hours)
+		else:
+			var job: Dictionary = session._find_commission(key)
+			if not job.is_empty():
+				(node as Label).text = session.commission_time_text(job)
+	for child in node.get_children():
+		_stamp_board_clock(child)
 
 func _board_card(c: Dictionary) -> void:
 	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var inset := StyleBoxFlat.new()
 	inset.bg_color = Color(0.16, 0.13, 0.11, 1)
 	inset.set_corner_radius_all(6)
 	inset.set_content_margin_all(10)
 	card.add_theme_stylebox_override("panel", inset)
 	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 2)
 	card.add_child(box)
-	var title := _line("%s  ·  %s  ·  %s" % [c["name"], str(c["category"]).capitalize(), str(c["difficulty"]).capitalize()])
+	var title := _board_line("%s  ·  %s  ·  %s" % [c["name"], str(c["category"]).capitalize(), str(c["difficulty"]).capitalize()])
 	title.add_theme_font_size_override("font_size", 18)
 	box.add_child(title)
-	box.add_child(_line(str(c.get("customer", ""))))
-	var blurb := _line(str(c.get("blurb", "")))
+	box.add_child(_board_line(str(c.get("customer", ""))))
+	var blurb := _board_line(str(c.get("blurb", "")))
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	blurb.custom_minimum_size = Vector2(620, 0)
 	box.add_child(blurb)
 	if session.is_consultation(c):
-		var hint := _line(session.consult_hint(c))
+		var hint := _board_line(session.consult_hint(c))
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hint.custom_minimum_size = Vector2(620, 0)
 		box.add_child(hint)
 	var prog: Dictionary = session.commission_progress(c)
 	for row in prog["lines"]:
-		box.add_child(_line("%s  %d/%d in the chests" % [row["name"], int(row["have"]), int(row["qty"])]))
+		box.add_child(_board_line("%s  %d/%d in the chests" % [row["name"], int(row["have"]), int(row["qty"])]))
 	var skills: Array = session.commission_skill_lines(c)
 	if skills.is_empty():
 		if session.is_consultation(c):
-			box.add_child(_line("No extra skill. You still work the rite with an assigned spirit."))
+			box.add_child(_board_line("No extra skill. You still work the rite with an assigned spirit."))
 		else:
-			box.add_child(_line("No spirit skill required. Assigning one still raises the pay."))
+			box.add_child(_board_line("No spirit skill required. Assigning one still raises the pay."))
 	for row in skills:
 		var met := int(row["best"]) >= int(row["level"])
 		var who := str(row["who"])
-		box.add_child(_line("%s %d or higher  ·  best %s %d%s" % [row["name"], int(row["level"]), who if who != "" else "nobody", int(row["best"]), "" if met else "  (short)"]))
+		box.add_child(_board_line("%s %d or higher  ·  best %s %d%s" % [row["name"], int(row["level"]), who if who != "" else "nobody", int(row["best"]), "" if met else "  (short)"]))
 	var worker: Dictionary = session.get_worker(str(c.get("worker_id", "")))
 	if worker.is_empty():
-		box.add_child(_line("Assigned: nobody"))
+		box.add_child(_board_line("Assigned: nobody"))
 	else:
-		box.add_child(_line("Assigned: %s" % worker["name"]))
+		box.add_child(_board_line("Assigned: %s" % worker["name"]))
 	var pay: Dictionary = session.commission_payout(c) if str(c["state"]) == "accepted" else {"gold": int(c["gold"]), "rep": int(c["rep"])}
 	var reward := "%d gold, +%d reputation, %d shop xp" % [int(pay["gold"]) if str(c["state"]) == "accepted" else int(c["gold"]), int(c["rep"]), int(c["xp"])]
 	if str(c["state"]) == "accepted":
@@ -2846,11 +2953,16 @@ func _board_card(c: Dictionary) -> void:
 		extras.append("%s ×%d" % [session._item_label(str(item.get("item", ""))), int(item.get("qty", 0))])
 	if not extras.is_empty():
 		reward += "  ·  " + ", ".join(extras)
-	box.add_child(_line(reward))
-	box.add_child(_line(session.commission_time_text(c)))
+	box.add_child(_board_line(reward))
+	var when := _board_line(session.commission_time_text(c))
+	when.set_meta("board_clock", str(c["id"]))
+	box.add_child(when)
 	var cid := str(c["id"])
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 6)
+	var buttons := HFlowContainer.new()
+	buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	buttons.add_theme_constant_override("h_separation", 6)
+	buttons.add_theme_constant_override("v_separation", 6)
 	if str(c["state"]) == "offered":
 		buttons.add_child(_small("Accept", _board_accept.bind(cid)))
 		buttons.add_child(_small("Decline", _board_decline.bind(cid)))
@@ -2859,7 +2971,8 @@ func _board_card(c: Dictionary) -> void:
 		buttons.add_child(_small(turn, _board_deliver.bind(cid)))
 	if str(c.get("worker_id", "")) != "":
 		buttons.add_child(_small("Unassign", _board_assign.bind(cid, "")))
-	box.add_child(buttons)
+	if buttons.get_child_count() > 0:
+		box.add_child(buttons)
 	var shown := 0
 	for w in session.workers:
 		if shown >= 8:
@@ -2874,22 +2987,33 @@ func _board_card(c: Dictionary) -> void:
 		var need_el := str(c.get("element", ""))
 		if need_el != "" and session.spirit_element(w) != need_el:
 			continue
-		var label := "Assign %s" % w["name"]
+		var detail := str(w["name"])
 		var el: String = session.spirit_element(w)
 		if el != "":
-			label += "  (%s)" % el
+			detail += "  (%s)" % el
 		if not (c.get("skills", []) as Array).is_empty():
 			var bits: Array = []
 			for row in c.get("skills", []):
 				bits.append("%s %d" % [session.skill_name(str(row.get("skill", ""))), session.skill_level(w, str(row.get("skill", "")))])
-			label += "  (" + ", ".join(bits) + ")"
-		buttons.add_child(_small(label, _board_assign.bind(cid, wid)))
+			detail += "  (" + ", ".join(bits) + ")"
+		box.add_child(_assign_row(detail, _board_assign.bind(cid, wid)))
 		shown += 1
 	if shown == 0 and (not (c.get("skills", []) as Array).is_empty() or str(c.get("element", "")) != ""):
-		box.add_child(_line("No spirit here matches this work yet."))
+		box.add_child(_board_line("No spirit here matches this work yet."))
 	if session.is_consultation(c) and str(c["state"]) == "accepted":
 		_consult_actions(box, c)
 	board_box.add_child(card)
+
+func _assign_row(detail: String, cb: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	var who := _board_line(detail)
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(who)
+	row.add_child(_small("Assign", cb))
+	return row
 
 func _consult_actions(box: VBoxContainer, c: Dictionary) -> void:
 	var cid := str(c["id"])
@@ -2899,7 +3023,7 @@ func _consult_actions(box: VBoxContainer, c: Dictionary) -> void:
 	if not reading.is_empty() and not bool(c.get("read_ok", false)):
 		for choice in reading.get("choices", []):
 			var choice_id := str(choice.get("id", ""))
-			box.add_child(_small(str(choice.get("label", choice_id)), _board_read.bind(cid, choice_id)))
+			box.add_child(_board_action(str(choice.get("label", choice_id)), _board_read.bind(cid, choice_id)))
 		return
 	var steps: Array = session.ritual_steps(c)
 	if int(c.get("step_i", 0)) < steps.size():
@@ -2907,45 +3031,53 @@ func _consult_actions(box: VBoxContainer, c: Dictionary) -> void:
 			if not (step is Dictionary):
 				continue
 			var step_id := str(step.get("id", ""))
-			box.add_child(_small(str(step.get("label", step_id)), _board_rite.bind(cid, step_id)))
+			box.add_child(_board_action(str(step.get("label", step_id)), _board_rite.bind(cid, step_id)))
 	if bool(c.get("fight", false)) and not bool(c.get("fought", false)):
-		box.add_child(_small("Confront", _board_fight.bind(cid)))
+		box.add_child(_board_action("Confront", _board_fight.bind(cid)))
 
 func _omen_card() -> void:
 	if session.ward_until > session.game_seconds and str(session.omen.get("state", "")) != "open":
 		var hours := int((session.ward_until - session.game_seconds) / 3600.0)
-		board_box.add_child(_line("A ward lies over the shop for about %d hours." % maxi(1, hours)))
+		var ward := _board_line("A ward lies over the shop for about %d hours." % maxi(1, hours))
+		ward.set_meta("board_clock", "ward")
+		board_box.add_child(ward)
 	var o: Dictionary = session.omen
 	var state := str(o.get("state", ""))
 	if state == "":
 		return
-	board_box.add_child(_caption(str(o.get("name", "Disturbance"))))
-	var blurb := _line(str(o.get("blurb", "")))
+	board_box.add_child(_board_caption(str(o.get("name", "Disturbance"))))
+	var blurb := _board_line(str(o.get("blurb", "")))
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	blurb.custom_minimum_size = Vector2(620, 0)
 	board_box.add_child(blurb)
 	if state != "open":
 		var word := "settled" if state == "done" else "ran on"
-		board_box.add_child(_line("The disturbance %s." % word))
+		board_box.add_child(_board_line("The disturbance %s." % word))
 		board_box.add_child(_small("Dismiss", _board_omen_dismiss))
 		return
 	if str(o.get("kind", "")) == "invasion":
-		board_box.add_child(_line("Summon a spirit and drive it out."))
+		board_box.add_child(_board_line("Summon a spirit and drive it out."))
 		var shown := 0
 		for w in session.workers:
 			if shown >= 6:
 				break
-			board_box.add_child(_small("Repel with %s" % str(w["name"]), _board_repel.bind(str(w.get("spirit_id", "")))))
+			board_box.add_child(_board_action("Repel with %s" % str(w["name"]), _board_repel.bind(str(w.get("spirit_id", "")))))
 			shown += 1
 		return
 	if not bool(o.get("picked", false)):
 		if str(o.get("prompt", "")) != "":
-			board_box.add_child(_line(str(o["prompt"])))
+			board_box.add_child(_board_line(str(o["prompt"])))
 		for choice in o.get("choices", []):
 			var choice_id := str(choice.get("id", ""))
-			board_box.add_child(_small(str(choice.get("label", choice_id)), _board_omen.bind(choice_id)))
+			board_box.add_child(_board_action(str(choice.get("label", choice_id)), _board_omen.bind(choice_id)))
 		return
-	board_box.add_child(_small(str(o.get("gesture_label", "Finish")), _board_omen_gesture.bind(str(o.get("gesture", "")))))
+	board_box.add_child(_board_action(str(o.get("gesture_label", "Finish")), _board_omen_gesture.bind(str(o.get("gesture", "")))))
+
+func _board_action(text: String, cb: Callable) -> Button:
+	var b := _small(text, cb)
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.clip_text = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return b
 
 func _rite_toast(res: String) -> void:
 	match res:
