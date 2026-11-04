@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 10:24 PM Eastern. Download: [ShamanShop-1.2.98.apk](https://gofile.io/d/RF3wN0EU) (353,298,710 bytes, SHA-256 `8dc36349f4070683c18cbfc8eeef302cc31f759d783e616870352bd53c1775e0`, MD5 `9c54d8e042f5420b8e5343defa5c3b6a`). Package `com.shamanshop.meadow`, version 1.2.98 (code 101). The gold line shows `v1.2.98` when this build is the one running. New: the commission board scrolls vertically and keeps its place when the clock jumps. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 10:36 PM Eastern. Download: [ShamanShop-1.2.99.apk](https://gofile.io/d/iiAOJ4QN) (353,306,802 bytes, SHA-256 `1f8dfb5d28acc1d09a9a0d9d629dd1a7d5f97cba6ef8570406ddf69da6588cce`, MD5 `a7dec8a6f44928e050294898619bb406`). Package `com.shamanshop.meadow`, version 1.2.99 (code 102). The gold line shows `v1.2.99` when this build is the one running. New: open a commission or consultation and work it, one step at a time. The web build at the browser link is rebuilt to match.
+
+1.2.99: Open a request on the board to work it. A commission shows how full the chest is for each good, and the hand-over waits until those bars are full. A consultation is read sign by sign, then one gesture at a time with the spirit you assigned. Finished gestures stay marked. The hand-over waits until the reading, the rite, the meeting, and the goods are ready.
 
 1.2.98: The commission board scrolls up and down. Dragging the list no longer slides sideways or jumps back to the top when the clock moves. Accept, decline, and assign stay on the card.
 

@@ -66,6 +66,7 @@ var board_scroll_keep := -1
 var board_scroll_hold := 0
 var board_drag := false
 var board_drag_accum := 0.0
+var board_focus := ""
 var gather_pick := {}
 var gather_keep := {}
 var gather_status := {}
@@ -2755,8 +2756,16 @@ func toggle_board() -> void:
 func refresh_board() -> void:
 	if board_panel == null or not board_panel.visible:
 		return
+	if board_focus != "":
+		var open_job: Dictionary = session._find_commission(board_focus)
+		var open_state := ""
+		if not open_job.is_empty():
+			open_state = str(open_job.get("state", ""))
+		if open_state not in ["offered", "accepted"]:
+			board_focus = ""
 	var bits: Array = []
 	var omen: Dictionary = session.omen
+	bits.append("focus:%s" % board_focus)
 	bits.append("omen:%s:%s:%s:%s" % [omen.get("id", ""), omen.get("state", ""), omen.get("picked", false), session.ward_until > session.game_seconds])
 	for c in session.commissions:
 		if str(c["state"]) not in ["offered", "accepted"]:
@@ -2799,26 +2808,32 @@ func refresh_board() -> void:
 	for c in session.commissions:
 		if session.is_consultation(c) and str(c["state"]) in ["offered", "accepted"]:
 			consults += 1
-	var intro := _board_line("Commissions and consultations are pinned here. Decline is free. Commissions want goods from the chests. Consultations need you and a fitting spirit: read the signs, work the rite, and turn the work in before the deadline. A disturbance, when one happens, sits at the top.")
+	var intro := _board_line("Open a request to work it. Commissions are gathered into a chest and handed over. Consultations are read, then worked one gesture at a time with a spirit beside you. Decline is free. A disturbance, when one happens, sits at the top.")
 	intro.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	board_box.add_child(intro)
-	if offered == 0 and active == 0 and consults == 0 and str(session.omen.get("state", "")) == "":
-		board_box.add_child(_board_line("The board is empty. Customers pin a new request every few hours the shop is open."))
-	if consults > 0:
-		board_box.add_child(_board_caption("Consultations"))
-	for c in session.commissions:
-		if session.is_consultation(c) and str(c["state"]) in ["offered", "accepted"]:
-			_board_card(c)
-	if offered > 0:
-		board_box.add_child(_board_caption("Offered"))
-	for c in session.commissions:
-		if str(c["state"]) == "offered" and not session.is_consultation(c):
-			_board_card(c)
-	if active > 0:
-		board_box.add_child(_board_caption("Active"))
-	for c in session.commissions:
-		if str(c["state"]) == "accepted" and not session.is_consultation(c):
-			_board_card(c)
+	if board_focus != "":
+		board_box.add_child(_work_button("All requests", _board_back, true))
+		var focused: Dictionary = session._find_commission(board_focus)
+		if not focused.is_empty():
+			_board_sheet(focused)
+	else:
+		if offered == 0 and active == 0 and consults == 0 and str(session.omen.get("state", "")) == "":
+			board_box.add_child(_board_line("The board is empty. Customers pin a new request every few hours the shop is open."))
+		if consults > 0:
+			board_box.add_child(_board_caption("Consultations"))
+		for c in session.commissions:
+			if session.is_consultation(c) and str(c["state"]) in ["offered", "accepted"]:
+				_board_row(c)
+		if offered > 0:
+			board_box.add_child(_board_caption("Offered"))
+		for c in session.commissions:
+			if str(c["state"]) == "offered" and not session.is_consultation(c):
+				_board_row(c)
+		if active > 0:
+			board_box.add_child(_board_caption("Active"))
+		for c in session.commissions:
+			if str(c["state"]) == "accepted" and not session.is_consultation(c):
+				_board_row(c)
 	for i in range(session.commissions.size() - 1, -1, -1):
 		var past: Dictionary = session.commissions[i]
 		if str(past["state"]) not in ["done", "failed"]:
@@ -2901,7 +2916,68 @@ func _stamp_board_clock(node: Node) -> void:
 	for child in node.get_children():
 		_stamp_board_clock(child)
 
-func _board_card(c: Dictionary) -> void:
+func _board_row(c: Dictionary) -> void:
+	var card := _board_shell()
+	var box := card.get_child(0) as VBoxContainer
+	var kind := "Consultation" if session.is_consultation(c) else "Commission"
+	var title := _board_line("%s  ·  %s" % [c["name"], kind])
+	title.add_theme_font_size_override("font_size", 18)
+	box.add_child(title)
+	box.add_child(_board_line(str(c.get("customer", ""))))
+	var stage := _board_line(_stage_text(c))
+	stage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(stage)
+	var when := _board_line(session.commission_time_text(c))
+	when.set_meta("board_clock", str(c["id"]))
+	box.add_child(when)
+	box.add_child(_work_button("Open", _open_job.bind(str(c["id"])), true))
+	board_box.add_child(card)
+
+func _board_sheet(c: Dictionary) -> void:
+	var card := _board_shell()
+	var box := card.get_child(0) as VBoxContainer
+	var kind := "Consultation" if session.is_consultation(c) else "Commission"
+	var title := _board_line("%s  ·  %s  ·  %s" % [c["name"], kind, str(c["difficulty"]).capitalize()])
+	title.add_theme_font_size_override("font_size", 18)
+	box.add_child(title)
+	box.add_child(_board_line(str(c.get("customer", ""))))
+	var blurb := _board_line(str(c.get("blurb", "")))
+	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(blurb)
+	var stage := _board_line(_stage_text(c))
+	stage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(stage)
+	var when := _board_line(session.commission_time_text(c))
+	when.set_meta("board_clock", str(c["id"]))
+	box.add_child(when)
+	box.add_child(_board_line(_pay_text(c)))
+	var cid := str(c["id"])
+	if str(c["state"]) == "offered":
+		box.add_child(_work_button("Accept", _board_accept.bind(cid), true))
+		box.add_child(_board_action("Decline", _board_decline.bind(cid)))
+		_skill_lines(box, c)
+		_need_bars(box, c)
+		board_box.add_child(card)
+		return
+	if session.is_consultation(c):
+		_reading_block(box, c)
+		_spirit_block(box, c)
+		_rite_block(box, c)
+	else:
+		_skill_lines(box, c)
+		_spirit_block(box, c)
+	_need_bars(box, c)
+	var wait := _job_wait(c)
+	if wait == "":
+		var verb := "Turn the goods over to %s" % _customer_short(c)
+		if session.is_consultation(c):
+			verb = "Hand the work to %s" % _customer_short(c)
+		box.add_child(_work_button(verb, _board_deliver.bind(cid), true))
+	else:
+		box.add_child(_work_button(wait, _board_deliver.bind(cid), false))
+	board_box.add_child(card)
+
+func _board_shell() -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2913,71 +2989,250 @@ func _board_card(c: Dictionary) -> void:
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 2)
+	box.add_theme_constant_override("separation", 4)
 	card.add_child(box)
-	var title := _board_line("%s  ·  %s  ·  %s" % [c["name"], str(c["category"]).capitalize(), str(c["difficulty"]).capitalize()])
-	title.add_theme_font_size_override("font_size", 18)
-	box.add_child(title)
-	box.add_child(_board_line(str(c.get("customer", ""))))
-	var blurb := _board_line(str(c.get("blurb", "")))
-	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(blurb)
-	if session.is_consultation(c):
-		var hint := _board_line(session.consult_hint(c))
-		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.add_child(hint)
-	var prog: Dictionary = session.commission_progress(c)
-	for row in prog["lines"]:
-		box.add_child(_board_line("%s  %d/%d in the chests" % [row["name"], int(row["have"]), int(row["qty"])]))
-	var skills: Array = session.commission_skill_lines(c)
-	if skills.is_empty():
+	return card
+
+func _open_job(cid: String) -> void:
+	board_focus = cid
+	board_sig = ""
+	var scroller := board_box.get_parent() as ScrollContainer
+	if scroller != null:
+		scroller.scroll_vertical = 0
+	refresh_board()
+
+func _board_back() -> void:
+	board_focus = ""
+	board_sig = ""
+	refresh_board()
+
+func _customer_short(c: Dictionary) -> String:
+	var bits := str(c.get("customer", "the customer")).split(",")
+	var name := str(bits[0]).strip_edges()
+	if name == "":
+		return "the customer"
+	return name
+
+func _stage_text(c: Dictionary) -> String:
+	if str(c.get("state", "")) == "offered":
 		if session.is_consultation(c):
-			box.add_child(_board_line("No extra skill. You still work the rite with an assigned spirit."))
+			return "Pinned. Open it to read the trouble and decide."
+		return "Pinned. Open it, then gather the goods into a chest."
+	if not session.is_consultation(c):
+		var prog: Dictionary = session.commission_progress(c)
+		if int(prog["need"]) <= 0 or bool(prog["done"]):
+			return "The goods are ready to hand over."
+		return "In the chests: %d/%d." % [int(prog["have"]), int(prog["need"])]
+	var parts: Array = []
+	var reading: Dictionary = {}
+	if c.get("reading", {}) is Dictionary:
+		reading = c["reading"]
+	if not reading.is_empty():
+		if bool(c.get("read_ok", false)):
+			parts.append("Reading done")
 		else:
-			box.add_child(_board_line("No spirit skill required. Assigning one still raises the pay."))
-	for row in skills:
-		var met := int(row["best"]) >= int(row["level"])
-		var who := str(row["who"])
-		box.add_child(_board_line("%s %d or higher  ·  best %s %d%s" % [row["name"], int(row["level"]), who if who != "" else "nobody", int(row["best"]), "" if met else "  (short)"]))
-	var worker: Dictionary = session.get_worker(str(c.get("worker_id", "")))
-	if worker.is_empty():
-		box.add_child(_board_line("Assigned: nobody"))
-	else:
-		box.add_child(_board_line("Assigned: %s" % worker["name"]))
-	var pay: Dictionary = session.commission_payout(c) if str(c["state"]) == "accepted" else {"gold": int(c["gold"]), "rep": int(c["rep"])}
-	var reward := "%d gold, +%d reputation, %d shop xp" % [int(pay["gold"]) if str(c["state"]) == "accepted" else int(c["gold"]), int(c["rep"]), int(c["xp"])]
-	if str(c["state"]) == "accepted":
-		reward = "%d gold if turned in now, +%d reputation, %d shop xp" % [int(pay["gold"]), int(pay["rep"]), int(c["xp"])]
+			parts.append("Reading")
+	var steps: Array = session.ritual_steps(c)
+	if not steps.is_empty():
+		parts.append("Rite %d/%d" % [mini(int(c.get("step_i", 0)), steps.size()), steps.size()])
+	if bool(c.get("fight", false)):
+		if bool(c.get("fought", false)):
+			parts.append("Met")
+		else:
+			parts.append("Still here")
+	var goods: Dictionary = session.commission_progress(c)
+	if int(goods["need"]) > 0:
+		parts.append("Goods %d/%d" % [int(goods["have"]), int(goods["need"])])
+	if parts.is_empty():
+		return "Work it with a spirit, then hand it over."
+	return " · ".join(parts)
+
+func _pay_text(c: Dictionary) -> String:
 	var extras: Array = []
 	for item in c.get("rewards", []):
 		extras.append("%s ×%d" % [session._item_label(str(item.get("item", ""))), int(item.get("qty", 0))])
+	var extra := ""
 	if not extras.is_empty():
-		reward += "  ·  " + ", ".join(extras)
-	box.add_child(_board_line(reward))
-	var when := _board_line(session.commission_time_text(c))
-	when.set_meta("board_clock", str(c["id"]))
-	box.add_child(when)
+		extra = "  ·  " + ", ".join(extras)
+	if str(c.get("state", "")) != "accepted":
+		return "%d gold, +%d reputation, %d shop xp%s" % [int(c["gold"]), int(c["rep"]), int(c["xp"]), extra]
+	var pay: Dictionary = session.commission_payout(c)
+	var line := "%d gold if handed over now, +%d reputation, %d shop xp%s" % [int(pay["gold"]), int(pay["rep"]), int(c["xp"]), extra]
+	if str(c.get("worker_id", "")) == "" and not session.is_consultation(c):
+		line += "  Assigning a spirit raises the gold."
+	return line
+
+func _job_wait(c: Dictionary) -> String:
+	if session.is_consultation(c):
+		var blocked: String = session._consult_block(c)
+		if blocked == "unread":
+			return "Read the signs first."
+		if blocked == "unassigned":
+			return "Assign a spirit first."
+		if blocked == "element":
+			return "That spirit does not match."
+		if blocked == "unfought":
+			return "Meet them before you hand the work over."
+		if blocked == "unfinished":
+			return "Finish the rite first."
+	var skills: Array = c.get("skills", [])
+	if not skills.is_empty():
+		var w: Dictionary = session.get_worker(str(c.get("worker_id", "")))
+		if w.is_empty():
+			return "Assign a spirit who can do this."
+		if not session._spirit_meets(w, c):
+			return "The assigned spirit is short on skill."
+	var prog: Dictionary = session.commission_progress(c)
+	for row in prog["lines"]:
+		if int(row["have"]) < int(row["qty"]):
+			return "The chest is short of %s." % str(row["name"])
+	return ""
+
+func _reading_done(c: Dictionary) -> bool:
+	var reading: Dictionary = {}
+	if c.get("reading", {}) is Dictionary:
+		reading = c["reading"]
+	if reading.is_empty():
+		return true
+	return bool(c.get("read_ok", false))
+
+func _rite_ready(c: Dictionary) -> bool:
+	if not _reading_done(c):
+		return false
+	var w: Dictionary = session.get_worker(str(c.get("worker_id", "")))
+	if w.is_empty():
+		return false
+	var el := str(c.get("element", ""))
+	if el != "" and session.spirit_element(w) != el:
+		return false
+	return true
+
+func _gesture_text(c: Dictionary, label: String) -> String:
+	var spoken := label.to_lower()
+	if not _reading_done(c):
+		return "Read the signs, then %s" % spoken
+	var w: Dictionary = session.get_worker(str(c.get("worker_id", "")))
+	if w.is_empty():
+		return "Assign a spirit, then %s" % spoken
+	var el := str(c.get("element", ""))
+	if el != "" and session.spirit_element(w) != el:
+		return "Needs a %s spirit before %s" % [el, spoken]
+	return "With %s: %s" % [str(w["name"]), label]
+
+func _skill_lines(box: VBoxContainer, c: Dictionary) -> void:
+	var skills: Array = session.commission_skill_lines(c)
+	if skills.is_empty():
+		return
+	for row in skills:
+		var met := int(row["best"]) >= int(row["level"])
+		var who := str(row["who"])
+		var best := who if who != "" else "nobody"
+		var short := ""
+		if not met:
+			short = "  (short)"
+		box.add_child(_board_line("%s %d or higher  ·  best %s %d%s" % [row["name"], int(row["level"]), best, int(row["best"]), short]))
+
+func _need_bars(box: VBoxContainer, c: Dictionary) -> void:
+	var prog: Dictionary = session.commission_progress(c)
+	var lines: Array = prog["lines"]
+	if lines.is_empty():
+		return
+	box.add_child(_board_caption("In the chests"))
+	for row in lines:
+		var have := int(row["have"])
+		var qty := int(row["qty"])
+		box.add_child(_board_line("%s  %d/%d" % [str(row["name"]), have, qty]))
+		var bar := ProgressBar.new()
+		bar.max_value = maxi(1, qty)
+		bar.value = have
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 12)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0.22, 0.18, 0.15)
+		back.set_corner_radius_all(6)
+		var front := StyleBoxFlat.new()
+		if have >= qty:
+			front.bg_color = Color(0.55, 0.72, 0.42)
+		else:
+			front.bg_color = Color(0.93, 0.76, 0.38)
+		front.set_corner_radius_all(6)
+		bar.add_theme_stylebox_override("background", back)
+		bar.add_theme_stylebox_override("fill", front)
+		box.add_child(bar)
+
+func _reading_block(box: VBoxContainer, c: Dictionary) -> void:
+	var reading: Dictionary = {}
+	if c.get("reading", {}) is Dictionary:
+		reading = c["reading"]
+	if reading.is_empty() or bool(c.get("read_ok", false)):
+		return
+	box.add_child(_board_caption("Read the signs"))
+	var prompt := _board_line(str(reading.get("prompt", "Which sign do you trust?")))
+	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(prompt)
 	var cid := str(c["id"])
-	var buttons := HFlowContainer.new()
-	buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	buttons.add_theme_constant_override("h_separation", 6)
-	buttons.add_theme_constant_override("v_separation", 6)
-	if str(c["state"]) == "offered":
-		buttons.add_child(_small("Accept", _board_accept.bind(cid)))
-		buttons.add_child(_small("Decline", _board_decline.bind(cid)))
-	elif str(c["state"]) == "accepted":
-		var turn := "Complete" if session.is_consultation(c) else "Turn in"
-		buttons.add_child(_small(turn, _board_deliver.bind(cid)))
-	if str(c.get("worker_id", "")) != "":
-		buttons.add_child(_small("Unassign", _board_assign.bind(cid, "")))
-	if buttons.get_child_count() > 0:
-		box.add_child(buttons)
+	for choice in reading.get("choices", []):
+		var choice_id := str(choice.get("id", ""))
+		box.add_child(_work_button(str(choice.get("label", choice_id)), _board_read.bind(cid, choice_id), true))
+
+func _rite_block(box: VBoxContainer, c: Dictionary) -> void:
+	var steps: Array = session.ritual_steps(c)
+	var at := int(c.get("step_i", 0))
+	if not steps.is_empty():
+		box.add_child(_board_caption("The rite"))
+	var cid := str(c["id"])
+	var i := 0
+	for step in steps:
+		if not (step is Dictionary):
+			i += 1
+			continue
+		var label := str(step.get("label", step.get("id", "")))
+		if i < at:
+			box.add_child(_board_line("Done  ·  %s" % label))
+		elif i == at:
+			var step_id := str(step.get("id", ""))
+			box.add_child(_work_button(_gesture_text(c, label), _board_rite.bind(cid, step_id), _rite_ready(c)))
+		else:
+			var later := _board_line("Then  ·  %s" % label)
+			later.modulate = Color(1, 1, 1, 0.45)
+			box.add_child(later)
+		i += 1
+	if bool(c.get("fight", false)) and not bool(c.get("fought", false)):
+		var enemy := str(c.get("enemy", "the shade"))
+		var meet := "Meet %s" % enemy
+		if not _rite_ready(c) or at < steps.size():
+			meet = "Finish the rite, then meet %s" % enemy
+			if not _reading_done(c):
+				meet = "Read the signs, then meet %s" % enemy
+			elif session.get_worker(str(c.get("worker_id", ""))).is_empty():
+				meet = "Assign a spirit, then meet %s" % enemy
+		var ready := _rite_ready(c) and at >= steps.size()
+		box.add_child(_work_button(meet, _board_fight.bind(cid), ready))
+	elif bool(c.get("fight", false)):
+		box.add_child(_board_line("The entity has yielded."))
+
+func _spirit_block(box: VBoxContainer, c: Dictionary) -> void:
+	var cid := str(c["id"])
+	box.add_child(_board_caption("Who stands with you"))
+	var worker: Dictionary = session.get_worker(str(c.get("worker_id", "")))
+	if worker.is_empty():
+		box.add_child(_board_line("Nobody is assigned."))
+	else:
+		var standing := "Assigned: %s" % str(worker["name"])
+		var el: String = session.spirit_element(worker)
+		if el != "":
+			standing += "  (%s)" % el
+		box.add_child(_board_line(standing))
+		box.add_child(_board_action("Unassign", _board_assign.bind(cid, "")))
 	var shown := 0
 	for w in session.workers:
 		if shown >= 8:
 			break
 		var wid := str(w["id"])
+		if wid == str(c.get("worker_id", "")):
+			continue
 		var meets := true
 		for row in c.get("skills", []):
 			if session.skill_level(w, str(row.get("skill", ""))) < int(row.get("level", 1)):
@@ -2988,9 +3243,9 @@ func _board_card(c: Dictionary) -> void:
 		if need_el != "" and session.spirit_element(w) != need_el:
 			continue
 		var detail := str(w["name"])
-		var el: String = session.spirit_element(w)
-		if el != "":
-			detail += "  (%s)" % el
+		var spirit_el: String = session.spirit_element(w)
+		if spirit_el != "":
+			detail += "  (%s)" % spirit_el
 		if not (c.get("skills", []) as Array).is_empty():
 			var bits: Array = []
 			for row in c.get("skills", []):
@@ -2998,11 +3253,8 @@ func _board_card(c: Dictionary) -> void:
 			detail += "  (" + ", ".join(bits) + ")"
 		box.add_child(_assign_row(detail, _board_assign.bind(cid, wid)))
 		shown += 1
-	if shown == 0 and (not (c.get("skills", []) as Array).is_empty() or str(c.get("element", "")) != ""):
+	if shown == 0 and worker.is_empty() and (not (c.get("skills", []) as Array).is_empty() or str(c.get("element", "")) != ""):
 		box.add_child(_board_line("No spirit here matches this work yet."))
-	if session.is_consultation(c) and str(c["state"]) == "accepted":
-		_consult_actions(box, c)
-	board_box.add_child(card)
 
 func _assign_row(detail: String, cb: Callable) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -3015,25 +3267,25 @@ func _assign_row(detail: String, cb: Callable) -> HBoxContainer:
 	row.add_child(_small("Assign", cb))
 	return row
 
-func _consult_actions(box: VBoxContainer, c: Dictionary) -> void:
-	var cid := str(c["id"])
-	var reading: Dictionary = {}
-	if c.get("reading", {}) is Dictionary:
-		reading = c["reading"]
-	if not reading.is_empty() and not bool(c.get("read_ok", false)):
-		for choice in reading.get("choices", []):
-			var choice_id := str(choice.get("id", ""))
-			box.add_child(_board_action(str(choice.get("label", choice_id)), _board_read.bind(cid, choice_id)))
-		return
-	var steps: Array = session.ritual_steps(c)
-	if int(c.get("step_i", 0)) < steps.size():
-		for step in steps:
-			if not (step is Dictionary):
-				continue
-			var step_id := str(step.get("id", ""))
-			box.add_child(_board_action(str(step.get("label", step_id)), _board_rite.bind(cid, step_id)))
-	if bool(c.get("fight", false)) and not bool(c.get("fought", false)):
-		box.add_child(_board_action("Confront", _board_fight.bind(cid)))
+func _work_button(text: String, cb: Callable, enabled: bool) -> Button:
+	var b := _board_action(text, cb)
+	b.disabled = not enabled
+	b.custom_minimum_size = Vector2(0, 44)
+	if not enabled:
+		return b
+	var gold := StyleBoxFlat.new()
+	gold.bg_color = Color(0.42, 0.30, 0.12, 1)
+	gold.set_corner_radius_all(6)
+	gold.set_content_margin_all(8)
+	var hot := StyleBoxFlat.new()
+	hot.bg_color = Color(0.55, 0.40, 0.16, 1)
+	hot.set_corner_radius_all(6)
+	hot.set_content_margin_all(8)
+	b.add_theme_stylebox_override("normal", gold)
+	b.add_theme_stylebox_override("hover", hot)
+	b.add_theme_stylebox_override("pressed", hot)
+	b.add_theme_color_override("font_color", Color(0.98, 0.92, 0.78))
+	return b
 
 func _omen_card() -> void:
 	if session.ward_until > session.game_seconds and str(session.omen.get("state", "")) != "open":
@@ -3131,13 +3383,23 @@ func _board_deliver(cid: String) -> void:
 
 func _board_read(cid: String, choice_id: String) -> void:
 	var res: String = session.read_consultation(cid, choice_id)
-	_rite_toast(res)
+	if res == "ok":
+		toast("The reading holds.")
+	else:
+		_rite_toast(res)
 	board_sig = ""
 	refresh_board()
 
 func _board_rite(cid: String, gesture: String) -> void:
 	var res: String = session.perform_ritual(cid, gesture)
-	_rite_toast(res)
+	if res == "ok":
+		var job: Dictionary = session._find_commission(cid)
+		if int(job.get("step_i", 0)) >= session.ritual_steps(job).size():
+			toast("The rite holds.")
+		else:
+			toast("That gesture holds.")
+	else:
+		_rite_toast(res)
 	board_sig = ""
 	refresh_board()
 

@@ -689,6 +689,42 @@ func _board_scroll(world, game) -> bool:
 	up.pressed = false
 	up.position = Vector2(48, -70)
 	scroll.gui_input.emit(up)
+	var cid: String = game.session.offer_consultation("quiet_cleanse")
+	if cid == "":
+		print("SMOKE_FAIL no cleansing to open")
+		return false
+	if game.session.accept_commission(cid) != "ok":
+		print("SMOKE_FAIL cleansing would not be accepted")
+		return false
+	var spirit_name := str(game.session.workers[0]["name"])
+	var wid := str(game.session.workers[0]["id"])
+	if game.session.assign_commission(cid, wid) != "ok":
+		print("SMOKE_FAIL cleansing would not take the starter spirit")
+		return false
+	world.hud._open_job(cid)
+	for _n in 3:
+		await process_frame
+	var gesture := _button_named(world.hud.board_box, "With %s: Draw the circle" % spirit_name)
+	if gesture == null or gesture.disabled:
+		print("SMOKE_FAIL the rite did not offer the next gesture ", _button_texts(world.hud.board_box))
+		return false
+	var later: Array = _label_texts(world.hud.board_box)
+	if not later.has("Then  ·  Lay the salt") or not later.has("Then  ·  Speak the name"):
+		print("SMOKE_FAIL the rest of the rite is not waiting ", later)
+		return false
+	var held := _button_named(world.hud.board_box, "Finish the rite first.")
+	if held == null or not held.disabled:
+		print("SMOKE_FAIL the hand-over is available before the rite")
+		return false
+	gesture.pressed.emit()
+	for _p in 3:
+		await process_frame
+	if _button_named(world.hud.board_box, "With %s: Lay the salt" % spirit_name) == null:
+		print("SMOKE_FAIL the rite did not advance ", _button_texts(world.hud.board_box))
+		return false
+	if not _label_texts(world.hud.board_box).has("Done  ·  Draw the circle"):
+		print("SMOKE_FAIL the finished gesture is not marked")
+		return false
 	world.hud.toggle_board()
 	return true
 
