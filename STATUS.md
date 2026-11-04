@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 7:48 PM Eastern. Download: [ShamanShop-1.2.94.apk](https://gofile.io/d/1kTX5S2w) (353,281,594 bytes, SHA-256 `4bdbedfd80c78c482871a08c0768c0bc5f92ee3e9c1d6296db0430c697db2ad4`, MD5 `c38ede94c2feb69224512664604e5299`). Package `com.shamanshop.meadow`, version 1.2.94 (code 97). The gold line shows `v1.2.94` when this build is the one running. New: an empty shelf takes a new item. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 7:59 PM Eastern. Download: [ShamanShop-1.2.95.apk](https://gofile.io/d/PUxF7alm) (353,285,522 bytes, SHA-256 `f69998b231025072b5e41f913f28417cace06e7a1b266ce5cb3e0bb5ef3e90cc`, MD5 `759892675c8e79ac495f3387c10a8d73`). Package `com.shamanshop.meadow`, version 1.2.95 (code 98). The gold line shows `v1.2.95` when this build is the one running. New: spirits stay out of storage chests. The web build at the browser link is rebuilt to match.
+
+1.2.95: Spirits walk around a storage chest and stand beside it to put goods in or take them out. A spirit already inside one is moved out. The chest still blocks the floor around its body.
 
 1.2.94: An empty shelf board takes whatever you place on it, even when it still shows the last item's name. That board switches to the new item. A board that still has goods on it keeps them.
 

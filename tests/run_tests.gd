@@ -35,6 +35,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_return_holds(session_script)
 	_day_spending(session_script)
 	_storage_chest(session_script)
+	_chest_solid(session_script)
 	_chest_restocker(session_script)
 	_foraging(session_script)
 	_kitchen_cooking(session_script)
@@ -1336,6 +1337,51 @@ func _shop_chest(shop) -> String:
 		if str(piece["area"]) == "shop" and piece.has("storage"):
 			return str(piece["id"])
 	return ""
+
+func _chest_solid(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var chest: Dictionary = shop.get_piece(_shop_chest(shop))
+	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
+	w["suspended"] = false
+	w["role"] = ""
+	w["job"] = ""
+	w["phase"] = "goto"
+	w["task"] = {}
+	w["area"] = "shop"
+	w["pos"] = chest["pos"] + Vector3(0, 0, -3.2)
+	w["dest"] = chest["pos"] + Vector3(0, 0, 3.2)
+	w["dest_area"] = "shop"
+	w["dest_floor"] = 0
+	w["path"] = []
+	var inside := false
+	var moved := false
+	for _i in 500:
+		var before: Vector3 = w["pos"]
+		shop.tick(0.1)
+		var after: Vector3 = w["pos"]
+		if after.distance_to(before) > 0.01:
+			moved = true
+		if shop._chest_local_inside(chest, after, 0.0):
+			inside = true
+	expect(moved and not inside, "a spirit walking past a chest stays outside it (ended %s)" % str(w["pos"]))
+	w["pos"] = chest["pos"]
+	shop._push_out_of_chest(w)
+	expect(not shop._chest_local_inside(chest, w["pos"], 0.0), "a spirit left inside a chest is moved out to %s" % str(w["pos"]))
+	shop.ledger.add("carry:" + str(w["id"]), "herb", 2)
+	w["phase"] = "idle"
+	w["role"] = "haul"
+	w["priorities"] = ["haul"]
+	expect(shop._try_deposit(w), "the hauler heads for the chest")
+	var delivered := false
+	for _i in 400:
+		shop.tick(0.1)
+		if shop._chest_local_inside(chest, w["pos"], 0.0):
+			inside = true
+		if shop.ledger.count("loc:" + str(chest["id"]), "herb") >= 2:
+			delivered = true
+			break
+	expect(delivered and not inside, "the hauler puts the herbs in the chest without standing inside it")
 
 func _storage_chest(session_script) -> void:
 	var shop = session_script.new()

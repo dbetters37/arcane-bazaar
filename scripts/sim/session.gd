@@ -1085,6 +1085,13 @@ func nav_for(area: String) -> NavGrid:
 	return navs.get(area, NavGrid.new())
 
 func _nav_stamp(piece: Dictionary) -> Dictionary:
+	if piece.has("storage"):
+		# The chest body, plus enough floor that a spirit's feet cannot step into it.
+		var chest := piece.duplicate()
+		chest["blocks"] = true
+		chest["w"] = float(piece.get("w", 1.6)) + 0.7
+		chest["d"] = float(piece.get("d", 1.2)) + 0.7
+		return chest
 	if piece.has("display"):
 		var solid := piece.duplicate()
 		solid["blocks"] = true
@@ -1552,6 +1559,7 @@ func _tick_workers(dt: float) -> void:
 		_carry_box_along(w)
 
 func _step_worker(w: Dictionary, dt: float) -> void:
+	_push_out_of_chest(w)
 	var phase := str(w["phase"])
 	if phase == "stuck":
 		w["stuck_t"] = float(w["stuck_t"]) + dt
@@ -2649,6 +2657,62 @@ func _try_shop_task(w: Dictionary) -> bool:
 			return true
 	return false
 
+# A place to stand and use the chest, on an open cell just outside the body.
+func chest_spot(piece: Dictionary) -> Vector3:
+	var center: Vector3 = piece["pos"]
+	var yaw := float(piece.get("rot", 0)) * PI * 0.5
+	var basis := Basis(Vector3.UP, yaw)
+	var hw := float(piece.get("w", 1.6)) * 0.5
+	var hd := float(piece.get("d", 1.2)) * 0.5
+	var nav := nav_for(str(piece.get("area", "shop")))
+	var floor := int(piece.get("floor", 0))
+	var reach := 0.9
+	var pads: Array = [
+		Vector3(0, 0, hd + reach),
+		Vector3(0, 0, -(hd + reach)),
+		Vector3(hw + reach, 0, 0),
+		Vector3(-(hw + reach), 0, 0),
+	]
+	for local in pads:
+		var at: Vector3 = center + basis * (local as Vector3)
+		if nav.is_blocked(int(round(at.x)), int(round(at.z)), floor):
+			continue
+		if _chest_local_inside(piece, at, 0.2):
+			continue
+		return at
+	return center + basis * Vector3(0, 0, hd + reach)
+
+func _storage_hit(area: String, pos: Vector3, margin: float) -> Dictionary:
+	for piece in pieces:
+		if str(piece.get("area", "")) != area or not piece.has("storage"):
+			continue
+		if _chest_local_inside(piece, pos, margin):
+			return piece
+	return {}
+
+func _chest_local_inside(piece: Dictionary, pos: Vector3, margin: float) -> bool:
+	var yaw := float(piece.get("rot", 0)) * PI * 0.5
+	var local: Vector3 = Basis(Vector3.UP, -yaw) * (pos - (piece["pos"] as Vector3))
+	return absf(local.x) < float(piece.get("w", 1.6)) * 0.5 + margin and absf(local.z) < float(piece.get("d", 1.2)) * 0.5 + margin
+
+func _push_out_of_chest(w: Dictionary) -> void:
+	var hit := _storage_hit(str(w.get("area", "")), w["pos"], 0.0)
+	if hit.is_empty():
+		return
+	w["pos"] = chest_spot(hit)
+	w["path"] = []
+
+func _slide_off_chests(area: String, from: Vector3, to: Vector3) -> Vector3:
+	if _storage_hit(area, to, 0.08).is_empty():
+		return to
+	var along_x := Vector3(to.x, from.y, from.z)
+	if along_x.distance_to(from) > 0.001 and _storage_hit(area, along_x, 0.08).is_empty():
+		return along_x
+	var along_z := Vector3(from.x, from.y, to.z)
+	if along_z.distance_to(from) > 0.001 and _storage_hit(area, along_z, 0.08).is_empty():
+		return along_z
+	return from
+
 func _move_toward(w: Dictionary, dest: Vector3, floor: int, dt: float) -> bool:
 	var from_pos: Vector3 = w["pos"]
 	var arrived := _move_along(w, dest, floor, dt)
@@ -2667,9 +2731,14 @@ func _grant_walk_xp(w: Dictionary, meters: float) -> void:
 		add_skill_xp(w, "speed", whole)
 
 func _move_along(w: Dictionary, dest: Vector3, floor: int, dt: float) -> bool:
+	var area := str(w.get("area", ""))
+	var inside := _storage_hit(area, dest, -0.02)
+	if not inside.is_empty():
+		dest = chest_spot(inside)
 	if w["pos"].distance_to(dest) < 1.15 and int(w["floor"]) == floor and str(w["area"]) == str(w["dest_area"]):
 		w["pos"] = dest
 		w["floor"] = floor
+		_push_out_of_chest(w)
 		return true
 	var path: Array = w["path"]
 	if path.is_empty():
@@ -2696,11 +2765,13 @@ func _move_along(w: Dictionary, dest: Vector3, floor: int, dt: float) -> bool:
 	var delta: Vector3 = target - (w["pos"] as Vector3)
 	delta.y = 0
 	var step := _move_speed(w) * dt
+	var next := w["pos"] as Vector3
 	if delta.length() <= step + 0.001:
-		w["pos"] = Vector3(target.x, w["pos"].y, target.z)
+		next = Vector3(target.x, w["pos"].y, target.z)
 		w["path_i"] = idx + 1
 	else:
-		w["pos"] += delta.normalized() * step
+		next = (w["pos"] as Vector3) + delta.normalized() * step
+	w["pos"] = _slide_off_chests(area, w["pos"], next)
 	if w["pos"].distance_to(w["last_pos"]) > 0.2:
 		w["last_pos"] = w["pos"]
 		w["progress_t"] = 0.0
