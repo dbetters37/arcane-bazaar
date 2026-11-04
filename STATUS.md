@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 7:18 PM Eastern. Download: [ShamanShop-1.2.92.apk](https://gofile.io/d/k3Fw8PXa) (353,277,934 bytes, SHA-256 `054e5987cffdf92789e104b460b95d1d7e98131067818fef56f8630ffab9e1ab`, MD5 `04ed1bba5fdb8d90275c3b4edd4817c9`). Package `com.shamanshop.meadow`, version 1.2.92 (code 95). The gold line shows `v1.2.92` when this build is the one running. New: spirits with no job live in the shop. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 7:38 PM Eastern. Download: [ShamanShop-1.2.93.apk](https://gofile.io/d/vLVXqjiT) (353,281,250 bytes, SHA-256 `10089edb57dd5ee88939231d3715a284060af7df05c4b555bd9aa817fc2c40e0`, MD5 `3609c72445513597c8a546815c500659`). Package `com.shamanshop.meadow`, version 1.2.93 (code 96). The gold line shows `v1.2.93` when this build is the one running. New: the Order list shows every good and seed. The web build at the browser link is rebuilt to match.
+
+1.2.93: The Goods and Seeds tabs list everything in the order it unlocks. A locked card stays in that spot, says Locked, and is faded. Buying it still waits for the shop level. Cooking and gathering stay on the unlocked set.
 
 1.2.92: A spirit with no job rests at a mat, meditation stone, shrine, garden, or gathering circle from the Furniture tab, and wanders only now and then. Walk up and talk, give a gift they like, or ask them to follow. A training ring practices an existing skill slowly. Tiredness slows work a little until they rest. A personal request and a quiet event show up now and then. Bond, tiredness, and the open request are saved.
 

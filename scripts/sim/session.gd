@@ -5228,6 +5228,45 @@ func stock_kinds() -> Array:
 	out.sort()
 	return out
 
+# Every good the Order tab shows, locked ones included, earliest unlock first.
+# The order does not change when the shop levels up, so a card keeps its place.
+func catalog_goods() -> Array:
+	var out: Array = []
+	for item_id in content["items"].keys():
+		var spec: Dictionary = content["items"][item_id]
+		if str(spec.get("cat", "")) == "product":
+			out.append(str(item_id))
+	out.sort_custom(func(a, b) -> bool:
+		var la: int = goods_level(str(a))
+		var lb: int = goods_level(str(b))
+		if la != lb:
+			return la < lb
+		var na := str(content["items"][a]["name"])
+		var nb := str(content["items"][b]["name"])
+		if na != nb:
+			return na < nb
+		return str(a) < str(b)
+	)
+	return out
+
+# Every seed packet, locked ones included, earliest unlock first.
+func catalog_seeds() -> Array:
+	var out: Array = []
+	for crop in crop_ids():
+		out.append(str(crop))
+	out.sort_custom(func(a, b) -> bool:
+		var la: int = crop_level(str(a))
+		var lb: int = crop_level(str(b))
+		if la != lb:
+			return la < lb
+		var na := str(crop_spec(str(a)).get("name", a))
+		var nb := str(crop_spec(str(b)).get("name", b))
+		if na != nb:
+			return na < nb
+		return str(a) < str(b)
+	)
+	return out
+
 func goods_level(item: String) -> int:
 	return int(content["items"].get(item, {}).get("level", 1))
 

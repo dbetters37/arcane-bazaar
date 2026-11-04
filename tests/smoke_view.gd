@@ -60,7 +60,7 @@ func _go() -> void:
 		quit(1)
 		return
 	var restock_names := _label_texts(world.hud.catalog_grid)
-	if not restock_names.has("Healing Potion") or not restock_names.has("Blossom Wreath") or restock_names.has("Wooden Charm") or restock_names.has("Shelf"):
+	if not restock_names.has("Healing Potion") or not restock_names.has("Blossom Wreath") or not restock_names.has("Wooden Charm") or not _has_locked(restock_names) or restock_names.has("Shelf") or not _locked_card_faded(world.hud.catalog_grid, "Wooden Charm"):
 		print("SMOKE_FAIL restock tab ", restock_names)
 		quit(1)
 		return
@@ -101,7 +101,7 @@ func _go() -> void:
 		quit(1)
 		return
 	var locked_text := "\n".join(_label_texts(world.hud.catalog_grid))
-	if locked_text.find("Seeds unlock at shop level 5") < 0:
+	if locked_text.find("Meadow Herb") < 0 or locked_text.find("Locked") < 0 or not _locked_card_faded(world.hud.catalog_grid, "Meadow Herb seeds"):
 		print("SMOKE_FAIL seeds before level 5 ", locked_text)
 		quit(1)
 		return
@@ -149,7 +149,7 @@ func _go() -> void:
 		quit(1)
 		return
 	restock_names = _label_texts(world.hud.catalog_grid)
-	if not restock_names.has("Healing Potion") or not restock_names.has("Blossom Wreath") or restock_names.has("Wooden Charm") or restock_names.has("Shelf"):
+	if not restock_names.has("Healing Potion") or not restock_names.has("Blossom Wreath") or not restock_names.has("Wooden Charm") or not _has_locked(restock_names) or restock_names.has("Shelf"):
 		print("SMOKE_FAIL restock tab after switch ", restock_names)
 		quit(1)
 		return
@@ -628,6 +628,32 @@ func _press_in(parent: Node, text: String) -> bool:
 	button.pressed.emit()
 	await process_frame
 	return true
+
+func _has_locked(names: Array) -> bool:
+	for name in names:
+		if str(name).begins_with("Locked"):
+			return true
+	return false
+
+func _locked_card_faded(grid: Node, title: String) -> bool:
+	for card in grid.get_children():
+		var names: Array = _label_texts(card)
+		if not names.has(title):
+			continue
+		var said := false
+		for name in names:
+			if str(name).begins_with("Locked"):
+				said = true
+		return said and _any_faded(card)
+	return false
+
+func _any_faded(node: Node) -> bool:
+	if node is CanvasItem and (node as CanvasItem).modulate.a < 0.4:
+		return true
+	for child in node.get_children():
+		if _any_faded(child):
+			return true
+	return false
 
 func _label_texts(node: Node) -> Array:
 	var out: Array = []

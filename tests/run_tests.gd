@@ -2047,6 +2047,23 @@ func _unlocks(session_script) -> void:
 	var goods: Array = shop.stock_kinds()
 	goods.sort()
 	expect(goods == ["blossom_wreath", "healing_potion"], "only healing potions and blossom wreaths can be ordered at level 1 (%s)" % str(goods))
+	var shown: Array = shop.catalog_goods()
+	var shown_later: Array = shown.duplicate()
+	var level_order := true
+	var prev_level := 0
+	for id in shown:
+		var unlock_level: int = shop.goods_level(str(id))
+		if unlock_level < prev_level:
+			level_order = false
+		prev_level = unlock_level
+	shop.shop_level = 30
+	var after: Array = shop.catalog_goods()
+	shop.shop_level = 1
+	expect(shown.size() > 2 and shown.has("wooden_charm") and shown[0] == "blossom_wreath" and level_order and after == shown_later, "the goods list shows every good in unlock order and does not reshuffle (%s)" % str(shown))
+	var seed_list: Array = shop.catalog_seeds()
+	shop.shop_level = 30
+	expect(seed_list.size() == shop.crop_ids().size() and seed_list[0] == "herb" and shop.catalog_seeds() == seed_list, "the seeds list shows every seed in unlock order and does not reshuffle (%s)" % str(seed_list))
+	shop.shop_level = 1
 	expect(shop.cook_recipes() == ["healing_potion"] or (shop.cook_recipes().size() <= 2 and not shop.cook_recipes().has("wooden_charm")), "the stove only offers unlocked goods (%s)" % str(shop.cook_recipes()))
 	expect(not shop.forage_products().has("wooden_charm"), "gatherers only gather for unlocked goods")
 	var refused: Dictionary = shop.order_stock_boxes("wooden_charm", 1)

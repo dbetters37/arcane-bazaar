@@ -3251,10 +3251,8 @@ func _refresh_catalog() -> void:
 	for child in catalog_grid.get_children():
 		child.queue_free()
 	if catalog_tab == "restock":
-		for item_id in session.stock_kinds():
+		for item_id in session.catalog_goods():
 			catalog_grid.add_child(_stock_card(str(item_id)))
-		if session.stock_kinds().is_empty():
-			catalog_grid.add_child(_line("No goods to restock yet."))
 	elif catalog_tab == "shelves":
 		var shelves: Array = session.shelves_kinds()
 		for kind in shelves:
@@ -3265,13 +3263,8 @@ func _refresh_catalog() -> void:
 		for kind in session.farm_kinds():
 			catalog_grid.add_child(_catalog_card(str(kind)))
 	elif catalog_tab == "seeds":
-		for crop in session.seed_kinds():
+		for crop in session.catalog_seeds():
 			catalog_grid.add_child(_seed_card(str(crop)))
-		if session.seed_kinds().is_empty():
-			var wait := _line("Seeds unlock at shop level %d. Meadow Herb and Sweetgrass come first." % _first_seed_level())
-			wait.custom_minimum_size = Vector2(600, 0)
-			wait.autowrap_mode = TextServer.AUTOWRAP_OFF
-			catalog_grid.add_child(wait)
 	else:
 		var kinds: Array = session.furniture_kinds()
 		for kind in kinds:
@@ -3318,12 +3311,6 @@ func _catalog_card(kind: String) -> Panel:
 	box.add_child(_small("Buy", _buy_fixture.bind(kind, qty)))
 	return card
 
-func _first_seed_level() -> int:
-	var low := 99
-	for crop in session.crop_ids():
-		low = mini(low, session.crop_level(str(crop)))
-	return low
-
 func _next_unlock_text(kind: String) -> String:
 	var at := -1
 	var names: Array = []
@@ -3353,7 +3340,9 @@ func _seed_card(crop: String) -> Panel:
 	title_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	box.add_child(title_label)
 	var price := Label.new()
-	price.text = "%d gold · %d seeds" % [session.packet_price(crop), session.SEED_PACKET]
+	price.autowrap_mode = TextServer.AUTOWRAP_OFF
+	price.clip_text = true
+	price.custom_minimum_size = Vector2(160, 24)
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
 	var about := Label.new()
@@ -3369,8 +3358,31 @@ func _seed_card(crop: String) -> Panel:
 	qty.value = 1
 	qty.custom_minimum_size = Vector2(140, 28)
 	box.add_child(qty)
-	box.add_child(_small("Buy", _buy_seeds.bind(crop, qty)))
+	var buy := _small("Buy", _buy_seeds.bind(crop, qty))
+	box.add_child(buy)
+	var thumb: Control = box.get_child(0)
+	if session.crop_unlocked(crop):
+		price.text = "%d gold · %d seeds" % [session.packet_price(crop), session.SEED_PACKET]
+	else:
+		_mark_order_locked(card, [thumb, title_label, about, qty, buy], price, session.crop_level(crop))
 	return card
+
+func _mark_order_locked(card: Panel, faded: Array, status: Label, level: int) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.2, 0.17, 0.15, 0.32)
+	style.set_corner_radius_all(6)
+	card.add_theme_stylebox_override("panel", style)
+	status.text = "Locked · level %d" % level
+	for node in faded:
+		var item := node as CanvasItem
+		if item != null:
+			item.modulate = Color(1, 1, 1, 0.18)
+		var spin := node as SpinBox
+		if spin != null:
+			spin.editable = false
+	var buy := faded.back() as Button
+	if buy != null:
+		buy.disabled = true
 
 func _buy_seeds(crop: String, qty: SpinBox) -> void:
 	var res: Dictionary = session.buy_seeds(crop, int(qty.value))
@@ -3421,8 +3433,9 @@ func _stock_card(item: String) -> Panel:
 	title_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	box.add_child(title_label)
 	var price := Label.new()
-	price.text = "%d gold a box" % session.box_price(item)
-	price.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	price.autowrap_mode = TextServer.AUTOWRAP_OFF
+	price.clip_text = true
+	price.custom_minimum_size = Vector2(160, 24)
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
 	var qty := SpinBox.new()
@@ -3431,7 +3444,13 @@ func _stock_card(item: String) -> Panel:
 	qty.value = 1
 	qty.custom_minimum_size = Vector2(140, 28)
 	box.add_child(qty)
-	box.add_child(_small("Buy", _buy_stock.bind(item, qty)))
+	var buy := _small("Buy", _buy_stock.bind(item, qty))
+	box.add_child(buy)
+	var thumb: Control = box.get_child(0)
+	if session.goods_unlocked(item):
+		price.text = "%d gold a box" % session.box_price(item)
+	else:
+		_mark_order_locked(card, [thumb, title_label, qty, buy], price, session.goods_level(item))
 	return card
 
 func _buy_fixture(kind: String, qty: SpinBox) -> void:
