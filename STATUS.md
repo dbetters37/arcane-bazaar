@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 6:57 PM Eastern. Download: [ShamanShop-1.2.91.apk](https://gofile.io/d/zCNtymye) (353,248,490 bytes, SHA-256 `07c03539b141d3b0477b8662eb7a1dc84cc2c3ddc6a6f324b1396cab9ead3fb0`, MD5 `4ddd65f062863fd9e249ea9f0866b669`). Package `com.shamanshop.meadow`, version 1.2.91 (code 94). The gold line shows `v1.2.91` when this build is the one running. New: the counter is a real checkout. Customers browse by personality, queue, and leave a mood behind. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 7:18 PM Eastern. Download: [ShamanShop-1.2.92.apk](https://gofile.io/d/k3Fw8PXa) (353,277,934 bytes, SHA-256 `054e5987cffdf92789e104b460b95d1d7e98131067818fef56f8630ffab9e1ab`, MD5 `04ed1bba5fdb8d90275c3b4edd4817c9`). Package `com.shamanshop.meadow`, version 1.2.92 (code 95). The gold line shows `v1.2.92` when this build is the one running. New: spirits with no job live in the shop. The web build at the browser link is rebuilt to match.
+
+1.2.92: A spirit with no job rests at a mat, meditation stone, shrine, garden, or gathering circle from the Furniture tab, and wanders only now and then. Walk up and talk, give a gift they like, or ask them to follow. A training ring practices an existing skill slowly. Tiredness slows work a little until they rest. A personal request and a quiet event show up now and then. Bond, tiredness, and the open request are saved.
 
 1.2.91: Customers walk the shelves, pick by budget and personality, and line up at the register. Take payment, or press E, lists the goods and the total and sends them out. A pleased visit tips and can send a neighbor. A shelf shows how full it is, and a good down to one or two is mentioned once that day. Spirits can still restock, tidy, and answer a question. A magical accident leaves a mess, cursed charms are left alone until they are cleansed, and a shoplifter has to be stopped before the street.
 

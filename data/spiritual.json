@@ -14,6 +14,48 @@
   "invasion_hp": 42,
   "invasion_damage": 6,
   "ward_hours": 24,
+  "sanctuary": {
+    "well_start": 78,
+    "well_low": 35,
+    "well_drain": 0.04,
+    "well_rest": 0.06,
+    "well_haven": 0.1,
+    "well_slow": 0.9,
+    "bond_start": 8,
+    "bond_talk": 3,
+    "bond_gift": 8,
+    "bond_plain": 1,
+    "bond_speed_at": 60,
+    "bond_speed": 1.03,
+    "talk_gap": 20,
+    "request_hours": 10,
+    "event_hours": 9,
+    "train_xp": 4,
+    "train_seconds": 24,
+    "request_gold": 6,
+    "gifts": {
+      "fire": ["dried_herb", "charcoal"],
+      "water": ["herb", "wildflower"],
+      "earth": ["stone", "wood"],
+      "light": ["crystal_shard", "crystal"],
+      "shadow": ["mushroom", "dried_herb"]
+    },
+    "requests": [
+      {"id": "offer_herb", "kind": "item", "item": "dried_herb", "line": "A dried herb would settle me.", "bond": 12},
+      {"id": "offer_shard", "kind": "item", "item": "crystal_shard", "line": "I keep thinking of a crystal shard.", "bond": 14},
+      {"id": "visit_meadow", "kind": "visit", "area": "meadow", "line": "Walk with me in the meadow.", "bond": 10},
+      {"id": "rest_shrine", "kind": "rest", "haven": "shrine", "line": "I want to rest beside a shrine.", "bond": 10},
+      {"id": "greet_other", "kind": "greet", "line": "Someone else has been quiet. Speak with them.", "bond": 8}
+    ],
+    "places": [
+      {"id": "rest_mat", "name": "Resting mat", "cost": 8, "blocks": false, "haven": "rest", "w": 1.4, "d": 1.4, "h": 0.08, "blurb": "A quiet mat. An unassigned spirit rests here and recovers.", "areas": ["shop", "meadow"]},
+      {"id": "meditation", "name": "Meditation stone", "cost": 10, "blocks": false, "haven": "meditate", "w": 1.0, "d": 1.0, "h": 0.45, "blurb": "A stone for spirits who like the quiet.", "areas": ["shop", "meadow"]},
+      {"id": "shrine", "name": "Elemental shrine", "cost": 14, "blocks": false, "haven": "shrine", "element": "fire", "w": 1.1, "d": 1.1, "h": 1.2, "blurb": "Press E to change its element. A matching spirit rests deeper here.", "areas": ["shop", "meadow"]},
+      {"id": "training_ring", "name": "Training ring", "cost": 16, "blocks": false, "haven": "train", "train": "gathering", "w": 2.2, "d": 2.2, "h": 0.12, "blurb": "Press E to change the practice. Resting spirits train that skill slowly.", "areas": ["shop", "meadow"]},
+      {"id": "spirit_garden", "name": "Spirit garden", "cost": 12, "blocks": false, "haven": "garden", "w": 2.0, "d": 2.0, "h": 0.35, "blurb": "A small garden. Playful and steady spirits linger.", "areas": ["shop", "meadow"]},
+      {"id": "gathering_circle", "name": "Gathering circle", "cost": 12, "blocks": false, "haven": "gather", "w": 2.4, "d": 2.4, "h": 0.1, "blurb": "Room for two spirits to keep each other company.", "areas": ["shop", "meadow"]}
+    ]
+  },
   "followups": [
     "%s comes back to say the trouble has gone quiet.",
     "%s trusts the shop with another problem.",

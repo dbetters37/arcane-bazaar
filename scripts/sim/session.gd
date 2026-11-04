@@ -40,6 +40,10 @@ var omen: Dictionary = {}
 var omen_next := 0.0
 var omen_seq := 1
 var ward_until := 0.0
+var company_next := 0.0
+var event_next := 0.0
+var event_seq := 1
+var company_request: Dictionary = {}
 var templates: Array = []
 var research_queue: Array = []
 var research_done: Array = []
@@ -177,6 +181,15 @@ func _load_content() -> void:
 	content = _read_json("res://data/content.json")
 	content["commission_board"] = _read_json("res://data/commissions.json")
 	content["spiritual"] = _read_json("res://data/spiritual.json")
+	var sanctuary: Dictionary = content["spiritual"].get("sanctuary", {})
+	var places: Array = sanctuary.get("places", [])
+	for row in places:
+		if not (row is Dictionary):
+			continue
+		var kind := str(row.get("id", ""))
+		if kind == "":
+			continue
+		content["pieces"][kind] = row
 	var roster := _read_json("res://data/spirits.json")
 	spirits = {}
 	for row in roster.get("spirits", []):
@@ -257,6 +270,10 @@ func _reset() -> void:
 	omen_next = 0.0
 	omen_seq = 1
 	ward_until = 0.0
+	company_next = 0.0
+	event_next = 0.0
+	event_seq = 1
+	company_request = {}
 	templates.clear()
 	research_queue.clear()
 	research_done.clear()
@@ -388,6 +405,7 @@ func _substep(dt: float) -> void:
 	_advance_clock(dt)
 	_regen(dt)
 	_tick_workers(dt)
+	_tick_company(dt)
 	_tick_stations(dt)
 	_tick_research(dt)
 	_tick_contracts(dt)
@@ -434,6 +452,12 @@ func _spawn(kind: String, area: String, pos: Vector3, rot: int, floor: int, free
 		"road": bool(spec.get("road", false)),
 		"magical": bool(spec.get("magical", false)),
 	}
+	if spec.has("haven"):
+		piece["haven"] = str(spec["haven"])
+	if spec.has("element"):
+		piece["element"] = str(spec["element"])
+	if spec.has("train"):
+		piece["train"] = str(spec["train"])
 	if spec.has("storage"):
 		piece["storage"] = {"accept": ["*"], "capacity": int(spec["capacity"])}
 		ledger.set_capacity("loc:" + piece["id"], int(spec["capacity"]))
@@ -1321,6 +1345,7 @@ func _add_worker(spirit_id: String, area: String, pos: Vector3) -> Dictionary:
 	}
 	ledger.set_capacity("carry:" + w["id"], _carry_cap(w))
 	_ensure_skills(w)
+	_ensure_company(w)
 	workers.append(w)
 	return w
 
@@ -1374,7 +1399,7 @@ const JOB_MENU := [
 	{"id": "haul", "name": "Hauler", "hint": "Brings the cook's ingredients to the prep counter."},
 	{"id": "craft", "name": "Crafter", "hint": "Works the crafting stations."},
 	{"id": "research", "name": "Researcher", "hint": "Studies at the research desk."},
-	{"id": "none", "name": "No job", "hint": "Rests and waits for orders."},
+	{"id": "none", "name": "No job", "hint": "Rests in the shop or a sanctuary spot, and wanders only now and then."},
 ]
 
 func job_of(w: Dictionary) -> String:
@@ -1509,6 +1534,10 @@ func _move_speed(w: Dictionary) -> float:
 	sp *= 0.54 * skill_factor(w, "speed")
 	if perks.has("perk:haste"):
 		sp *= 1.12
+	if int(w.get("wellbeing", 78)) < int(_company_cfg().get("well_low", 35)):
+		sp *= float(_company_cfg().get("well_slow", 0.9))
+	if int(w.get("bond", 0)) >= int(_company_cfg().get("bond_speed_at", 60)):
+		sp *= float(_company_cfg().get("bond_speed", 1.03))
 	var nav := nav_for(str(w["area"]))
 	if nav.road_at(w["pos"], int(w["floor"])):
 		sp *= 1.22
@@ -1571,6 +1600,12 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 			_assign_task(w)
 		return
 	if phase == "idle" or phase == "roam" or phase == "follow":
+		if str(w.get("role", "")) == "none" and phase != "follow":
+			_assign_task(w)
+			if str(w.get("phase", "")) != "idle" and str(w.get("phase", "")) != "roam":
+				return
+			_idle_spirit(w, dt)
+			return
 		if phase == "follow":
 			if str(w["priorities"][0]) != "follow":
 				_assign_task(w)
@@ -5035,6 +5070,16 @@ func furniture_kinds() -> Array:
 		if bool(content["pieces"][kind].get("display", false)):
 			continue
 		out.append(str(kind))
+	var extra: Array = []
+	for kind in catalog_kinds():
+		if out.has(str(kind)):
+			continue
+		if str(content["pieces"][kind].get("haven", "")) == "":
+			continue
+		extra.append(str(kind))
+	extra.sort()
+	for kind in extra:
+		out.append(str(kind))
 	return out
 
 func box_mark(box: Dictionary) -> String:
@@ -6665,7 +6710,10 @@ func _spirit_near_customer(c: Dictionary) -> bool:
 	for w in workers:
 		if bool(w.get("suspended", false)) or str(w.get("area", "")) != "shop":
 			continue
-		if str(w.get("job", "")) != "shopkeep" and str(w.get("job", "")) != "assist":
+		var helping := str(w.get("job", "")) == "shopkeep" or str(w.get("job", "")) == "assist"
+		if not helping and str(w.get("role", "")) == "none" and spirit_temper(w) == "helpful":
+			helping = true
+		if not helping:
 			continue
 		if w["pos"].distance_to(at) <= 2.2:
 			return true
@@ -7865,10 +7913,679 @@ func _spirit_cfg() -> Dictionary:
 		return cfg
 	return {}
 
+func _company_cfg() -> Dictionary:
+	var raw: Variant = _spirit_cfg().get("sanctuary", {})
+	if raw is Dictionary:
+		return raw
+	return {}
+
+func _ensure_company(w: Dictionary) -> void:
+	var cfg := _company_cfg()
+	if not w.has("wellbeing"):
+		w["wellbeing"] = int(cfg.get("well_start", 78))
+	w["wellbeing"] = clampf(float(w["wellbeing"]), 0.0, 100.0)
+	if not w.has("bond"):
+		w["bond"] = int(cfg.get("bond_start", 8))
+	w["bond"] = clampi(int(w["bond"]), 0, 100)
+	if not w.has("bond_talk"):
+		w["bond_talk"] = -1000.0
+	if not w.has("haven_id"):
+		w["haven_id"] = ""
+	if not w.has("idle_t"):
+		w["idle_t"] = 0.0
+	if not w.has("wander"):
+		w["wander"] = 0
+	if not w.has("practice_t"):
+		w["practice_t"] = 0.0
+	if not w.has("say"):
+		w["say"] = ""
+	if not w.has("say_t"):
+		w["say_t"] = 0.0
+	if not w.has("follow_t"):
+		w["follow_t"] = 0.0
+	if not w.has("worn_note"):
+		w["worn_note"] = false
+
+func spirit_temper(w: Dictionary) -> String:
+	match spirit_element(w):
+		"fire":
+			return "playful"
+		"water":
+			return "quiet"
+		"earth":
+			return "steady"
+		"light":
+			return "helpful"
+		"shadow":
+			return "solitary"
+	return "steady"
+
+func bond_name(bond: int) -> String:
+	if bond >= 70:
+		return "companion"
+	if bond >= 40:
+		return "trusted"
+	if bond >= 20:
+		return "familiar"
+	return "new"
+
+func well_name(n: int) -> String:
+	if n < 35:
+		return "worn"
+	if n < 55:
+		return "tired"
+	if n < 85:
+		return "rested"
+	return "bright"
+
+func company_blurb(w: Dictionary) -> String:
+	_ensure_company(w)
+	var line := "%s · %s · %s" % [spirit_temper(w).capitalize(), bond_name(int(w["bond"])).capitalize(), well_name(int(w["wellbeing"]))]
+	if str(company_request.get("worker_id", "")) == str(w.get("id", "")) and str(company_request.get("state", "")) == "open":
+		line += "\n" + str(company_request.get("line", ""))
+	return line
+
+func _add_bond(w: Dictionary, amount: int) -> void:
+	_ensure_company(w)
+	w["bond"] = clampi(int(w["bond"]) + amount, 0, 100)
+
+func _spirit_say(w: Dictionary, line: String) -> void:
+	w["say"] = line
+	w["say_t"] = 3.6
+
+func _tick_company(dt: float) -> void:
+	for w in workers:
+		if bool(w.get("suspended", false)):
+			continue
+		_ensure_company(w)
+		if float(w.get("say_t", 0.0)) > 0.0:
+			w["say_t"] = maxf(0.0, float(w["say_t"]) - dt)
+		_tend_wellbeing(w, dt)
+		_tend_practice(w, dt)
+		if str(w.get("phase", "")) == "follow":
+			w["follow_t"] = float(w.get("follow_t", 0.0)) + dt
+			if float(w["follow_t"]) >= 60.0:
+				w["follow_t"] = 0.0
+				_add_bond(w, 1)
+	if str(company_request.get("state", "")) == "open":
+		var owner := get_worker(str(company_request.get("worker_id", "")))
+		if not owner.is_empty():
+			_check_request_done(owner)
+	if not day_running:
+		return
+	if game_seconds + 0.001 >= company_next:
+		company_next = game_seconds + float(_company_cfg().get("request_hours", 10)) * 3600.0
+		_auto_request()
+	if game_seconds + 0.001 >= event_next:
+		event_next = game_seconds + float(_company_cfg().get("event_hours", 9)) * 3600.0
+		_auto_event()
+
+func _tend_wellbeing(w: Dictionary, dt: float) -> void:
+	var cfg := _company_cfg()
+	var role := str(w.get("role", ""))
+	var phase := str(w.get("phase", ""))
+	var working := role != "" and role != "none" and phase in ["work", "operate", "gather", "cook", "farm", "goto", "mind"]
+	var value := float(w.get("wellbeing", 78))
+	if day_running and working:
+		value -= float(cfg.get("well_drain", 0.04)) * dt
+	elif role == "none" or phase == "follow":
+		var rate := float(cfg.get("well_rest", 0.06))
+		var piece := get_piece(str(w.get("haven_id", "")))
+		if role == "none" and _at_haven(w, piece):
+			rate = float(cfg.get("well_haven", 0.1))
+			var mood := haven_mood(w, piece)
+			if mood == "opposed":
+				rate *= 0.35
+			elif mood == "matched":
+				rate *= 1.6
+		value += rate * dt
+	var before := int(w.get("wellbeing", 78))
+	value = clampf(value, 0.0, 100.0)
+	w["wellbeing"] = value
+	var low := int(cfg.get("well_low", 35))
+	if int(value) < low and before >= low and not bool(w.get("worn_note", false)):
+		w["worn_note"] = true
+		_post("%s is worn out and should rest." % str(w.get("name", "A spirit")))
+	elif int(value) >= 60 and bool(w.get("worn_note", false)):
+		w["worn_note"] = false
+
+func haven_mood(w: Dictionary, piece: Dictionary) -> String:
+	if _haven_kind(piece) != "shrine":
+		return "fine"
+	var el := spirit_element(w)
+	var there := str(piece.get("element", ""))
+	if el == "" or there == "":
+		return "fine"
+	if el == there:
+		return "matched"
+	var opposed := {"fire": "water", "water": "fire", "light": "shadow", "shadow": "light"}
+	if str(opposed.get(el, "")) == there:
+		return "opposed"
+	return "fine"
+
+func _haven_kind(piece: Dictionary) -> String:
+	if piece.is_empty():
+		return ""
+	if str(piece.get("haven", "")) != "":
+		return str(piece["haven"])
+	if str(piece.get("kind", "")) == "sanctuary":
+		return "rest"
+	return ""
+
+func _haven_rank(w: Dictionary, piece: Dictionary) -> int:
+	var haven := _haven_kind(piece)
+	var score := 1
+	match spirit_temper(w):
+		"playful":
+			if haven == "garden" or haven == "gather":
+				score = 5
+		"quiet":
+			if haven == "meditate" or haven == "rest":
+				score = 5
+		"steady":
+			if haven == "train" or haven == "garden":
+				score = 5
+		"helpful":
+			if haven == "rest" and str(piece.get("area", "")) == "shop":
+				score = 5
+			elif haven == "garden":
+				score = 3
+		"solitary":
+			if haven == "shrine" or haven == "meditate":
+				score = 5
+	if haven_mood(w, piece) == "opposed":
+		score = 0
+	return score
+
+func _haven_free(piece: Dictionary, w: Dictionary) -> bool:
+	if piece.is_empty() or _haven_kind(piece) == "":
+		return false
+	var room := 2 if _haven_kind(piece) == "gather" else 1
+	var n := 0
+	for other in workers:
+		if str(other.get("id", "")) == str(w.get("id", "")):
+			continue
+		if str(other.get("haven_id", "")) == str(piece.get("id", "")) and str(other.get("role", "")) == "none":
+			n += 1
+	return n < room
+
+func _claim_haven(w: Dictionary) -> Dictionary:
+	var held := get_piece(str(w.get("haven_id", "")))
+	if _haven_free(held, w) and str(held.get("area", "")) == str(w.get("area", "")):
+		return held
+	var best: Dictionary = {}
+	var best_s := 0
+	for piece in pieces:
+		if str(piece.get("area", "")) != str(w.get("area", "")):
+			continue
+		if not _haven_free(piece, w):
+			continue
+		var score := _haven_rank(w, piece)
+		if score > best_s:
+			best_s = score
+			best = piece
+	return best
+
+func _crowd_spot(area: String, spot: Vector3) -> Vector3:
+	var clear := spot
+	for piece in pieces:
+		if str(piece.get("area", "")) != area:
+			continue
+		var kind := str(piece.get("kind", ""))
+		if kind != "door" and kind != "impossible_door":
+			continue
+		if clear.distance_to(piece["pos"]) < 1.8:
+			clear += Vector3(0, 0, 1.6)
+	if area == "shop":
+		var reg := _first_kind("register")
+		if not reg.is_empty() and clear.distance_to(reg["pos"]) < 1.3:
+			clear += Vector3(-1.4, 0, 0.4)
+		for c in customers:
+			if clear.distance_to(c.get("pos", clear)) < 1.05:
+				clear += Vector3(1.2, 0, 0)
+	return clear
+
+func _haven_stand(piece: Dictionary) -> Vector3:
+	var pos: Vector3 = piece["pos"]
+	var spot := pos + Vector3(0, 0, float(piece.get("d", 1.0)) * 0.5 + 0.75)
+	return _crowd_spot(str(piece.get("area", "shop")), spot)
+
+func _at_haven(w: Dictionary, piece: Dictionary) -> bool:
+	if piece.is_empty():
+		return false
+	if w["pos"].distance_to(piece["pos"]) <= 1.7:
+		return true
+	return w["pos"].distance_to(_haven_stand(piece)) <= 1.5
+
+func _haven_label(piece: Dictionary) -> String:
+	match _haven_kind(piece):
+		"rest":
+			return "resting"
+		"meditate":
+			return "meditating"
+		"shrine":
+			return "at the shrine"
+		"train":
+			return "practicing"
+		"garden":
+			return "in the garden"
+		"gather":
+			return "in the circle"
+	return "at ease"
+
+func _idle_spirit(w: Dictionary, dt: float) -> void:
+	_ensure_company(w)
+	var piece := _claim_haven(w)
+	if piece.is_empty():
+		w["haven_id"] = ""
+		w["wander"] = 0
+		return
+	w["haven_id"] = str(piece["id"])
+	var spot := _haven_stand(piece)
+	w["idle_t"] = float(w.get("idle_t", 0.0)) + dt
+	var dest := spot
+	var temper := spirit_temper(w)
+	if temper == "playful" or temper == "steady":
+		var aside := _crowd_spot(str(w.get("area", "")), spot + Vector3(1.3, 0, 0.2))
+		if int(w.get("wander", 0)) == 0 and float(w["idle_t"]) > 14.0 and aside.distance_to(spot) > 0.45:
+			w["wander"] = 1
+			w["idle_t"] = 0.0
+			dest = aside
+		elif int(w.get("wander", 0)) == 1:
+			dest = aside
+			if float(w["idle_t"]) > 6.0:
+				w["wander"] = 0
+				w["idle_t"] = 0.0
+				dest = spot
+	else:
+		w["wander"] = 0
+	if haven_mood(w, piece) == "opposed" and not bool(w.get("opposed_said", false)):
+		w["opposed_said"] = true
+		_spirit_say(w, "This place does not suit me.")
+	w["dest"] = dest
+	w["dest_area"] = str(w.get("area", ""))
+	w["dest_floor"] = int(w.get("floor", 0))
+	if (w["pos"] as Vector3).distance_to(dest) > 0.5:
+		_move_toward(w, dest, int(w.get("floor", 0)), dt)
+		w["label"] = "wandering"
+	else:
+		w["label"] = _haven_label(piece)
+	if temper == "helpful":
+		_helpful_answer(w)
+
+func _helpful_answer(w: Dictionary) -> void:
+	for c in customers:
+		if str(c.get("help", "")) != "where":
+			continue
+		if str(w.get("area", "")) != "shop":
+			continue
+		if (w["pos"] as Vector3).distance_to(c.get("pos", w["pos"])) > 2.2:
+			continue
+		answer_customer(str(c["id"]))
+		return
+
+func _tend_practice(w: Dictionary, dt: float) -> void:
+	if str(w.get("role", "")) != "none":
+		w["practice_t"] = 0.0
+		return
+	var piece := get_piece(str(w.get("haven_id", "")))
+	if _haven_kind(piece) != "train" or not _at_haven(w, piece):
+		w["practice_t"] = 0.0
+		return
+	var skill := str(piece.get("train", "gathering"))
+	if not skill_ids().has(skill):
+		return
+	w["practice_t"] = float(w.get("practice_t", 0.0)) + dt
+	var need := float(_company_cfg().get("train_seconds", 24.0))
+	if float(w["practice_t"]) < need:
+		return
+	w["practice_t"] = 0.0
+	add_skill_xp(w, skill, int(_company_cfg().get("train_xp", 4)))
+
+func nearest_spirit() -> String:
+	var best := ""
+	var best_d := 2.35
+	for w in workers:
+		if bool(w.get("suspended", false)) or str(w.get("area", "")) != str(view_area):
+			continue
+		var dist: float = player_pos.distance_to(w.get("pos", player_pos))
+		if dist < best_d:
+			best_d = dist
+			best = str(w.get("id", ""))
+	return best
+
+func nearest_haven(at: Vector3, area: String, radius: float) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := radius
+	for piece in pieces:
+		if str(piece.get("area", "")) != area or _haven_kind(piece) == "":
+			continue
+		var dist: float = at.distance_to(piece["pos"])
+		if dist < best_d:
+			best_d = dist
+			best = piece
+	return best
+
+func greet_spirit(id: String) -> String:
+	var w := get_worker(id)
+	if w.is_empty():
+		return "missing"
+	if str(view_area) != str(w.get("area", "")) or player_pos.distance_to(w["pos"]) > 2.4:
+		return "far"
+	_ensure_company(w)
+	var gap := float(_company_cfg().get("talk_gap", 20.0))
+	var fresh := sim_time - float(w.get("bond_talk", -1000.0)) >= gap
+	if fresh:
+		w["bond_talk"] = sim_time
+		_add_bond(w, int(_company_cfg().get("bond_talk", 3)))
+		w["wellbeing"] = minf(100.0, float(w["wellbeing"]) + 8.0)
+		if str(company_request.get("kind", "")) == "greet" and str(company_request.get("state", "")) == "open" and str(company_request.get("worker_id", "")) != id:
+			company_request["greeted"] = true
+	_spirit_say(w, _greet_line(w, fresh))
+	_check_request_done(w)
+	if fresh:
+		return "ok"
+	return "soon"
+
+func _greet_line(w: Dictionary, fresh: bool) -> String:
+	if str(company_request.get("worker_id", "")) == str(w.get("id", "")) and str(company_request.get("state", "")) == "open":
+		return str(company_request.get("line", "I have a small request."))
+	if not fresh:
+		return "I am glad you are here."
+	var temper := spirit_temper(w)
+	var bond := int(w.get("bond", 0))
+	if bond >= 70:
+		match temper:
+			"playful":
+				return "Stay a while. I saved the sunny spot."
+			"quiet":
+				return "The quiet is better when you share it."
+			"steady":
+				return "I will keep the watch with you."
+			"helpful":
+				return "Tell me who needs a hand."
+			"solitary":
+				return "You can sit. I do not mind you."
+	if bond >= 40:
+		match temper:
+			"playful":
+				return "You came back. Good."
+			"quiet":
+				return "I was resting. You are welcome."
+			"steady":
+				return "The work can wait a moment."
+			"helpful":
+				return "The shop feels kinder today."
+			"solitary":
+				return "I kept this corner."
+	match temper:
+		"playful":
+			return "The shop has room to play, if we are careful."
+		"quiet":
+			return "A soft voice is enough."
+		"steady":
+			return "I am here."
+		"helpful":
+			return "Point me at whoever looks lost."
+		"solitary":
+			return "I like the edge of the room."
+	return "Hello."
+
+func _gift_list(element: String) -> Array:
+	var gifts: Variant = _company_cfg().get("gifts", {})
+	if gifts is Dictionary and (gifts as Dictionary).has(element):
+		return (gifts as Dictionary)[element]
+	return []
+
+func preferred_gift(w: Dictionary) -> String:
+	for item in _gift_list(spirit_element(w)):
+		if commission_stored(str(item)) > 0:
+			return str(item)
+	return ""
+
+func gift_spirit(id: String, item: String = "") -> String:
+	var w := get_worker(id)
+	if w.is_empty():
+		return "missing"
+	if str(view_area) != str(w.get("area", "")) or player_pos.distance_to(w["pos"]) > 2.4:
+		return "far"
+	var want := item
+	if want == "":
+		want = preferred_gift(w)
+	if want == "" or _consume_base(want, 1) < 1:
+		return "none"
+	var liked := false
+	for gift in _gift_list(spirit_element(w)):
+		if str(gift) == want:
+			liked = true
+	if liked:
+		_add_bond(w, int(_company_cfg().get("bond_gift", 8)))
+		w["wellbeing"] = minf(100.0, float(w["wellbeing"]) + 10.0)
+		_spirit_say(w, "This is the right gift. Thank you.")
+	else:
+		_add_bond(w, int(_company_cfg().get("bond_plain", 1)))
+		_spirit_say(w, "I will keep it.")
+	if str(company_request.get("worker_id", "")) == id and str(company_request.get("kind", "")) == "item" and str(company_request.get("item", "")) == want:
+		_finish_request(w)
+	return "ok"
+
+func invite_follow(id: String) -> String:
+	var w := get_worker(id)
+	if w.is_empty():
+		return "missing"
+	if bool(w.get("suspended", false)):
+		return "away"
+	if str(w.get("role", "")) not in ["", "none"] and str(w.get("job", "")) != "follow":
+		return "busy"
+	var prios: Array = w["priorities"]
+	prios.erase("follow")
+	prios.push_front("follow")
+	w["priorities"] = prios
+	w["role"] = ""
+	w["job"] = "follow"
+	w["phase"] = "follow"
+	w["task"] = {}
+	w["label"] = "following"
+	w["haven_id"] = ""
+	_spirit_say(w, "I will come with you.")
+	_add_bond(w, 1)
+	return "ok"
+
+func dismiss_follow(id: String) -> String:
+	var w := get_worker(id)
+	if w.is_empty():
+		return "missing"
+	if str(w.get("phase", "")) != "follow" and str(w.get("job", "")) != "follow":
+		return "quiet"
+	var prios: Array = w["priorities"]
+	prios.erase("follow")
+	w["priorities"] = prios
+	w["role"] = "none"
+	w["job"] = "none"
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["label"] = "at ease"
+	_spirit_say(w, "I will stay and rest.")
+	return "ok"
+
+func cycle_haven(piece_id: String) -> String:
+	var piece := get_piece(piece_id)
+	var kind := _haven_kind(piece)
+	if kind == "shrine":
+		var order: Array = ["fire", "water", "earth", "light", "shadow"]
+		var cur := str(piece.get("element", "fire"))
+		var at := order.find(cur)
+		var nxt := "fire"
+		if at >= 0:
+			nxt = str(order[(at + 1) % order.size()])
+		piece["element"] = nxt
+		return nxt
+	if kind == "train":
+		var skills: Array = ["gathering", "chopping", "digging", "mining", "strength"]
+		var cur_s := str(piece.get("train", "gathering"))
+		var at_s := skills.find(cur_s)
+		var nxt_s := "gathering"
+		if at_s >= 0:
+			nxt_s = str(skills[(at_s + 1) % skills.size()])
+		piece["train"] = nxt_s
+		return nxt_s
+	return ""
+
+func offer_company_request(worker_id: String, request_id: String = "") -> String:
+	if str(company_request.get("state", "")) == "open":
+		return "busy"
+	var w := get_worker(worker_id)
+	if w.is_empty():
+		for other in workers:
+			if str(other.get("role", "")) == "none" and not bool(other.get("suspended", false)):
+				w = other
+				break
+	if w.is_empty() and not workers.is_empty():
+		w = workers[0]
+	if w.is_empty():
+		return "missing"
+	var tpl: Dictionary = {}
+	for row in _company_cfg().get("requests", []):
+		if request_id == "" or str(row.get("id", "")) == request_id:
+			tpl = row
+			break
+	if tpl.is_empty():
+		return "unknown"
+	if str(tpl.get("kind", "")) == "rest" and _count_haven(str(tpl.get("haven", ""))) <= 0:
+		return "nowhere"
+	company_request = {
+		"id": str(tpl.get("id", "")),
+		"kind": str(tpl.get("kind", "")),
+		"item": str(tpl.get("item", "")),
+		"area": str(tpl.get("area", "")),
+		"haven": str(tpl.get("haven", "")),
+		"line": str(tpl.get("line", "")),
+		"bond": int(tpl.get("bond", 10)),
+		"worker_id": str(w["id"]),
+		"state": "open",
+		"greeted": false,
+	}
+	_spirit_say(w, str(company_request["line"]))
+	_post("%s: %s" % [str(w["name"]), str(company_request["line"])])
+	return "ok"
+
+func _count_haven(kind: String) -> int:
+	var n := 0
+	for piece in pieces:
+		if _haven_kind(piece) == kind:
+			n += 1
+	return n
+
+func _auto_request() -> void:
+	if str(company_request.get("state", "")) == "open" or workers.is_empty():
+		return
+	var rows: Array = _company_cfg().get("requests", [])
+	if rows.is_empty():
+		return
+	var w: Dictionary = {}
+	for other in workers:
+		if not bool(other.get("suspended", false)) and str(other.get("role", "")) == "none":
+			w = other
+			break
+	if w.is_empty():
+		return
+	var pick: Dictionary = rows[event_seq % rows.size()]
+	event_seq += 1
+	if str(pick.get("kind", "")) == "rest" and _count_haven(str(pick.get("haven", "shrine"))) <= 0:
+		return
+	offer_company_request(str(w["id"]), str(pick.get("id", "")))
+
+func _check_request_done(w: Dictionary) -> void:
+	if str(company_request.get("state", "")) != "open":
+		return
+	if str(company_request.get("worker_id", "")) != str(w.get("id", "")):
+		return
+	var kind := str(company_request.get("kind", ""))
+	if kind == "visit" and str(view_area) == str(company_request.get("area", "")) and str(w.get("area", "")) == str(view_area) and player_pos.distance_to(w["pos"]) <= 3.2:
+		_finish_request(w)
+	elif kind == "rest":
+		var piece := get_piece(str(w.get("haven_id", "")))
+		if _haven_kind(piece) == str(company_request.get("haven", "")) and _at_haven(w, piece):
+			_finish_request(w)
+	elif kind == "greet" and bool(company_request.get("greeted", false)):
+		_finish_request(w)
+
+func _finish_request(w: Dictionary) -> void:
+	if str(company_request.get("state", "")) != "open":
+		return
+	_add_bond(w, int(company_request.get("bond", 10)))
+	var gold := int(_company_cfg().get("request_gold", 6))
+	if gold > 0:
+		ledger.earn(gold)
+	_post("%s is glad. +%d gold." % [str(w.get("name", "A spirit")), gold])
+	_spirit_say(w, "That was what I wanted.")
+	company_request["state"] = "done"
+
+func _auto_event() -> void:
+	if workers.is_empty():
+		return
+	var kinds: Array = ["play", "notice", "customer", "omen", "find"]
+	var kind := str(kinds[event_seq % kinds.size()])
+	event_seq += 1
+	spark_company_event(kind)
+
+func spark_company_event(kind: String) -> String:
+	if kind == "play":
+		for a in workers:
+			if str(a.get("role", "")) != "none" or bool(a.get("suspended", false)):
+				continue
+			for b in workers:
+				if str(b.get("id", "")) == str(a.get("id", "")) or str(b.get("role", "")) != "none":
+					continue
+				if str(a.get("area", "")) != str(b.get("area", "")):
+					continue
+				if spirit_element(a) != spirit_element(b):
+					continue
+				if (a["pos"] as Vector3).distance_to(b["pos"]) > 8.0:
+					continue
+				_add_bond(a, 1)
+				_add_bond(b, 1)
+				a["label"] = "playing"
+				b["label"] = "playing"
+				_spirit_say(a, "Come on, just for a moment.")
+				_post("%s and %s play together." % [str(a["name"]), str(b["name"])])
+				return "play"
+		return "quiet"
+	if kind == "notice" or kind == "find":
+		for w in workers:
+			if bool(w.get("suspended", false)):
+				continue
+			_add_bond(w, 1)
+			_spirit_say(w, "There is something odd just past the usual path.")
+			_post("%s noticed something unusual nearby." % str(w["name"]))
+			return kind
+		return "quiet"
+	if kind == "customer":
+		for w in workers:
+			if spirit_temper(w) != "helpful" or str(w.get("area", "")) != "shop" or customers.is_empty():
+				continue
+			_spirit_say(w, "That customer is looking for something.")
+			_post("%s takes an interest in a customer." % str(w["name"]))
+			return "customer"
+		return "quiet"
+	if kind == "omen":
+		if str(omen.get("state", "")) != "open":
+			return "quiet"
+		for w in workers:
+			if bool(w.get("suspended", false)):
+				continue
+			_spirit_say(w, "Something in the shop is wrong.")
+			_post("%s feels the disturbance." % str(w["name"]))
+			return "omen"
+		return "quiet"
+	return "unknown"
+
 func _arm_spiritual() -> void:
 	var cfg := _spirit_cfg()
 	consult_next = game_seconds + float(cfg.get("consult_every_hours", 7)) * 3600.0
 	omen_next = game_seconds + float(cfg.get("omen_first_hours", 8)) * 3600.0
+	company_next = game_seconds + float(_company_cfg().get("request_hours", 10)) * 3600.0
+	event_next = game_seconds + float(_company_cfg().get("event_hours", 9)) * 3600.0
 
 func _reading_copy(tpl: Dictionary) -> Dictionary:
 	var raw: Variant = tpl.get("reading", {})
@@ -9196,6 +9913,10 @@ func to_dict() -> Dictionary:
 		"omen": omen.duplicate(true),
 		"omen_next": omen_next,
 		"omen_seq": omen_seq,
+		"company_next": company_next,
+		"event_next": event_next,
+		"event_seq": event_seq,
+		"company_request": company_request.duplicate(true),
 		"ward_until": ward_until,
 		"templates": templates.duplicate(true),
 		"research_queue": research_queue.duplicate(),
@@ -9405,6 +10126,7 @@ func _apply_save(data: Dictionary) -> void:
 		if w["task"].has("station_pos"):
 			w["task"]["station_pos"] = _v3(w["task"]["station_pos"])
 		_ensure_skills(w)
+		_ensure_company(w)
 		workers.append(w)
 	goals = data.get("goals", [])
 	rules = data.get("rules", [])
@@ -9483,6 +10205,16 @@ func _apply_save(data: Dictionary) -> void:
 		omen_next = float(data["omen_next"])
 	else:
 		omen_next = game_seconds + float(_spirit_cfg().get("omen_first_hours", 8)) * 3600.0
+	company_request = data.get("company_request", {}) if data.get("company_request", {}) is Dictionary else {}
+	event_seq = int(data.get("event_seq", 1))
+	if data.has("company_next"):
+		company_next = float(data["company_next"])
+	else:
+		company_next = game_seconds + float(_company_cfg().get("request_hours", 10)) * 3600.0
+	if data.has("event_next"):
+		event_next = float(data["event_next"])
+	else:
+		event_next = game_seconds + float(_company_cfg().get("event_hours", 9)) * 3600.0
 	var cp: Dictionary = data.get("checkpoint", {})
 	checkpoint = {"area": str(cp.get("area", "meadow")), "floor": int(cp.get("floor", 0)), "pos": _v3(cp.get("pos", {"x": 0, "y": 0, "z": 0}))}
 	for area in data.get("bounds", {}).keys():

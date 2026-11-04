@@ -47,6 +47,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_commissions(session_script)
 	_consultations(session_script)
 	_shopkeeping(session_script)
+	_company(session_script)
 	_storefront_outside(session_script)
 	_spirit_jobs(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
@@ -3395,3 +3396,114 @@ func _shopkeeping(session_script) -> void:
 	var older = session_script.new()
 	expect(older.load_from("user://shopkeep_old.json") == "ok", "an older shop save still loads")
 	expect(older.shop_mood == 64 and older.shop_mess == 0 and older.shop_favor == 0 and older.day_low.is_empty(), "an older save starts with a calm, clean shop")
+
+func _company(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var fox: Dictionary = shop.workers[0]
+	expect(shop.spirit_temper(fox) == "playful", "a fire spirit is playful")
+	expect(int(fox["wellbeing"]) == 78 and int(fox["bond"]) == 8, "a new spirit starts rested and newly met")
+	expect(shop.furniture_kinds().has("rest_mat") and shop.furniture_kinds().has("shrine") and shop.furniture_kinds().has("training_ring"), "sanctuary places are ordered with the furniture")
+	expect(shop.choose_spirit("kitsune") == "already owned" and shop.workers.size() == 1, "greeting the roster does not duplicate a spirit")
+	var pace: float = shop._move_speed(fox)
+	fox["wellbeing"] = 20
+	var worn: float = shop._move_speed(fox)
+	fox["wellbeing"] = 78
+	fox["bond"] = 60
+	var close: float = shop._move_speed(fox)
+	fox["bond"] = 8
+	expect(absf(worn / pace - 0.9) < 0.02, "low wellbeing slows the spirit a little")
+	expect(absf(close / pace - 1.03) < 0.02, "a trusted spirit moves a little faster")
+	fox["pos"] = shop.player_pos
+	fox["area"] = "shop"
+	shop.view_area = "shop"
+	var bond: int = int(fox["bond"])
+	expect(shop.greet_spirit(str(fox["id"])) == "ok" and int(fox["bond"]) == bond + 3, "talking raises the bond")
+	expect(str(fox["say"]) != "" and shop.greet_spirit(str(fox["id"])) == "soon" and int(fox["bond"]) == bond + 3, "a second hello in the same moment does not stack")
+	var chest := _shop_chest(shop)
+	shop.grant("loc:" + chest, "dried_herb", 2)
+	shop.grant("loc:" + chest, "stone", 1)
+	expect(shop.gift_spirit(str(fox["id"]), "stone") == "ok" and int(fox["bond"]) == bond + 4, "an ordinary gift is kept, with a smaller bond")
+	expect(shop.gift_spirit(str(fox["id"])) == "ok" and shop.chest_count("dried_herb") == 1, "a fire spirit takes the dried herb from the chest")
+	var before_gold: int = shop.ledger.gold
+	var before_bond: int = int(fox["bond"])
+	expect(shop.offer_company_request(str(fox["id"]), "offer_herb") == "ok" and str(shop.company_request["state"]) == "open", "a spirit can ask for a herb")
+	expect(shop.gift_spirit(str(fox["id"])) == "ok" and str(shop.company_request["state"]) == "done", "giving the asked herb finishes the request")
+	expect(int(fox["bond"]) == before_bond + 8 + 12 and shop.ledger.gold == before_gold + int(shop.content["spiritual"]["sanctuary"]["request_gold"]), "the request pays bond and a little gold")
+	expect(shop.offer_company_request(str(fox["id"]), "visit_meadow") == "ok", "the spirit asks for a walk")
+	fox["role"] = "none"
+	fox["job"] = "none"
+	fox["phase"] = "idle"
+	fox["area"] = "meadow"
+	fox["pos"] = shop.player_pos
+	shop.view_area = "meadow"
+	shop.tick(0.2)
+	expect(str(shop.company_request["state"]) == "done", "standing with them in the meadow finishes the walk")
+	var ring: Dictionary = shop.place_piece("training_ring", "shop", Vector3(0, 0, 3.2), 0, 0, false)
+	expect(bool(ring.get("ok", false)), "a training ring can be placed")
+	var ring_piece: Dictionary = shop.get_piece(str(ring["id"]))
+	expect(shop.cycle_haven(str(ring["id"])) == "chopping", "the ring changes which skill is practiced")
+	ring_piece["train"] = "gathering"
+	fox["area"] = "shop"
+	fox["role"] = "none"
+	fox["job"] = "none"
+	fox["phase"] = "idle"
+	fox["haven_id"] = str(ring["id"])
+	fox["pos"] = ring_piece["pos"]
+	var xp: int = shop.skill_xp(fox, "gathering")
+	var lv: int = shop.skill_level(fox, "gathering")
+	shop._tend_practice(fox, 24.0)
+	expect(shop.skill_xp(fox, "gathering") == xp + 4 and shop.skill_level(fox, "gathering") == lv, "practice adds a little of the existing skill, not a new one")
+	var shrine: Dictionary = shop.place_piece("shrine", "shop", Vector3(-2.2, 0, 3.2), 0, 0, false)
+	expect(shop.cycle_haven(str(shrine["id"])) == "water", "the shrine turns from fire to water")
+	var fire: Dictionary = shop.get_piece(str(shrine["id"]))
+	fire["element"] = "fire"
+	expect(shop.haven_mood(fox, fire) == "matched", "a fire spirit likes the fire shrine")
+	fire["element"] = "light"
+	var dog: Dictionary = shop._add_worker("black_dog", "shop", Vector3(-2, 0, 3))
+	expect(shop.haven_mood(dog, fire) == "opposed", "a shadow spirit dislikes a light shrine")
+	var stag: Dictionary = shop._add_worker("white_stag", "shop", Vector3(1, 0, 1))
+	stag["role"] = "none"
+	stag["area"] = "shop"
+	shop.player_pos = Vector3(-15, 0, -15)
+	var guest := {"id": "guest", "help": "where", "pos": stag["pos"], "phase": "pickup"}
+	shop.customers.append(guest)
+	shop._helpful_answer(stag)
+	expect(bool(guest["helped"]), "a helpful spirit answers a customer who asks")
+	fox["role"] = "none"
+	fox["job"] = "none"
+	fox["phase"] = "idle"
+	fox["area"] = "shop"
+	fox["pos"] = Vector3(0, 0, 2)
+	var kam: Dictionary = shop._add_worker("kamaitachi", "shop", fox["pos"])
+	kam["role"] = "none"
+	kam["job"] = "none"
+	kam["phase"] = "idle"
+	var fox_bond: int = int(fox["bond"])
+	expect(shop.spark_company_event("play") == "play" and int(fox["bond"]) == fox_bond + 1 and int(kam["bond"]) == 9, "two fire spirits at ease play together")
+	expect(shop.invite_follow(str(fox["id"])) == "ok" and str(fox["phase"]) == "follow", "an unassigned spirit can be asked to follow")
+	expect(shop.dismiss_follow(str(fox["id"])) == "ok" and str(fox["role"]) == "none" and shop.workers.size() == 4, "sending them back to rest does not add a spirit")
+	fox["wellbeing"] = 44.0
+	fox["bond"] = 33
+	shop.company_next = 12.5
+	shop.event_next = 9.5
+	expect(shop.save_to("user://company.json"), "the sanctuary save writes")
+	var back = session_script.new()
+	expect(back.load_from("user://company.json") == "ok", "the sanctuary save loads")
+	var kept: Dictionary = back.get_worker_by_spirit("kitsune")
+	expect(int(kept["wellbeing"]) == 44 and int(kept["bond"]) == 33 and absf(back.company_next - 12.5) < 0.01, "wellbeing, bond, and the next request survive a save")
+	var old: Dictionary = shop.to_dict()
+	old.erase("company_next")
+	old.erase("event_next")
+	old.erase("company_request")
+	var rows: Array = old["workers"]
+	for row in rows:
+		row.erase("wellbeing")
+		row.erase("bond")
+	var f := FileAccess.open("user://company_old.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var older = session_script.new()
+	expect(older.load_from("user://company_old.json") == "ok", "an older save still loads beside the sanctuary")
+	var plain: Dictionary = older.get_worker_by_spirit("kitsune")
+	expect(int(plain["wellbeing"]) == 78 and int(plain["bond"]) == 8 and older.company_next > older.game_seconds, "an older save starts spirits rested, with requests later")

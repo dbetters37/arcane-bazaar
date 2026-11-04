@@ -140,6 +140,12 @@ var kind_color := {
 	"sign": Color(0.7, 0.55, 0.3),
 	"road": Color(0.52, 0.46, 0.32),
 	"sanctuary": Color(0.35, 0.62, 0.55),
+	"rest_mat": Color(0.45, 0.32, 0.48),
+	"meditation": Color(0.55, 0.58, 0.62),
+	"shrine": Color(0.72, 0.55, 0.28),
+	"training_ring": Color(0.62, 0.42, 0.28),
+	"spirit_garden": Color(0.32, 0.55, 0.34),
+	"gathering_circle": Color(0.4, 0.48, 0.62),
 	"research_desk": Color(0.38, 0.32, 0.5),
 	"impossible_door": Color(0.16, 0.62, 0.52),
 	"sawmill": Color(0.55, 0.38, 0.18),
@@ -1601,6 +1607,9 @@ func _sync_actors(delta: float) -> void:
 			_pose_actor(node, delta)
 			_face_walk(node, delta, _worker_look(w))
 			_set_label(node, "%s\n%s" % [w["name"], w["label"]])
+			if float(w.get("say_t", 0.0)) > 0.0 and str(w.get("say", "")) != "":
+				talking[str(w["id"])] = true
+				_show_bubble(str(w["id"]), str(w["say"]), node.global_position + Vector3(0, 2.35, 0), float(w["say_t"]))
 		for c in session.customers:
 			if area != "shop":
 				continue
@@ -2473,6 +2482,10 @@ func _worker_look(w: Dictionary) -> Variant:
 		var reg: Dictionary = session._first_kind("register")
 		if not reg.is_empty():
 			return reg["pos"]
+	if str(w.get("role", "")) == "none" and str(w.get("haven_id", "")) != "":
+		var spot: Dictionary = session.get_piece(str(w["haven_id"]))
+		if not spot.is_empty():
+			return spot["pos"]
 	return null
 
 const TURN_RATE := 10.0
@@ -3010,6 +3023,8 @@ func _report_door(result: String) -> void:
 func _use_interact() -> void:
 	if _shop_service():
 		return
+	if _spirit_interact():
+		return
 	var here: Vector3 = player.global_position
 	for stove in session.stoves():
 		if str(stove["area"]) == session.view_area and here.distance_to(stove["pos"]) < 1.9 and session.carried_box == "":
@@ -3082,6 +3097,31 @@ func _shop_service() -> bool:
 			hud.toast("You tidy the shop.")
 			return true
 	return false
+
+func _spirit_interact() -> bool:
+	if edit_mode or session.carried_box != "" or session.view_area == "expedition":
+		return false
+	var sid: String = session.nearest_spirit()
+	if sid != "":
+		var w: Dictionary = session.get_worker(sid)
+		if not w.is_empty() and player.global_position.distance_to(w["pos"]) <= 1.7:
+			var greeted: String = session.greet_spirit(sid)
+			if greeted == "ok" or greeted == "soon":
+				hud.toast(str(w.get("say", "They look over.")))
+			else:
+				hud.toast("Step closer.")
+			return true
+	var haven: Dictionary = session.nearest_haven(player.global_position, session.view_area, 1.7)
+	if haven.is_empty():
+		return false
+	var turned: String = session.cycle_haven(str(haven["id"]))
+	if turned == "":
+		return false
+	if str(haven.get("haven", "")) == "shrine":
+		hud.toast("The shrine turns toward %s." % turned)
+	else:
+		hud.toast("Practice is set to %s." % session.skill_name(turned))
+	return true
 
 func use_storage(chest: Dictionary) -> void:
 	if edit_mode or chest.is_empty():

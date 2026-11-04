@@ -40,6 +40,9 @@ var shelf_number_sig := ""
 var shelf_rows: Array = []
 var counter_card: PanelContainer
 var counter_label: Label
+var company_card: PanelContainer
+var company_label: Label
+var company_follow: Button
 var spirit_picker: Panel
 var spirit_grid: GridContainer
 var spirit_title: Label
@@ -118,6 +121,7 @@ func setup(owner) -> void:
 	_edit_ui()
 	_shelf_numbers()
 	_counter_card()
+	_company_card()
 	_spirit_picker()
 	_storage_panel()
 	_gather_panel()
@@ -1455,6 +1459,8 @@ func refresh_profiles() -> void:
 	if w.is_empty():
 		return
 	(profile_live["status"] as Label).text = "Now: " + session.forage_status(w)
+	if profile_live.has("company"):
+		(profile_live["company"] as Label).text = session.company_blurb(w)
 	(profile_live["total"] as Label).text = "Total level %d" % session.total_level(w)
 	for row in session.skill_profile(w):
 		var sid := str(row["id"])
@@ -1587,6 +1593,11 @@ func _build_profiles() -> void:
 	status.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
 	profile_box.add_child(status)
 	profile_live["status"] = status
+	var company := Label.new()
+	company.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	company.add_theme_color_override("font_color", Color(0.78, 0.86, 0.78))
+	profile_box.add_child(company)
+	profile_live["company"] = company
 	var job_row := HBoxContainer.new()
 	job_row.add_theme_constant_override("separation", 10)
 	var job_label := Label.new()
@@ -1965,6 +1976,108 @@ func _counter_card() -> void:
 	pay.pressed.connect(_take_payment)
 	box.add_child(pay)
 	add_child(counter_card)
+
+func _company_card() -> void:
+	company_card = PanelContainer.new()
+	company_card.visible = false
+	company_card.position = Vector2(24, 148)
+	company_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.1, 0.12, 0.11, 0.94)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	company_card.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	company_card.add_child(box)
+	company_label = Label.new()
+	company_label.custom_minimum_size = Vector2(260, 0)
+	company_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	company_label.add_theme_font_size_override("font_size", 16)
+	company_label.add_theme_color_override("font_color", Color(0.93, 0.95, 0.9))
+	box.add_child(company_label)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	box.add_child(row)
+	var talk := Button.new()
+	talk.text = "Talk"
+	talk.custom_minimum_size = Vector2(84, 40)
+	talk.pressed.connect(_talk_spirit)
+	row.add_child(talk)
+	var gift := Button.new()
+	gift.text = "Give gift"
+	gift.custom_minimum_size = Vector2(110, 40)
+	gift.pressed.connect(_gift_spirit)
+	row.add_child(gift)
+	company_follow = Button.new()
+	company_follow.text = "Follow"
+	company_follow.custom_minimum_size = Vector2(96, 40)
+	company_follow.pressed.connect(_toggle_follow)
+	row.add_child(company_follow)
+	add_child(company_card)
+
+func _near_spirit() -> Dictionary:
+	return session.get_worker(session.nearest_spirit())
+
+func _talk_spirit() -> void:
+	var w := _near_spirit()
+	if w.is_empty():
+		return
+	var res: String = session.greet_spirit(str(w["id"]))
+	if res == "ok" or res == "soon":
+		toast(str(w.get("say", "They look over.")))
+	else:
+		toast("Step closer.")
+
+func _gift_spirit() -> void:
+	var w := _near_spirit()
+	if w.is_empty():
+		return
+	var res: String = session.gift_spirit(str(w["id"]))
+	if res == "ok":
+		toast(str(w.get("say", "They take the gift.")))
+	elif res == "none":
+		toast("No fitting gift is in a chest.")
+	else:
+		toast("Step closer.")
+
+func _toggle_follow() -> void:
+	var w := _near_spirit()
+	if w.is_empty():
+		return
+	var res := "quiet"
+	if str(w.get("job", "")) == "follow":
+		res = session.dismiss_follow(str(w["id"]))
+	else:
+		res = session.invite_follow(str(w["id"]))
+	if res == "ok":
+		toast(str(w.get("say", w["name"])))
+	elif res == "busy":
+		toast("%s still has a job. Clear it first." % str(w["name"]))
+	else:
+		toast(res)
+
+func _refresh_company() -> void:
+	if company_card == null:
+		return
+	var show: bool = session.view_area != "expedition" and not world.edit_mode and session.nearest_spirit() != ""
+	if counter_card != null and counter_card.visible:
+		show = false
+	company_card.visible = show
+	if not show:
+		return
+	var w := _near_spirit()
+	if w.is_empty():
+		company_card.visible = false
+		return
+	var text := "%s\n%s" % [str(w["name"]), session.company_blurb(w)]
+	if str(w.get("say", "")) != "" and float(w.get("say_t", 0.0)) > 0.0:
+		text += "\n" + str(w["say"])
+	company_label.text = text
+	company_follow.text = "Stay" if str(w.get("job", "")) == "follow" else "Follow"
 
 func _take_payment() -> void:
 	var paid: String = session.ring_checkout()
@@ -2357,6 +2470,7 @@ func refresh() -> void:
 	_refresh_report()
 	_layout_shelf_numbers()
 	_refresh_counter()
+	_refresh_company()
 	_refresh_spirit_picker()
 	refresh_storage()
 	refresh_gather()
