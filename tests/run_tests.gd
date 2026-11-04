@@ -220,7 +220,7 @@ func _production(session_script) -> void:
 	if s._count_at("loc:" + s.shelf_id, "wooden_charm") <= 0:
 		s.grant("loc:" + s.shelf_id, "wooden_charm", 1)
 	s.spawn_test_customer()
-	s.tick(36.0)
+	s.tick(64.0)
 	var gained: int = int(s.shop_xp) - xp_mark
 	if s.shop_level != level_mark:
 		gained += 30
@@ -263,7 +263,7 @@ func _edges(session_script) -> void:
 		if piece.has("storage"):
 			s.ledger.set_capacity("loc:" + str(piece["id"]), 0)
 	var stuck := false
-	for i in range(40):
+	for i in range(70):
 		s.tick(1.0)
 		if str(s.workers[0]["phase"]) == "stuck" and str(s.workers[0]["error"]) == "storage full":
 			stuck = true
@@ -391,8 +391,8 @@ func _edges(session_script) -> void:
 	district.set_piece_district(str(a["id"]), "north")
 	district.set_worker_district(str(district.workers[0]["id"]), "north")
 	district.set_priorities(str(district.workers[0]["id"]), ["mine", "roam"])
-	# Spirits walk 10 percent slower, so the miner needs longer to reach the stone and take one.
-	district.tick(30.0)
+	# Spirits walk another 40 percent slower, so the miner needs longer to reach the stone and take one.
+	district.tick(52.0)
 	expect(int(district.stats["harvested"].get("wood", 0)) == 0, "a north-district miner leaves the wood sigil alone")
 	expect(int(district.stats["harvested"].get("stone", 0)) > 0, "district miner takes stone")
 
@@ -1744,7 +1744,7 @@ func _speed_skill(session_script) -> void:
 	var bonus: Dictionary = defn["bonuses"]
 	var raw := float(defn["base_speed"]) * (1.0 + float(bonus.get("haul_speed", 0.0)))
 	raw *= 1.0 + minf(0.3, float(w["work_xp"]) * 0.002)
-	expect(absf(slow - raw * 0.54) < 0.001, "a level 1 spirit walks another 10 percent slower, 46 percent under the old pace (%.3f vs %.3f)" % [slow, raw])
+	expect(absf(slow - raw * 0.324) < 0.001, "a level 1 spirit walks another 40 percent slower (%.3f vs %.3f)" % [slow, raw])
 	var before: int = shop.skill_xp(w, "speed")
 	w["area"] = "shop"
 	w["phase"] = "goto"

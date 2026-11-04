@@ -1577,9 +1577,9 @@ func _move_speed(w: Dictionary) -> float:
 	var bonus: Dictionary = defn["bonuses"]
 	var sp := float(defn["base_speed"]) * (1.0 + float(bonus.get("haul_speed", 0.0)))
 	sp *= 1.0 + minf(0.3, float(w["work_xp"]) * 0.002)
-	# Every spirit walks 40 percent slower, then another 10 percent (0.54 of the
-	# original pace). Its Speed skill brings that back.
-	sp *= 0.54 * skill_factor(w, "speed")
+	# Every spirit walks 40 percent slower, then another 10 percent, then another
+	# 40 percent (0.324 of the original pace). Its Speed skill brings that back.
+	sp *= 0.324 * skill_factor(w, "speed")
 	if perks.has("perk:haste"):
 		sp *= 1.12
 	if int(w.get("wellbeing", 78)) < int(_company_cfg().get("well_low", 35)):

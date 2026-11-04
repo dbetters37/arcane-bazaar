@@ -1,6 +1,8 @@
 # Status
 
-Updated 4 Nov 2026, 12:28 AM Eastern. Download: [ShamanShop-1.3.2.apk](https://gofile.io/d/3zgIxOPL) (353,360,902 bytes, SHA-256 `3be78fd593fabdeec71d5f0471587b371d34c07fc348e9d43b22c9453ff5ef68`, MD5 `454c8a39b11b7c03a9d7b2094a29a98b`). Package `com.shamanshop.meadow`, version 1.3.2 (code 105). The gold line shows `v1.3.2` when this build is the one running. New: one to three times a day a corrupted customer comes up the street under a purple storm, takes five to seven items, and pays only if you hold to purify them. If they leave still corrupted, they take the goods, and the storm can jump to someone still on their way in. The web build at the browser link is rebuilt to match.
+Updated 4 Nov 2026, 12:34 AM Eastern. Download: [ShamanShop-1.3.3.apk](https://gofile.io/d/yjJTHmWC) (353,360,854 bytes, SHA-256 `1012a6cdcdde5211a82842e8b0d8296323b9ced19cc1a309bf98215b07664fcb`, MD5 `ca6f34d5aa6e68e29a1149f94a44e0a4`). Package `com.shamanshop.meadow`, version 1.3.3 (code 106). The gold line shows `v1.3.3` when this build is the one running. New: every spirit walks another 40 percent slower. The shaman's pace is unchanged. The web build at the browser link is rebuilt to match.
+
+1.3.3: Every spirit walks another 40 percent slower. That is a 40 percent cut, then 10 percent, then another 40 percent, so a new spirit moves at about a third of the original pace. The Speed skill still brings that back. The shaman still walks at 4.158 meters per second.
 
 1.3.2: One to three times a day a corrupted customer walks in under a purple storm and takes five to seven items. Hold beside them, or hold Purify, for a couple of seconds. If the hold finishes they pay and leave. If it does not, they walk out with the goods. A customer who leaves still corrupted can pass the storm to someone still outside.
 
