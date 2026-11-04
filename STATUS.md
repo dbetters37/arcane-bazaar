@@ -1,6 +1,8 @@
 # Status
 
-Updated 4 Nov 2026, 1:11 AM Eastern. Download: [ShamanShop-1.3.5.apk](https://gofile.io/d/MqdGx9JC) (353,396,990 bytes, SHA-256 `64efa783617bfca6d60c596787c4e45f7e2de8ee15bb270c1153f00f175f7205`, MD5 `e928da82f6d97cd667f4639eb7e2bed3`). Package `com.shamanshop.meadow`, version 1.3.5 (code 108). The gold line shows `v1.3.5` when this build is the one running. New: take one of any chest item, including Dried Herb, set one item on each summoning stone, and the circle summons on its own when the last offering is placed. The consultation board no longer has a rite to perform. The web build at the browser link is rebuilt to match.
+Updated 4 Nov 2026, 1:17 AM Eastern. Download: [ShamanShop-1.3.6.apk](https://gofile.io/d/neNXjwK0) (353,400,118 bytes, SHA-256 `f556bbdfeee213d77201f976df347ce90b9c76253387f69b63b52d9210fa107d`, MD5 `73e52199da2134fe829c399a3ccf7125`). Package `com.shamanshop.meadow`, version 1.3.6 (code 109). The gold line shows `v1.3.6` when this build is the one running. New: the deposit square takes only the hallowed item a consultation is waiting for, and only as many as that consultation needs. The web build at the browser link is rebuilt to match.
+
+1.3.6: Stand on the deposit square with the hallowed item and press E. A box of wood, or any other item, stays in your hands, and the square names what it wants. If the box holds more than the consultation needs, the square takes that many and leaves the rest in your hands.
 
 1.3.5: Any item in a chest can come out one at a time, so a Dried Herb can be carried to the sanctuary. Each of the eight stones holds one item and shows that item. When the center and the stones match a consultation, light swirls around them, the outer items disappear, and the hallowed item appears on the center rock. Carry it to the deposit square. Reading the signs, assigning a spirit, meeting a shade, and the goods in the chest still matter. The gesture list is gone.
 

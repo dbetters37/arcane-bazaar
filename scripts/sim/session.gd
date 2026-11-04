@@ -7878,7 +7878,7 @@ func circle_hint(c: Dictionary) -> String:
 	var stones: Array = []
 	for outer in recipe["outers"]:
 		stones.append(_item_label(str(outer)))
-	return "At the sanctuary, set %s on the center rock and %s on the stones. The circle starts on its own when the last item is set. Carry the hallowed item to the deposit square in the shop." % [_item_label(str(recipe["center"])), ", ".join(stones)]
+	return "At the sanctuary, set %s on the center rock and %s on the stones. The circle starts on its own when the last item is set. The deposit square takes only the hallowed item, and only as many as that consultation needs." % [_item_label(str(recipe["center"])), ", ".join(stones)]
 
 func circle_spots() -> Dictionary:
 	var piece := get_piece(sanctuary_id)
@@ -8122,6 +8122,24 @@ func _tick_circle(dt: float) -> void:
 	for gone in leaving:
 		_complete_ship(gone)
 
+func _open_shipments() -> Array:
+	var rows: Array = []
+	for c in commissions:
+		if str(c.get("state", "")) != "accepted" or bool(c.get("claimed", false)):
+			continue
+		if not is_consultation(c) or bool(c.get("fight", false)):
+			continue
+		var recipe := circle_recipe(c)
+		if recipe.is_empty():
+			continue
+		rows.append({
+			"id": str(c.get("id", "")),
+			"item": str(recipe.get("result", "")),
+			"need": 1,
+			"blocked": _consult_block(c),
+		})
+	return rows
+
 func start_ship(at: Vector3) -> String:
 	if carried_box == "" or view_area != "shop":
 		return ""
@@ -8146,14 +8164,49 @@ func start_ship(at: Vector3) -> String:
 	var box := get_delivery(carried_box)
 	if box.is_empty():
 		return ""
+	if str(box.get("kind", "")) != "stock":
+		return "The square does not take that."
+	var item := str(box.get("item", ""))
+	var have := int(box.get("qty", 0))
+	var rows := _open_shipments()
+	if rows.is_empty():
+		return "The square has nothing to take."
+	var chosen: Dictionary = {}
+	var blocked_line := ""
+	var wanted := ""
+	for row in rows:
+		if wanted == "":
+			wanted = str(row["item"])
+		if str(row["item"]) != item:
+			continue
+		if str(row["blocked"]) != "":
+			if blocked_line == "":
+				blocked_line = _circle_block_line(str(row["blocked"]))
+			continue
+		chosen = row
+		break
+	if chosen.is_empty():
+		if blocked_line != "":
+			return blocked_line
+		return "The square wants %s." % _item_label(wanted)
+	var need := int(chosen["need"])
+	if have < need:
+		return "The square still wants %d %s." % [need - have, _item_label(item)]
 	var land := origin + Vector3(0, 0.2, 0)
-	box["carried"] = false
-	box["pos"] = land
-	box["rest"] = land
-	box["vy"] = 0.0
-	box["fall_delay"] = 0.0
-	box["ship"] = 0.0
-	carried_box = ""
+	var shipping: Dictionary = box
+	if have > need:
+		box["qty"] = have - need
+		shipping = _stock_box_from(item, need, land)
+		deliveries.append(shipping)
+	else:
+		carried_box = ""
+	shipping["carried"] = false
+	shipping["pos"] = land
+	shipping["rest"] = land
+	shipping["vy"] = 0.0
+	shipping["fall_delay"] = 0.0
+	shipping["ship"] = 0.0
+	shipping["ship_job"] = str(chosen["id"])
 	return "ok"
 
 func _ship_consult(item: String) -> Dictionary:
@@ -8194,15 +8247,13 @@ func _pay_shipped_consult(c: Dictionary) -> void:
 
 func _complete_ship(box: Dictionary) -> void:
 	var item := str(box.get("item", ""))
+	var pinned := str(box.get("ship_job", ""))
 	_remove_delivery(str(box.get("id", "")))
-	var job := _ship_consult(item)
-	if not job.is_empty() and _consult_block(job) == "":
+	var job: Dictionary = _find_commission(pinned) if pinned != "" else {}
+	if job.is_empty():
+		job = _ship_consult(item)
+	if not job.is_empty() and str(job.get("state", "")) == "accepted" and not bool(job.get("claimed", false)) and _consult_block(job) == "":
 		_pay_shipped_consult(job)
-		return
-	if item.begins_with("rite_"):
-		var price := price_of(item)
-		ledger.earn(price)
-		_post("The deposit sends %s on. +%d gold." % [_item_label(item), price])
 		return
 	_post("The deposit sends the box on.")
 

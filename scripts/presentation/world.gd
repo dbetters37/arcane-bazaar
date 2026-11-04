@@ -3430,9 +3430,17 @@ func _circle_interact() -> bool:
 func _deposit_interact() -> bool:
 	if session.view_area != "shop" or session.carried_box == "":
 		return false
-	if session.start_ship(player.global_position) != "ok":
+	var sent: String = session.start_ship(player.global_position)
+	if sent == "":
 		return false
-	hud.toast("The box settles onto the square.")
+	if sent != "ok":
+		hud.toast(sent)
+		return true
+	if session.carried_box != "":
+		var left: Dictionary = session.get_delivery(session.carried_box)
+		hud.toast("The square takes what it needs. %d stays in your hands." % int(left.get("qty", 0)))
+	else:
+		hud.toast("The box settles onto the square.")
 	return true
 
 func _shop_service() -> bool:
