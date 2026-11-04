@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 7:59 PM Eastern. Download: [ShamanShop-1.2.95.apk](https://gofile.io/d/PUxF7alm) (353,285,522 bytes, SHA-256 `f69998b231025072b5e41f913f28417cace06e7a1b266ce5cb3e0bb5ef3e90cc`, MD5 `759892675c8e79ac495f3387c10a8d73`). Package `com.shamanshop.meadow`, version 1.2.95 (code 98). The gold line shows `v1.2.95` when this build is the one running. New: spirits stay out of storage chests. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 8:11 PM Eastern. Download: [ShamanShop-1.2.96.apk](https://gofile.io/d/HKRU44Wr) (353,291,378 bytes, SHA-256 `428c9315138bceb6a42f6da0233ceaf5916bc63c4986f9409d27c927829498ab`, MD5 `b092e287b316acc49b49224acad9ea4b`). Package `com.shamanshop.meadow`, version 1.2.96 (code 99). The gold line shows `v1.2.96` when this build is the one running. New: spirits stock a shelf from the front, facing it. The web build at the browser link is rebuilt to match.
+
+1.2.96: A spirit stocking a shelf stands on the side it faces and looks at the shelf while stocking. Spirits do not walk through shelves. A spirit already inside one is moved out to the front.
 
 1.2.95: Spirits walk around a storage chest and stand beside it to put goods in or take them out. A spirit already inside one is moved out. The chest still blocks the floor around its body.
 
