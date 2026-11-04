@@ -51,6 +51,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_commission_errand(session_script)
 	_consultations(session_script)
 	_circle_rite(session_script)
+	_corrupted_customers(session_script)
 	_shopkeeping(session_script)
 	_company(session_script)
 	_storefront_outside(session_script)
@@ -3820,3 +3821,169 @@ func _circle_rite(session_script) -> void:
 	expect(back.load_from("/tmp/shaman-circle.json") == "ok", "the circle save loads")
 	expect(str(back.circle_center) == "herb" and str(back.get_piece(back.deposit_id).get("kind", "")) == "deposit", "the circle and the deposit square survive a save")
 	expect(back.price_of("rite_quiet_cleanse") > worth, "a loaded shop still prices the hallowed item")
+
+func _corrupted_customers(session_script) -> void:
+	var planner = session_script.new()
+	var sizes := {}
+	for d in range(1, 10):
+		planner.day_number = d
+		planner._plan_corruptions()
+		var n: int = planner.corrupt_plan.size()
+		expect(n >= 1 and n <= 3, "day %d plans 1 to 3 corrupted visits (got %d)" % [d, n])
+		sizes[n] = true
+		if d == 1:
+			expect(n == 1, "day 1 brings one corrupted customer")
+		elif d == 2:
+			expect(n == 2, "day 2 brings two corrupted customers")
+		elif d == 3:
+			expect(n == 3, "day 3 brings three corrupted customers")
+		for slot in planner.corrupt_plan:
+			var visit: float = float(slot)
+			expect(visit > 9.0 and visit < 20.0, "a corrupted visit sits between 9 and 8")
+	expect(sizes.size() >= 2, "the daily count is not stuck on one number")
+	var due = session_script.new()
+	due.new_game("kitsune")
+	due.shop_level = 30
+	due.grant("loc:" + due.shelf_id, "healing_potion", 12)
+	due.start_day()
+	due.spawn_cd = 100.0
+	var when: float = float(due.corrupt_plan[0])
+	due.game_seconds = when * 3600.0
+	var rng_before: int = int(due.rng.state)
+	due._spawn_due_corruptions()
+	expect(int(due.rng.state) == rng_before, "a corrupted visit does not draw the shop's random sequence")
+	expect(due.customers.size() == 1, "the planned hour brings one corrupted customer")
+	expect(bool(due.customers[0].get("corrupted", false)), "that customer is corrupted")
+	expect(str(due.customers[0]["phase"]) == "approach", "they walk up from the street")
+	var need: int = int(due.customers[0].get("corrupt_need", 0))
+	expect(need >= 5 and need <= 7, "a corrupted customer wants 5 to 7 items (got %d)" % need)
+	expect(due._carried_qty(due.customers[0]) == need, "they reserve that many on the way in")
+	var plain = session_script.new()
+	plain.new_game("kitsune")
+	plain.start_day()
+	plain.spawn_cd = 100.0
+	plain.spawn_test_customer()
+	expect(not bool(plain.customers[0].get("corrupted", false)), "a test customer stays an ordinary villager")
+	var thief = session_script.new()
+	thief.new_game("kitsune")
+	thief.shop_level = 30
+	thief.grant("loc:" + thief.shelf_id, "healing_potion", 12)
+	thief.start_day()
+	thief.spawn_cd = 1000.0
+	for w in thief.workers:
+		w["suspended"] = true
+	var tid: String = thief.spawn_corrupted()
+	var tc: Dictionary = thief._find_customer(tid)
+	var took: int = thief._carried_qty(tc)
+	expect(took >= 5 and took <= 7, "the corrupted basket is 5 to 7")
+	var gold: int = int(thief.ledger.gold)
+	var walks: int = int(thief.day_walkouts)
+	var rep: int = int(thief.reputation)
+	_park_checkout(thief, tc)
+	thief.tick(4.0)
+	expect(int(thief.ledger.gold) == gold, "an unpurified customer pays nothing")
+	expect(int(thief.stats["sold"].get("healing_potion", 0)) == 0, "the stolen goods are not a sale")
+	expect(thief.ledger.count("loc:" + thief.shelf_id, "healing_potion") == 12 - took, "the goods leave the shelf with them")
+	expect(int(thief.day_walkouts) == walks and int(thief.reputation) == rep, "leaving with the goods is not a walkout")
+	var stole := false
+	for cust in thief.customers:
+		if str(cust.get("id", "")) == tid:
+			stole = str(cust.get("phase", "")) == "leave"
+	expect(stole, "they walk out instead of paying")
+	expect(_heard(thief, "leaves with"), "the log says they leave with the goods")
+	var cure = session_script.new()
+	cure.new_game("kitsune")
+	cure.shop_level = 30
+	cure.grant("loc:" + cure.shelf_id, "healing_potion", 12)
+	cure.start_day()
+	cure.spawn_cd = 1000.0
+	for w in cure.workers:
+		w["suspended"] = true
+	var cid: String = cure.spawn_corrupted()
+	var cc: Dictionary = cure._find_customer(cid)
+	var basket: int = cure._carried_qty(cc)
+	_park_checkout(cure, cc)
+	cure.purify_holding = true
+	cure.tick(1.0)
+	expect(bool(cc.get("corrupted", false)) and float(cure.purify_t) > 0.4, "holding starts the purify")
+	cure.purify_holding = false
+	cure.tick(0.2)
+	expect(float(cure.purify_t) == 0.0 and bool(cc.get("corrupted", false)), "letting go resets the purify")
+	cc["wait"] = 0.0
+	var purse: int = int(cure.ledger.gold)
+	cure.purify_holding = true
+	cure.tick(2.5)
+	expect(bool(cc.get("purified", false)) and not bool(cc.get("corrupted", false)), "a finished hold cures them")
+	expect(_heard(cure, "You purify"), "the log records the purify")
+	expect(int(cure.ledger.gold) == purse, "they have not paid during the hold")
+	cure.purify_holding = false
+	cure.tick(1.2)
+	expect(int(cure.ledger.gold) > purse, "a purified customer pays for the basket")
+	expect(cure.ledger.count("loc:" + cure.shelf_id, "healing_potion") == 12 - basket, "the paid goods leave the shelf")
+	expect(int(cure.stats["sold"].get("healing_potion", 0)) == basket, "the cured sale counts")
+	_spread_case(session_script, 13, true)
+	_spread_case(session_script, 4, false)
+	var kept = session_script.new()
+	kept.new_game("kitsune")
+	kept.start_day()
+	expect(kept.save_to("/tmp/shaman-corrupt.json"), "the corruption plan saves")
+	var blob: Dictionary = kept.to_dict()
+	expect((blob.get("corrupt_plan", []) as Array).size() >= 1, "the save keeps the day's visits")
+	blob.erase("corrupt_plan")
+	blob.erase("corrupt_next_i")
+	blob["day_running"] = true
+	blob["day_number"] = 1
+	blob["game_seconds"] = 16.0 * 3600.0
+	var out := FileAccess.open("/tmp/shaman-corrupt-old.json", FileAccess.WRITE)
+	out.store_string(JSON.stringify(blob))
+	out.close()
+	var old = session_script.new()
+	expect(old.load_from("/tmp/shaman-corrupt-old.json") == "ok", "an older save still loads")
+	expect(old.corrupt_plan.size() == 1 and old.corrupt_next_i == 1, "a midday save skips visits that already passed")
+
+func _park_checkout(shop, c: Dictionary) -> void:
+	shop._pocket_line(c)
+	var reg: Dictionary = shop._first_kind("register")
+	c["pos"] = reg["pos"]
+	c["dest"] = reg["pos"]
+	c["path"] = []
+	c["path_i"] = 0
+	c["phase"] = "checkout"
+	c["wait"] = 0.0
+	shop.player_pos = reg["pos"]
+	shop.view_area = "shop"
+
+func _heard(shop, needle: String) -> bool:
+	for msg in shop.messages:
+		if str(msg).find(needle) >= 0:
+			return true
+	return false
+
+func _spread_case(session_script, seed: int, catches: bool) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.shop_level = 30
+	shop.grant("loc:" + shop.shelf_id, "healing_potion", 12)
+	shop.start_day()
+	shop.spawn_cd = 1000.0
+	var outside: String = shop.spawn_test_customer()
+	var inside: String = shop.spawn_test_customer()
+	shop._find_customer(inside)["phase"] = "pickup"
+	var source: String = shop.spawn_corrupted()
+	var gone: Dictionary = shop._find_customer(source)
+	gone["phase"] = "leave"
+	gone["gone"] = true
+	shop.event_rng.seed = seed
+	shop._drop_gone()
+	var victim: Dictionary = shop._find_customer(outside)
+	var shopper: Dictionary = shop._find_customer(inside)
+	expect(shop._find_customer(source).is_empty(), "a customer who has left is gone")
+	expect(not bool(shopper.get("corrupted", false)), "someone already inside is not caught")
+	if catches:
+		expect(bool(victim.get("corrupted", false)), "a customer still outside can catch the storm")
+		var vneed: int = int(victim.get("corrupt_need", 0))
+		expect(vneed >= 5 and vneed <= 7, "the caught customer also takes 5 to 7")
+		expect(_heard(shop, "catches someone"), "the log says the storm jumped")
+	else:
+		expect(not bool(victim.get("corrupted", false)), "most departures do not spread")
+		expect(not _heard(shop, "catches someone"), "a missed roll stays quiet")

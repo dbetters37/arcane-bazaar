@@ -17,6 +17,7 @@ var pause_panel: Panel
 var map_panel: Panel
 var combat_box: VBoxContainer
 var touch_row: HBoxContainer
+var purify_button: Button
 var current_page := "overview"
 var build_sig := ""
 var map_dirty := true
@@ -2268,6 +2269,9 @@ func _touch() -> void:
 	var door_b := _small("Door", func() -> void: world.press_door())
 	door_b.custom_minimum_size = Vector2(84, 44)
 	top.add_child(door_b)
+	purify_button = _hold("Purify", "purify")
+	purify_button.visible = false
+	top.add_child(purify_button)
 	top.add_child(_hold("Dodge", "dodge"))
 	top.add_child(_hold("Attack", "attack"))
 	for pair in [["1", "ability_1"], ["2", "ability_2"], ["3", "ability_3"], ["Switch", "switch_spirit"]]:
@@ -2283,6 +2287,17 @@ func _hold(text: String, action: String) -> Button:
 	b.button_down.connect(func() -> void: Game.set_touch(action, true))
 	b.button_up.connect(func() -> void: Game.set_touch(action, false))
 	return b
+
+func _refresh_purify() -> void:
+	if purify_button == null:
+		return
+	var near: String = str(session.nearest_corrupted())
+	purify_button.visible = near != ""
+	if float(session.purify_t) > 0.0:
+		var pct: int = int(float(session.purify_t) / float(session.PURIFY_SECONDS) * 100.0)
+		purify_button.text = "Purify %d%%" % pct
+	else:
+		purify_button.text = "Purify"
 
 func _refresh_board_badge() -> void:
 	if board_button == null or board_badge_panel == null or board_badge == null:
@@ -2499,6 +2514,9 @@ func refresh() -> void:
 		lines.append("Disturbance: %s. Open the board." % str(session.omen.get("name", "the shop")))
 	if session.view_area == "shop" and session.checkout_waiting() and not session.player_at_counter():
 		lines.append("A customer is waiting at the counter.")
+	if session.view_area == "shop" and str(session.nearest_corrupted()) != "":
+		lines.append("Hold to purify the corrupted customer.")
+	_refresh_purify()
 	if session.view_area == "shop" and session.shop_mess > 0:
 		lines.append("The floor needs a sweep.")
 	for msg in session.messages.slice(maxi(0, session.messages.size() - 2), session.messages.size()):

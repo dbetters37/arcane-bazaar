@@ -9,6 +9,8 @@ const SHOP_FLOOR_HALF := 22.0
 const DAY_OPEN_HOUR := 8.0
 const DAY_CLOSE_HOUR := 21.0
 const CHECKOUT_SECONDS := 3.2
+const PURIFY_SECONDS := 2.4
+const CORRUPT_SPREAD := 0.25
 const STUCK_GIVE_UP_SECONDS := 30.0
 const STUCK_GONE_SECONDS := 20.0
 const COIN_SECONDS := 3.0
@@ -140,6 +142,13 @@ var game_seconds: float = 8.0 * 3600.0
 # Shop time waits here until a full ten minutes is due, then the clock jumps.
 var clock_bank: float = 0.0
 var spawn_cd: float = 8.0
+var corrupt_plan: Array = []
+var corrupt_next_i: int = 0
+var event_rng := RandomNumberGenerator.new()
+var purify_id := ""
+var purify_t := 0.0
+var purify_holding := false
+var purify_pointer := ""
 var research_pause: String = ""
 var planner_cd: float = 0.0
 var access_cd: float = 0.0
@@ -322,6 +331,12 @@ func _reset() -> void:
 	next_id = 1
 	sim_time = 0.0
 	spawn_cd = 0.0
+	corrupt_plan.clear()
+	corrupt_next_i = 0
+	purify_id = ""
+	purify_t = 0.0
+	purify_holding = false
+	purify_pointer = ""
 	planner_cd = 0.0
 	stats = {"harvested": {}, "granted": {}, "refunded": {}, "crafted": {}, "sold": {}, "ticks": 0}
 	portal_id = ""
@@ -5534,6 +5549,7 @@ func start_day() -> String:
 	hours["always"] = false
 	_set_front_open(true)
 	spawn_cd = 0.0
+	_plan_corruptions()
 	_post("The shop light is on. Day %d starts at 8:00 AM. The front door is open." % day_number)
 	return "ok"
 
@@ -6777,6 +6793,8 @@ func _tick_customers(dt: float) -> void:
 		_drop_gone()
 		return
 	spawn_cd -= dt
+	_spawn_due_corruptions()
+	_tick_purify(dt)
 	var interval := _customer_interval()
 	var invasion := str(omen.get("kind", "")) == "invasion" and str(omen.get("state", "")) == "open"
 	if not invasion and spawn_cd <= 0.0 and customers.size() < 6:
@@ -6854,6 +6872,77 @@ func _spawn_customer(forced: bool) -> String:
 	c["path_i"] = 0
 	c["home"] = c["pos"]
 	customers.append(c)
+	return str(c["id"])
+
+func _plan_corruptions() -> void:
+	# One to three visits, spread through the open hours. The roll is the day number,
+	# so the shop's other random choices stay on their own sequence.
+	event_rng.seed = 4103 + day_number * 97
+	var n := 1 + (absi(day_number * 13 + 5) % 3)
+	corrupt_plan = []
+	corrupt_next_i = 0
+	for i in n:
+		corrupt_plan.append(9.0 + 11.0 * (float(i) + 0.45) / float(n))
+
+func _spawn_due_corruptions() -> void:
+	if not shop_open():
+		return
+	var h := hour()
+	while corrupt_next_i < corrupt_plan.size() and h + 0.001 >= float(corrupt_plan[corrupt_next_i]):
+		if customers.size() >= 6:
+			return
+		corrupt_next_i += 1
+		spawn_corrupted()
+
+func spawn_corrupted() -> String:
+	var options: Array = content["customers"]
+	if options.is_empty():
+		return ""
+	var picked: Dictionary = options[event_rng.randi() % options.size()]
+	var persona := _personality_for(str(picked["type"]))
+	var c := {
+		"id": _nid("c"),
+		"type": str(picked["type"]),
+		"personality": persona,
+		"budget": 999,
+		"tags": picked["tags"],
+		"patience": float(picked["patience"]),
+		"max_patience": float(picked["patience"]),
+		"mood": 40,
+		"help": "",
+		"helped": false,
+		"thief": false,
+		"corrupted": true,
+		"purified": false,
+		"corrupt_need": 5 + event_rng.randi_range(0, 2),
+		"spread_rolled": false,
+		"pos": _spawn_point(),
+		"floor": 0,
+		"phase": "approach",
+		"dest": _door_mouth(),
+		"path": [],
+		"path_i": 0,
+		"display_id": "",
+		"item": "",
+		"price": 0,
+		"qty": 0,
+		"basket": [],
+		"wait": 0.0,
+		"gone": false,
+		"extra_chance": 0.0,
+		"coin": 0.0,
+		"say": "A purple storm hangs over them.",
+		"say_t": 3.0,
+	}
+	_choose_good(c)
+	c["lane"] = c["pos"].x
+	c["phase"] = "approach"
+	c["dest"] = Vector3(c["pos"].x, 0, _door_mouth().z)
+	c["path"] = []
+	c["path_i"] = 0
+	c["home"] = c["pos"]
+	customers.append(c)
+	_post("A corrupted customer is coming up the street.")
 	return str(c["id"])
 
 func _customer_interval() -> float:
@@ -7489,6 +7578,8 @@ func _floor_kind(kind: String) -> bool:
 	return kind in ["floor", "road", "roof", "balcony"]
 
 func _choose_good(c: Dictionary) -> bool:
+	if bool(c.get("corrupted", false)) and not bool(c.get("purified", false)):
+		return _take_corrupt_line(c)
 	var offers := _offerings(c, {})
 	if offers.is_empty():
 		offers = _offerings(c, {}, true)
@@ -7735,7 +7826,10 @@ func ring_checkout() -> String:
 		return "no register"
 	if not _shaman_at(reg) and _shopkeeper_near() == null:
 		return "counter"
-	_complete_sale(c)
+	if bool(c.get("corrupted", false)) and not bool(c.get("purified", false)):
+		_corrupt_leave(c)
+	else:
+		_complete_sale(c)
 	return "ok"
 
 func _rate_visit(c: Dictionary) -> int:
@@ -7952,6 +8046,57 @@ func nearest_thief() -> String:
 			best = str(c.get("id", ""))
 	return best
 
+func nearest_corrupted() -> String:
+	if str(view_area) != "shop":
+		return ""
+	var best := ""
+	var best_d := 2.41
+	for c in customers:
+		if not _still_corrupt(c):
+			continue
+		var dist := player_pos.distance_to(c.get("pos", player_pos))
+		if dist < best_d:
+			best_d = dist
+			best = str(c.get("id", ""))
+	return best
+
+func _still_corrupt(c: Dictionary) -> bool:
+	if not bool(c.get("corrupted", false)) or bool(c.get("purified", false)):
+		return false
+	var phase := str(c.get("phase", ""))
+	return phase != "leave" and phase != "sulk"
+
+func _tick_purify(dt: float) -> void:
+	if not purify_holding:
+		purify_t = 0.0
+		purify_id = ""
+		return
+	var id := ""
+	if str(purify_pointer) != "":
+		id = str(purify_pointer)
+	else:
+		id = nearest_corrupted()
+	var c := _find_customer(id)
+	if c.is_empty() or not _still_corrupt(c) or not _player_near_customer(c):
+		purify_t = 0.0
+		purify_id = ""
+		return
+	if purify_id != str(c["id"]):
+		purify_id = str(c["id"])
+		purify_t = 0.0
+	purify_t += dt
+	if purify_t >= PURIFY_SECONDS:
+		_finish_purify(c)
+
+func _finish_purify(c: Dictionary) -> void:
+	c["purified"] = true
+	c["corrupted"] = false
+	c["say"] = "The weight lifts."
+	c["say_t"] = 2.2
+	purify_id = ""
+	purify_t = 0.0
+	_post("You purify the corrupted customer.")
+
 func nearest_question() -> String:
 	var best := ""
 	var best_d := 2.41
@@ -7987,6 +8132,8 @@ func customer_blurb(c: Dictionary) -> String:
 	var kind := str(c.get("type", "customer"))
 	var phase := str(c.get("phase", ""))
 	var who := "%s · %s" % [kind, personality_of(c)]
+	if bool(c.get("corrupted", false)) and not bool(c.get("purified", false)) and phase != "leave":
+		return "%s\ncorrupted" % who
 	if bool(c.get("thief", false)) and phase != "leave":
 		return "%s\nshopping" % who
 	if float(c.get("coin", 0.0)) > 0.0:
@@ -8093,7 +8240,10 @@ func _move_customers(dt: float) -> void:
 				var wb: Dictionary = spirits[str(keeper["spirit_id"])]["bonuses"]
 				need /= 1.0 + float(wb.get("shop_speed", 0.0))
 			if float(c["wait"]) >= need:
-				_complete_sale(c)
+				if bool(c.get("corrupted", false)) and not bool(c.get("purified", false)):
+					_corrupt_leave(c)
+				else:
+					_complete_sale(c)
 		elif phase == "leave":
 			c["gone"] = true
 
@@ -8175,7 +8325,73 @@ func _pocket_line(c: Dictionary) -> void:
 	c["basket"] = basket
 	c["qty"] = 0
 
+func _carried_qty(c: Dictionary) -> int:
+	var n := int(c.get("qty", 0))
+	for line in c.get("basket", []):
+		n += int(line.get("qty", 0))
+	return n
+
+func _take_corrupt_line(c: Dictionary) -> bool:
+	var need := int(c.get("corrupt_need", 5)) - _carried_qty(c)
+	if need <= 0:
+		return false
+	var offers := _offerings(c, {})
+	if offers.is_empty():
+		offers = _offerings(c, {}, true)
+	if offers.is_empty():
+		return false
+	var offer: Dictionary = _best_offer(offers)
+	var piece: Dictionary = offer["piece"]
+	var qty := mini(need, int(offer["avail"]))
+	if qty <= 0:
+		return false
+	var price := int(offer["price"])
+	c["display_id"] = str(piece["id"])
+	c["item"] = str(offer["item"])
+	c["price"] = price
+	c["qty"] = qty
+	c["dest"] = shop_front(piece)
+	c["phase"] = "to_shelf"
+	c["path"] = []
+	c["path_i"] = 0
+	c["wait"] = 0.0
+	if not piece.has("holds"):
+		piece["holds"] = {}
+	piece["holds"][str(offer["item"])] = int(piece["holds"].get(offer["item"], 0)) + qty
+	return true
+
+func _mark_corrupted(c: Dictionary) -> void:
+	if bool(c.get("corrupted", false)) or bool(c.get("purified", false)):
+		return
+	c["corrupted"] = true
+	c["purified"] = false
+	c["corrupt_need"] = 5 + event_rng.randi_range(0, 2)
+	c["budget"] = maxi(int(c.get("budget", 0)), 999)
+	c["spread_rolled"] = false
+	c["say"] = "The storm jumps to them."
+	c["say_t"] = 2.4
+	var item := str(c.get("item", ""))
+	var piece := get_piece(str(c.get("display_id", "")))
+	var have := int(c.get("qty", 0))
+	if item == "" or piece.is_empty() or have <= 0:
+		return
+	var need := int(c["corrupt_need"])
+	if have >= need:
+		return
+	var room := _available(piece, item) + have
+	var qty := mini(need, room)
+	if qty <= have:
+		return
+	if not piece.has("holds"):
+		piece["holds"] = {}
+	piece["holds"][item] = int(piece["holds"].get(item, 0)) + (qty - have)
+	c["qty"] = qty
+
 func _consider_another(c: Dictionary) -> bool:
+	if bool(c.get("corrupted", false)) and not bool(c.get("purified", false)):
+		if _carried_qty(c) >= int(c.get("corrupt_need", 5)):
+			return false
+		return _take_corrupt_line(c)
 	if (c.get("basket", []) as Array).size() >= 3:
 		return false
 	if rng.randf() > float(c.get("extra_chance", 0.55)):
@@ -8343,9 +8559,73 @@ func _send_cashier() -> void:
 	best["path"] = []
 	best["label"] = "to the counter"
 
+func _corrupt_leave(c: Dictionary) -> void:
+	var names: Array = []
+	var touched: Array = []
+	var lines: Array = []
+	for line in c.get("basket", []):
+		lines.append(line)
+	if int(c.get("qty", 0)) > 0 and str(c.get("item", "")) != "":
+		lines.append({
+			"item": str(c["item"]),
+			"qty": int(c["qty"]),
+			"display_id": str(c.get("display_id", "")),
+		})
+	for line in lines:
+		var piece := get_piece(str(line.get("display_id", "")))
+		var item := str(line.get("item", ""))
+		var want := int(line.get("qty", 0))
+		if piece.is_empty() or item == "" or want <= 0:
+			continue
+		var removed := 0
+		while removed < want and ledger.remove("loc:" + str(piece["id"]), item, 1):
+			removed += 1
+		if removed <= 0:
+			continue
+		touched.append([piece, item])
+		names.append("%d %s" % [removed, str(content["items"].get(_base(item), {}).get("name", item))])
+	_release_hold(c)
+	for pair in touched:
+		_ensure_boards(pair[0])
+		_check_sold_out(str(pair[1]))
+		_check_low_stock(str(pair[1]))
+	c["phase"] = "leave"
+	c["dest"] = _exit_of(c)
+	c["path"] = []
+	c["path_i"] = 0
+	c["wait"] = 0.0
+	c["gone"] = false
+	c["say"] = "They walk out with the goods."
+	c["say_t"] = 2.4
+	if names.is_empty():
+		_post("A corrupted customer leaves without paying.")
+	else:
+		_post("A corrupted customer leaves with %s." % ", ".join(names))
+
+func _spread_corruption(source: Dictionary) -> void:
+	if bool(source.get("spread_rolled", false)):
+		return
+	if not bool(source.get("corrupted", false)) or bool(source.get("purified", false)):
+		return
+	source["spread_rolled"] = true
+	if event_rng.randf() >= CORRUPT_SPREAD:
+		return
+	for other in customers:
+		if other == source:
+			continue
+		var phase := str(other.get("phase", ""))
+		if phase != "approach" and phase != "enter":
+			continue
+		if bool(other.get("corrupted", false)) or bool(other.get("purified", false)):
+			continue
+		_mark_corrupted(other)
+		_post("The corruption catches someone still on their way in.")
+		return
+
 func _drop_gone() -> void:
 	for i in range(customers.size() - 1, -1, -1):
 		if bool(customers[i].get("gone", false)):
+			_spread_corruption(customers[i])
 			customers.remove_at(i)
 
 func _shopkeeper_near():
@@ -11053,6 +11333,8 @@ func to_dict() -> Dictionary:
 		"day_running": day_running,
 		"light_on": light_on,
 		"day_number": day_number,
+		"corrupt_plan": corrupt_plan.duplicate(),
+		"corrupt_next_i": corrupt_next_i,
 		"day_earned": day_earned,
 		"day_spent": day_spent,
 		"day_walkouts": day_walkouts,
@@ -11284,6 +11566,12 @@ func _apply_save(data: Dictionary) -> void:
 	day_running = bool(data.get("day_running", false))
 	light_on = bool(data.get("light_on", false))
 	day_number = int(data.get("day_number", 0))
+	corrupt_plan = []
+	corrupt_next_i = 0
+	if data.has("corrupt_plan"):
+		var saved_plan: Array = data["corrupt_plan"]
+		corrupt_plan = saved_plan.duplicate()
+		corrupt_next_i = int(data.get("corrupt_next_i", 0))
 	day_earned = int(data.get("day_earned", 0))
 	day_spent = int(data.get("day_spent", 0))
 	day_walkouts = int(data.get("day_walkouts", 0))
@@ -11327,6 +11615,11 @@ func _apply_save(data: Dictionary) -> void:
 	camera_mode = str(data.get("camera_mode", "third"))
 	game_seconds = float(data.get("game_seconds", 0.0))
 	sim_time = float(data.get("sim_time", 0.0))
+	if corrupt_plan.is_empty() and day_running:
+		_plan_corruptions()
+		var hnow := hour()
+		while corrupt_next_i < corrupt_plan.size() and hnow + 0.001 >= float(corrupt_plan[corrupt_next_i]):
+			corrupt_next_i += 1
 	if data.has("consult_next"):
 		consult_next = float(data["consult_next"])
 	else:

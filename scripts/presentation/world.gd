@@ -225,6 +225,7 @@ func _process(delta: float) -> void:
 		return
 	if paused:
 		return
+	session.purify_holding = false
 	_tick_hold(delta)
 	if Game.just("camera") and not _typing():
 		session.camera_mode = "iso" if session.camera_mode == "third" else "third"
@@ -289,7 +290,8 @@ func _play(delta: float) -> void:
 	if Game.just("rotate_piece"):
 		build_rot = (build_rot + 1) % 4
 	if Game.just("interact") and not _typing():
-		_use_interact()
+		if str(session.nearest_corrupted()) == "":
+			_use_interact()
 	session.follow_carried(player.global_position)
 	if Game.just("delete_piece") and not _typing():
 		for id in session.selection.duplicate():
@@ -325,6 +327,7 @@ func _play(delta: float) -> void:
 	near_switch = session.view_area == "shop" and player.global_position.distance_to(session.switch_pos) < 1.55
 	near_box = session.view_area == "shop" and session.carried_box == "" and not session.nearest_delivery(player.global_position, 2.2).is_empty()
 	near_chest = not session.nearest_storage(player.global_position, session.view_area, 2.2).is_empty()
+	session.purify_holding = Game.down("interact") or Game.touch_down("purify") or str(session.purify_pointer) != ""
 
 func _combat(delta: float) -> void:
 	var move := Vector3.ZERO
@@ -1640,6 +1643,7 @@ func _sync_actors(delta: float) -> void:
 					face_at = rack["pos"]
 			_face_walk(node2, delta, face_at)
 			_set_label(node2, session.customer_blurb(c))
+			_sync_storm(node2, c)
 			_sync_pay_coin(node2, c)
 			if float(c.get("say_t", 0.0)) > 0.0 and str(c.get("say", "")) != "":
 				talking[str(c["id"])] = true
@@ -3477,12 +3481,18 @@ func _end_hold() -> void:
 	hold_fired = false
 	hold_mouse = false
 	hold_spirit = ""
+	session.purify_pointer = ""
 
 func _tick_hold(delta: float) -> void:
+	session.purify_pointer = ""
 	if hold_at.x < -1000.0 or hold_fired:
 		return
 	if hold_mouse and get_viewport().get_mouse_position().distance_to(hold_at) > 24.0:
 		_end_hold()
+		return
+	var cid := customer_at(hold_at)
+	if cid != "":
+		session.purify_pointer = cid
 		return
 	hold_t += delta
 	if hold_t < HOLD_SECONDS:
@@ -3493,6 +3503,94 @@ func _tick_hold(delta: float) -> void:
 		return
 	hold_fired = true
 	hud.open_profile(wid)
+
+func customer_at(screen: Vector2) -> String:
+	if cam == null or shown_area != "shop" or bool(session.combat.get("active", false)):
+		return ""
+	var best := ""
+	var best_d := 1e9
+	for c in session.customers:
+		if not bool(c.get("corrupted", false)) or bool(c.get("purified", false)):
+			continue
+		var phase := str(c.get("phase", ""))
+		if phase == "leave" or phase == "sulk":
+			continue
+		var at: Vector3 = c["pos"]
+		var node := _actor_node(str(c["id"]))
+		if node != null:
+			at = node.global_position
+		var center := at + Vector3(0, 0.75, 0)
+		if cam.is_position_behind(center):
+			continue
+		var spot := cam.unproject_position(center)
+		var edge := cam.unproject_position(center + cam.global_transform.basis.x * 0.75)
+		var reach := maxf(40.0, spot.distance_to(edge) * 1.25)
+		var gap := spot.distance_to(screen)
+		if gap > reach:
+			continue
+		var depth := cam.global_position.distance_to(center)
+		if depth < best_d:
+			best_d = depth
+			best = str(c["id"])
+	return best
+
+func _sync_storm(node: Node3D, c: Dictionary) -> void:
+	var storm := node.get_node_or_null("storm") as Node3D
+	var corrupt := bool(c.get("corrupted", false)) and not bool(c.get("purified", false))
+	var tag := node.get_node_or_null("tag") as Label3D
+	if not corrupt:
+		if storm != null:
+			storm.visible = false
+		if tag != null:
+			tag.modulate = Color(0.95, 0.91, 0.84)
+		return
+	if storm == null:
+		storm = Node3D.new()
+		storm.name = "storm"
+		var cloud := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.42
+		sphere.height = 0.5
+		cloud.mesh = sphere
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.42, 0.18, 0.72, 0.88)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.emission_enabled = true
+		mat.emission = Color(0.55, 0.22, 0.95)
+		mat.emission_energy_multiplier = 0.85
+		cloud.material_override = mat
+		storm.add_child(cloud)
+		for n in 4:
+			var mote := MeshInstance3D.new()
+			mote.name = "mote%d" % n
+			var ball := SphereMesh.new()
+			ball.radius = 0.07
+			ball.height = 0.14
+			mote.mesh = ball
+			var mote_mat := StandardMaterial3D.new()
+			mote_mat.albedo_color = Color(0.75, 0.48, 1.0)
+			mote_mat.emission_enabled = true
+			mote_mat.emission = Color(0.68, 0.35, 1.0)
+			mote_mat.emission_energy_multiplier = 1.3
+			mote.material_override = mote_mat
+			storm.add_child(mote)
+		node.add_child(storm)
+	storm.visible = true
+	storm.position = Vector3(0, 2.15, 0)
+	var u := 0.0
+	if str(session.purify_id) == str(c.get("id", "")) and float(session.purify_t) > 0.0:
+		u = clampf(float(session.purify_t) / float(session.PURIFY_SECONDS), 0.0, 1.0)
+	var shrink := lerpf(1.0, 0.3, u)
+	storm.scale = Vector3(shrink, shrink * 0.55, shrink)
+	var spin := float(Time.get_ticks_msec()) / 1000.0
+	for mote_i in 4:
+		var mote2 := storm.get_node_or_null("mote%d" % mote_i) as MeshInstance3D
+		if mote2 == null:
+			continue
+		var ang := spin * 1.7 + float(mote_i) * TAU / 4.0
+		mote2.position = Vector3(cos(ang) * 0.55, 0.2 + 0.08 * sin(spin * 2.2 + float(mote_i)), sin(ang) * 0.55)
+	if tag != null:
+		tag.modulate = Color(0.72, 0.45, 0.95)
 
 func spirit_at(screen: Vector2) -> String:
 	if cam == null or bool(session.combat.get("active", false)):
