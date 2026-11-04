@@ -400,7 +400,7 @@ func refresh_storage() -> void:
 			continue
 		var list: Array = groups[group]
 		var title := "Other" if group == "other" else "%s ingredients" % session.skill_name(str(group))
-		storage_box.add_child(_chest_section(title, list, CHEST_GROUP_COLORS[group], "Cooks take these from the chest."))
+		storage_box.add_child(_chest_section(title, list, CHEST_GROUP_COLORS[group], "Take 1 carries a single item to the circle."))
 		var chips := HFlowContainer.new()
 		chips.add_theme_constant_override("h_separation", 8)
 		chips.add_theme_constant_override("v_separation", 8)
@@ -484,10 +484,10 @@ func _chest_section(title: String, rows: Array, accent: Color, hint: String) -> 
 
 func _chest_good_card(row: Dictionary) -> Panel:
 	var card := _order_card()
-	card.custom_minimum_size = Vector2(136, 196)
+	card.custom_minimum_size = Vector2(136, 236)
 	var box := VBoxContainer.new()
 	box.position = Vector2(7, 6)
-	box.custom_minimum_size = Vector2(122, 184)
+	box.custom_minimum_size = Vector2(122, 224)
 	box.add_theme_constant_override("separation", 3)
 	card.add_child(box)
 	var frame := _thumb_frame(world.good_thumb(str(row["item"])))
@@ -511,6 +511,11 @@ func _chest_good_card(row: Dictionary) -> Panel:
 	take.disabled = session.carried_box != ""
 	take.tooltip_text = "Carry %d to a shelf." % mini(int(row["qty"]), session.BOX_LIMIT)
 	box.add_child(take)
+	var one := _small("Take 1", _take_one_from_chest.bind(str(row["item"])))
+	one.custom_minimum_size = Vector2(122, 36)
+	one.disabled = session.carried_box != ""
+	one.tooltip_text = "Carry a single one to the summoning circle."
+	box.add_child(one)
 	return card
 
 func _chest_chip(row: Dictionary, accent: Color) -> PanelContainer:
@@ -525,7 +530,7 @@ func _chest_chip(row: Dictionary, accent: Color) -> PanelContainer:
 	style.content_margin_top = 8
 	style.content_margin_bottom = 8
 	chip.add_theme_stylebox_override("panel", style)
-	chip.custom_minimum_size = Vector2(170, 0)
+	chip.custom_minimum_size = Vector2(248, 0)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 10)
 	chip.add_child(line)
@@ -539,6 +544,10 @@ func _chest_chip(row: Dictionary, accent: Color) -> PanelContainer:
 	qty.add_theme_font_size_override("font_size", 18)
 	qty.add_theme_color_override("font_color", accent)
 	line.add_child(qty)
+	var take := _small("Take 1", _take_one_from_chest.bind(str(row["item"])))
+	take.custom_minimum_size = Vector2(72, 36)
+	take.disabled = session.carried_box != ""
+	line.add_child(take)
 	return chip
 
 func _take_from_chest(item: String) -> void:
@@ -546,6 +555,17 @@ func _take_from_chest(item: String) -> void:
 	if bool(res.get("ok", false)):
 		var spec: Dictionary = session.content["items"].get(item, {})
 		toast("Carrying %d %s from the chest. Tap a shelf, then a number." % [int(res["qty"]), str(spec.get("name", item))])
+		world.build_mode = false
+	else:
+		toast(str(res.get("error", "Nothing to take.")))
+	storage_sig = ""
+	refresh_storage()
+
+func _take_one_from_chest(item: String) -> void:
+	var res: Dictionary = session.take_one_from_storage(storage_id, item)
+	if bool(res.get("ok", false)):
+		var spec: Dictionary = session.content["items"].get(item, {})
+		toast("Carrying 1 %s." % str(spec.get("name", item)))
 		world.build_mode = false
 	else:
 		toast(str(res.get("error", "Nothing to take.")))
@@ -3101,7 +3121,7 @@ func refresh_board() -> void:
 	for c in session.commissions:
 		if session.is_consultation(c) and str(c["state"]) in ["offered", "accepted"]:
 			consults += 1
-	var intro := _board_line("Open a request to work it. Commissions are gathered into a chest and handed over. Consultations are read, then worked one gesture at a time with a spirit beside you. Decline is free. A disturbance, when one happens, sits at the top.")
+	var intro := _board_line("Open a request to work it. Commissions are gathered into a chest and handed over. Consultations are read, then set on the summoning circle with a spirit beside you. Decline is free. A disturbance, when one happens, sits at the top.")
 	intro.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	board_box.add_child(intro)
 	if board_focus != "":
@@ -3335,9 +3355,6 @@ func _stage_text(c: Dictionary) -> String:
 			parts.append("Reading done")
 		else:
 			parts.append("Reading")
-	var steps: Array = session.ritual_steps(c)
-	if not steps.is_empty():
-		parts.append("Rite %d/%d" % [mini(int(c.get("step_i", 0)), steps.size()), steps.size()])
 	if bool(c.get("fight", false)):
 		if bool(c.get("fought", false)):
 			parts.append("Met")
@@ -3481,39 +3498,18 @@ func _reading_block(box: VBoxContainer, c: Dictionary) -> void:
 		box.add_child(_work_button(str(choice.get("label", choice_id)), _board_read.bind(cid, choice_id), true))
 
 func _rite_block(box: VBoxContainer, c: Dictionary) -> void:
-	var steps: Array = session.ritual_steps(c)
-	var at := int(c.get("step_i", 0))
-	if not steps.is_empty():
-		box.add_child(_board_caption("The rite"))
+	if not bool(c.get("fight", false)):
+		return
 	var cid := str(c["id"])
-	var i := 0
-	for step in steps:
-		if not (step is Dictionary):
-			i += 1
-			continue
-		var label := str(step.get("label", step.get("id", "")))
-		if i < at:
-			box.add_child(_board_line("Done  ·  %s" % label))
-		elif i == at:
-			var step_id := str(step.get("id", ""))
-			box.add_child(_work_button(_gesture_text(c, label), _board_rite.bind(cid, step_id), _rite_ready(c)))
-		else:
-			var later := _board_line("Then  ·  %s" % label)
-			later.modulate = Color(1, 1, 1, 0.45)
-			box.add_child(later)
-		i += 1
-	if bool(c.get("fight", false)) and not bool(c.get("fought", false)):
+	if not bool(c.get("fought", false)):
 		var enemy := str(c.get("enemy", "the shade"))
 		var meet := "Meet %s" % enemy
-		if not _rite_ready(c) or at < steps.size():
-			meet = "Finish the rite, then meet %s" % enemy
-			if not _reading_done(c):
-				meet = "Read the signs, then meet %s" % enemy
-			elif session.get_worker(str(c.get("worker_id", ""))).is_empty():
-				meet = "Assign a spirit, then meet %s" % enemy
-		var ready := _rite_ready(c) and at >= steps.size()
-		box.add_child(_work_button(meet, _board_fight.bind(cid), ready))
-	elif bool(c.get("fight", false)):
+		if not _reading_done(c):
+			meet = "Read the signs, then meet %s" % enemy
+		elif session.get_worker(str(c.get("worker_id", ""))).is_empty():
+			meet = "Assign a spirit, then meet %s" % enemy
+		box.add_child(_work_button(meet, _board_fight.bind(cid), _rite_ready(c)))
+	else:
 		box.add_child(_board_line("The entity has yielded."))
 
 func _spirit_block(box: VBoxContainer, c: Dictionary) -> void:

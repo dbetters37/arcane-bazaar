@@ -2363,6 +2363,7 @@ func _sync_circle_goods() -> void:
 		if item != "":
 			at = rock.lerp(center, fly)
 		_sync_circle_slot(i, at, item)
+	_sync_circle_swirl(center)
 
 func _sync_circle_slot(slot: int, at: Vector3, item: String) -> void:
 	var node_name := "slot_%d" % (slot + 1)
@@ -2370,40 +2371,33 @@ func _sync_circle_slot(slot: int, at: Vector3, item: String) -> void:
 	if node == null:
 		node = Node3D.new()
 		node.name = node_name
-		var mesh := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.18
-		cyl.bottom_radius = 0.18
-		cyl.height = 0.12
-		mesh.mesh = cyl
-		mesh.name = "body"
-		mesh.position = Vector3(0, 0.16, 0)
-		node.add_child(mesh)
 		var tag := Label3D.new()
 		tag.name = "tag"
 		tag.font_size = 28
-		tag.position = Vector3(0, 0.46, 0)
+		tag.position = Vector3(0, 0.52, 0)
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		tag.no_depth_test = true
 		tag.pixel_size = 0.004
 		tag.modulate = Color(0.95, 0.91, 0.84)
 		node.add_child(tag)
 		circle_goods.add_child(node)
-	node.position = at + Vector3(0, 0.14, 0)
+	node.position = at + Vector3(0, 0.13, 0)
 	node.visible = item != ""
 	if item == "":
+		var gone := node.get_node_or_null("art")
+		if gone != null:
+			node.remove_child(gone)
+			gone.queue_free()
 		return
-	var body := node.get_node("body") as MeshInstance3D
-	if str(body.get_meta("item", "")) != item:
-		body.set_meta("item", item)
-		var mat := StandardMaterial3D.new()
-		var hue := float(absi(item.hash()) % 360) / 360.0
-		mat.albedo_color = Color.from_hsv(hue, 0.45, 0.82)
-		if item.begins_with("rite_"):
-			mat.emission_enabled = true
-			mat.emission = Color(0.75, 0.95, 0.82)
-			mat.emission_energy_multiplier = 1.5
-		body.material_override = mat
+	var art := node.get_node_or_null("art") as Node3D
+	if art == null or str(art.get_meta("item", "")) != item:
+		if art != null:
+			node.remove_child(art)
+			art.queue_free()
+		art = _offer_visual(item)
+		art.name = "art"
+		art.set_meta("item", item)
+		node.add_child(art)
 		var label := node.get_node("tag") as Label3D
 		label.text = session._item_label(item)
 	var scale := 1.0
@@ -2413,6 +2407,72 @@ func _sync_circle_slot(slot: int, at: Vector3, item: String) -> void:
 		var p := 1.0 - clampf(float(session.circle_pop_t) / 0.4, 0.0, 1.0)
 		scale *= p
 	node.scale = Vector3.ONE * scale
+
+func _offer_visual(item: String) -> Node3D:
+	var spec: Dictionary = session.content["items"].get(item, {})
+	var cat := str(spec.get("cat", ""))
+	if item.begins_with("rite_") or cat == "rite":
+		var glow := Node3D.new()
+		var mesh := MeshInstance3D.new()
+		var orb := SphereMesh.new()
+		orb.radius = 0.16
+		orb.height = 0.32
+		mesh.mesh = orb
+		mesh.position = Vector3(0, 0.18, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.75, 0.95, 0.82)
+		mat.emission_enabled = true
+		mat.emission = Color(0.75, 0.95, 0.82)
+		mat.emission_energy_multiplier = 1.6
+		mesh.material_override = mat
+		glow.add_child(mesh)
+		return glow
+	if cat == "product":
+		var holder := Node3D.new()
+		_add_good(holder, {"kind": "display"}, item, Vector3.ZERO, 0)
+		return holder
+	return _ingredient_art(item)
+
+func _sync_circle_swirl(center: Vector3) -> void:
+	var phase := str(session.circle_phase)
+	var live := phase == "rite" or phase == "combine"
+	var spin := float(Time.get_ticks_msec()) / 280.0
+	var radius := 2.35
+	if phase == "combine":
+		var fold := 1.0 - clampf(float(session.circle_t) / float(session.COMBINE_SECONDS), 0.0, 1.0)
+		radius = lerpf(2.35, 0.35, fold)
+	elif phase == "rite":
+		var wake := 1.0 - clampf(float(session.circle_t) / float(session.RITE_SECONDS), 0.0, 1.0)
+		radius = lerpf(2.75, 2.05, wake)
+	for n in 8:
+		var orb_name := "swirl_%d" % n
+		var orb := circle_goods.get_node_or_null(orb_name) as Node3D
+		if orb == null:
+			orb = Node3D.new()
+			orb.name = orb_name
+			var mesh := MeshInstance3D.new()
+			var ball := SphereMesh.new()
+			ball.radius = 0.07
+			ball.height = 0.14
+			mesh.mesh = ball
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.75, 0.95, 1.0)
+			mat.emission_enabled = true
+			mat.emission = Color(0.65, 0.92, 1.0)
+			mat.emission_energy_multiplier = 2.6
+			mesh.material_override = mat
+			orb.add_child(mesh)
+			var light := OmniLight3D.new()
+			light.light_color = Color(0.7, 0.95, 1.0)
+			light.light_energy = 1.6
+			light.omni_range = 2.4
+			orb.add_child(light)
+			circle_goods.add_child(orb)
+		orb.visible = live
+		if not live:
+			continue
+		var ang := spin + TAU * float(n) / 8.0
+		orb.position = center + Vector3(cos(ang) * radius, 0.62 + 0.1 * sin(ang * 2.0), sin(ang) * radius)
 
 func _planter_frame(root: Node3D) -> void:
 	var mat := _mat_tex("wood", Vector3.ONE, Color(0.62, 0.46, 0.3))
@@ -3350,7 +3410,7 @@ func _circle_interact() -> bool:
 	if touch == "":
 		return false
 	if touch == "working":
-		hud.toast("The rite is still moving.")
+		hud.toast("The summoning is still moving.")
 	elif touch == "center":
 		hud.toast("Set in the center.")
 	elif touch == "stone":

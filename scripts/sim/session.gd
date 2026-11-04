@@ -6727,6 +6727,8 @@ func stock_board(box_id: String, shelf_id: String, board_i: int) -> Dictionary:
 # Empty when a box of item can go onto board; otherwise the reason it cannot.
 # A board with nothing on it takes a new item, even when it still remembers the last one.
 func board_refusal(item: String, board: Dictionary) -> String:
+	if not _bought_in_boxes(item):
+		return "That does not go on a shelf."
 	var listed := str(board.get("item", ""))
 	var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
 	if listed != "" and listed != item and used > 0:
@@ -6845,6 +6847,23 @@ func take_from_storage(piece_id: String, item: String) -> Dictionary:
 	carried_box = str(box["id"])
 	_post("Took a box of %d %s from the chest." % [qty, str(box["name"])])
 	return {"ok": true, "id": str(box["id"]), "item": item, "qty": qty, "error": ""}
+
+# One unit of anything in the chest, including ingredients, for the circle.
+func take_one_from_storage(piece_id: String, item: String) -> Dictionary:
+	var piece := get_piece(piece_id)
+	if piece.is_empty() or not piece.has("storage"):
+		return {"ok": false, "error": "That is not a storage chest.", "qty": 0}
+	if carried_box != "":
+		return {"ok": false, "error": "Your hands are full.", "qty": 0}
+	var loc := "loc:" + piece_id
+	if ledger.count(loc, item) <= 0 or not ledger.remove(loc, item, 1):
+		return {"ok": false, "error": "None left in the chest.", "qty": 0}
+	var box := _stock_box_from(item, 1, player_pos + Vector3(0.55, 0.9, 0.15))
+	box["carried"] = true
+	deliveries.append(box)
+	carried_box = str(box["id"])
+	_post("Took 1 %s from the chest." % str(box["name"]))
+	return {"ok": true, "id": str(box["id"]), "item": item, "qty": 1, "error": ""}
 
 func _stock_box_from(item: String, qty: int, at: Vector3) -> Dictionary:
 	var spec: Dictionary = content["items"].get(item, {})
@@ -7753,9 +7772,9 @@ func _ensure_fireplace() -> void:
 			hearth["name"] = "Fireplace"
 			return
 
-# The sanctuary rock stays the center. Eight flat stones ring it. A shop square
-# takes a box, holds it, then sends it on. A consultation is worked by setting
-# the center and the stones, then standing on the rock to perform the rite.
+# The sanctuary rock stays the center. Eight flat stones ring it, one item each.
+# A shop square takes a box, holds it, then sends it on. Setting the last offering
+# for an accepted consultation starts the summon on its own.
 const DEPOSIT_SPOTS: Array = [Vector3(-2.4, 0, -4.2), Vector3(6.2, 0, -3.6), Vector3(-4.2, 0, -4.2), Vector3(4.5, 0, -4.2)]
 
 func _reset_circle() -> void:
@@ -7859,7 +7878,7 @@ func circle_hint(c: Dictionary) -> String:
 	var stones: Array = []
 	for outer in recipe["outers"]:
 		stones.append(_item_label(str(outer)))
-	return "At the sanctuary, set %s on the center rock and %s on the stones around it. Perform the rite, then carry the hallowed item to the deposit square in the shop." % [_item_label(str(recipe["center"])), ", ".join(stones)]
+	return "At the sanctuary, set %s on the center rock and %s on the stones. The circle starts on its own when the last item is set. Carry the hallowed item to the deposit square in the shop." % [_item_label(str(recipe["center"])), ", ".join(stones)]
 
 func circle_spots() -> Dictionary:
 	var piece := get_piece(sanctuary_id)
@@ -7988,8 +8007,28 @@ func begin_circle_rite() -> String:
 	circle_result = str(recipe["result"])
 	return "ok"
 
+# Empty until the placed items are exactly one accepted consultation's recipe.
+func _maybe_begin_circle() -> String:
+	if circle_phase != "idle":
+		return ""
+	var job := _circle_job()
+	if job.is_empty():
+		return ""
+	var recipe := circle_recipe(job)
+	if recipe.is_empty() or circle_center != str(recipe.get("center", "")):
+		return ""
+	var need: Array = recipe.get("outers", [])
+	var have: Array = []
+	for stone in circle_outer:
+		if str(stone) != "":
+			have.append(str(stone))
+	if not _multiset_diff(need, have).is_empty() or not _multiset_diff(have, need).is_empty():
+		return ""
+	return begin_circle_rite()
+
 func circle_touch(at: Vector3) -> String:
 	var slot := nearest_circle_slot(at, 1.4)
+	var begun := ""
 	if slot < -1:
 		return ""
 	if circle_phase == "rite" or circle_phase == "combine":
@@ -8010,10 +8049,11 @@ func circle_touch(at: Vector3) -> String:
 			deliveries.append(back)
 			carried_box = str(back["id"])
 			_set_circle_item(slot, "")
+			begun = _maybe_begin_circle()
+			if begun == "ok":
+				return "started"
 			return "lifted"
-		if slot != -1 or circle_center == "":
-			return ""
-		var begun := begin_circle_rite()
+		begun = _maybe_begin_circle()
 		if begun == "ok":
 			return "started"
 		return begun
@@ -8031,6 +8071,11 @@ func circle_touch(at: Vector3) -> String:
 	_spend_circle_item(box)
 	circle_pop = slot
 	circle_pop_t = 0.4
+	begun = _maybe_begin_circle()
+	if begun == "ok":
+		return "started"
+	if begun != "":
+		return begun
 	if slot == -1:
 		return "center"
 	return "stone"
@@ -10621,12 +10666,6 @@ func consult_hint(c: Dictionary) -> String:
 		parts.append(str(reading.get("prompt", "Read the signs.")))
 	elif str(c.get("element", "")) != "":
 		parts.append("Needs a %s spirit." % str(c["element"]))
-	var steps: Array = ritual_steps(c)
-	var i := int(c.get("step_i", 0))
-	if i < steps.size() and steps[i] is Dictionary:
-		parts.append("Next gesture: %s." % str(steps[i].get("label", "")))
-	elif not steps.is_empty():
-		parts.append("The rite is complete.")
 	if bool(c.get("fight", false)) and not bool(c.get("fought", false)):
 		parts.append("The entity is still here.")
 	elif bool(c.get("fight", false)):
@@ -10646,8 +10685,6 @@ func _consult_block(c: Dictionary) -> String:
 		return "element"
 	if bool(c.get("fight", false)) and not bool(c.get("fought", false)):
 		return "unfought"
-	if int(c.get("step_i", 0)) < ritual_steps(c).size():
-		return "unfinished"
 	return ""
 
 func _consult_template(template_id: String) -> Dictionary:

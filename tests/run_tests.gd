@@ -1501,6 +1501,18 @@ func _storage_chest(session_script) -> void:
 	expect(shop.ledger.count(loc, "wooden_charm") == 0, "taking a box empties the chest")
 	expect(not bool(shop.take_from_storage(chest, "wooden_charm").get("ok", false)), "you cannot take a second box with full hands")
 	shop.store_carried(chest)
+	shop.ledger.add(loc, "dried_herb", 3)
+	expect(not bool(shop.take_from_storage(chest, "dried_herb").get("ok", false)), "a dried herb does not leave as a shelf box")
+	var single: Dictionary = shop.take_one_from_storage(chest, "dried_herb")
+	expect(bool(single.get("ok", false)) and int(single["qty"]) == 1, "one dried herb comes out of the chest")
+	var herb_box: Dictionary = shop.get_delivery(shop.carried_box)
+	expect(str(herb_box.get("item", "")) == "dried_herb" and int(herb_box.get("qty", 0)) == 1, "the herb is a single carried item")
+	expect(shop.ledger.count(loc, "dried_herb") == 2, "the chest keeps the rest of the herbs")
+	expect(not bool(shop.take_one_from_storage(chest, "dried_herb").get("ok", false)), "a second herb waits until your hands are empty")
+	shop.drop_carried(Vector3(2, 0, -3))
+	var again: Dictionary = shop.take_one_from_storage(chest, "dried_herb")
+	expect(bool(again.get("ok", false)) and shop.ledger.count(loc, "dried_herb") == 1, "the next herb comes out once your hands are free")
+	shop.drop_carried(Vector3(2.4, 0, -3))
 	for _i in 7:
 		var more: Dictionary = shop.order_stock_boxes("healing_potion", 1)
 		shop.grab_box(str(more["id"]))
@@ -2838,6 +2850,7 @@ func _board_refusal(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
 	expect(shop.board_refusal("healing_potion", {"item": "", "qty": 0, "pending": 0}) == "", "an empty shelf takes any box")
+	expect(shop.board_refusal("dried_herb", {"item": "", "qty": 0, "pending": 0}) == "That does not go on a shelf.", "an ingredient does not stock a shelf")
 	expect(shop.board_refusal("healing_potion", {"item": "healing_potion", "qty": 5, "pending": 1}) == "", "a shelf of the same good can be topped up")
 	expect(shop.board_refusal("healing_potion", {"item": "wooden_charm", "qty": 3, "pending": 0}) == "That shelf holds Wooden Charm.", "a shelf holding another good refuses the box")
 	expect(shop.board_refusal("healing_potion", {"item": "wooden_charm", "qty": 0, "pending": 0}) == "", "an empty shelf that remembers another good takes the new item")
@@ -3292,12 +3305,10 @@ func _recipe_tiers(session_script) -> void:
 	back.load_from("user://plants_old.json")
 	expect(back.plants.size() == shop.plants.size() and int(back.get_plant(picked_id)["amount"]) == 1, "an older save gains the outcrops and keeps what was picked")
 
-func _finish_rite(shop, cid: String, gestures: Array) -> String:
+func _finish_rite(shop, cid: String) -> String:
 	var fox: Dictionary = shop.workers[0]
 	expect(shop.accept_commission(cid) == "ok", "the consultation is accepted")
 	expect(shop.assign_commission(cid, str(fox["id"])) == "ok", "the fox can take a consultation that fits")
-	for gesture in gestures:
-		expect(shop.perform_ritual(cid, str(gesture)) == "ok", "the gesture %s holds" % str(gesture))
 	return cid
 
 func _consultations(session_script) -> void:
@@ -3318,22 +3329,21 @@ func _consultations(session_script) -> void:
 	expect(shop.accept_commission(cid) == "ok", "the cleansing is accepted")
 	expect(shop.deliver_commission(cid) == "unassigned", "a rite needs an assigned spirit")
 	expect(shop.assign_commission(cid, str(fox["id"])) == "ok", "no extra skill is required for a cleansing")
-	expect(shop.perform_ritual(cid, "name") == "slip" and int(job["step_i"]) == 0, "the wrong gesture resets the rite")
-	expect(shop.perform_ritual(cid, "circle") == "ok", "the circle is the first gesture")
-	expect(shop.perform_ritual(cid, "salt") == "ok" and shop.perform_ritual(cid, "name") == "ok" and int(job["step_i"]) == 3, "the cleansing finishes in order")
-	expect(shop.deliver_commission(cid) == "short", "the rite still needs the herb")
+	expect(shop.perform_ritual(cid, "name") == "slip" and int(job["step_i"]) == 0, "a stray gesture does not finish the work")
+	expect(shop._consult_block(job) == "", "the cleansing does not wait on a rite")
+	expect(shop.deliver_commission(cid) == "short", "the cleansing still needs the herb")
 	var chest := _shop_chest(shop)
 	shop.grant("loc:" + chest, "dried_herb", 1)
 	job["customer"] = "Hana, a villager"
 	job["customer_type"] = "villager"
 	var paid: int = shop.ledger.gold
-	expect(shop.deliver_commission(cid) == "ok", "the cleansing pays when the rite and the herb are ready")
+	expect(shop.deliver_commission(cid) == "ok", "the cleansing pays when the herb is in the chest")
 	expect(shop.ledger.gold == paid + int(job["paid"]) and shop.deliver_commission(cid) == "already", "a consultation pays once")
 	expect(shop.patrons.size() == 1 and str(shop.patrons[0]["name"]) == "Hana" and int(shop.patrons[0]["helped"]) == 1, "a helped customer is remembered")
 	cid = shop.offer_consultation("quiet_cleanse")
 	job = shop._find_commission(cid)
 	job["customer"] = "Hana, a villager"
-	_finish_rite(shop, cid, ["circle", "salt", "name"])
+	_finish_rite(shop, cid)
 	shop.grant("loc:" + chest, "dried_herb", 1)
 	var board_before: int = shop._offer_count()
 	expect(shop.deliver_commission(cid) == "ok", "Hana can be helped again")
@@ -3353,9 +3363,6 @@ func _consultations(session_script) -> void:
 	expect(shop.assign_commission(cid, str(fox["id"])) == "skill", "appeasement refuses a spirit short on charisma")
 	fox["skills"]["charisma"] = shop.xp_for_level(8)
 	expect(shop.assign_commission(cid, str(fox["id"])) == "ok", "a charismatic fox can take the appeasement")
-	shop.perform_ritual(cid, "offer")
-	shop.perform_ritual(cid, "listen")
-	shop.perform_ritual(cid, "soothe")
 	shop.grant("loc:" + chest, "dried_herb", 1)
 	var shards: int = shop.commission_stored("crystal_shard")
 	expect(shop.deliver_commission(cid) == "ok" and shop.commission_stored("crystal_shard") == shards + 1, "the follow pays a crystal shard")
@@ -3374,9 +3381,6 @@ func _consultations(session_script) -> void:
 	expect(shop.assign_commission(cid, str(digger["id"])) == "skill", "earth alone is not enough without digging")
 	digger["skills"]["digging"] = shop.xp_for_level(8)
 	expect(shop.assign_commission(cid, str(digger["id"])) == "ok", "a digging earth spirit can wake the bell")
-	shop.perform_ritual(cid, "knock")
-	shop.perform_ritual(cid, "dig")
-	shop.perform_ritual(cid, "call")
 	shop.grant("loc:" + chest, "stone", 2)
 	shop.grant("loc:" + chest, "gnarled_root", 1)
 	var ore: int = shop.commission_stored("gold_ore")
@@ -3384,9 +3388,6 @@ func _consultations(session_script) -> void:
 	cid = shop.offer_consultation("door_ward")
 	shop.accept_commission(cid)
 	shop.assign_commission(cid, str(fox["id"]))
-	shop.perform_ritual(cid, "bind")
-	shop.perform_ritual(cid, "ward")
-	shop.perform_ritual(cid, "seal")
 	shop.grant("loc:" + chest, "wooden_charm", 1)
 	shop.grant("loc:" + chest, "crystal_shard", 1)
 	expect(shop.deliver_commission(cid) == "ok" and shop.ward_until > shop.game_seconds, "a protective rite wards the shop")
@@ -3896,7 +3897,7 @@ func _circle_rite(session_script) -> void:
 	expect(shop.accept_commission(cid) == "ok", "the cleansing is accepted for the circle")
 	var fox: Dictionary = shop.workers[0]
 	expect(shop.assign_commission(cid, str(fox["id"])) == "ok", "a spirit is assigned before the circle")
-	expect(shop.perform_ritual(cid, "circle") == "ok" and shop.perform_ritual(cid, "salt") == "ok" and shop.perform_ritual(cid, "name") == "ok", "the gestures finish before the circle combines")
+	expect(shop._consult_block(shop._find_commission(cid)) == "", "the circle does not wait on a rite")
 	var job: Dictionary = shop._find_commission(cid)
 	var recipe: Dictionary = shop.circle_recipe(job)
 	var outers: Array = recipe.get("outers", [])
@@ -3914,15 +3915,20 @@ func _circle_rite(session_script) -> void:
 	_carry_one(shop, str(outers[0]))
 	expect(shop.circle_touch(first) == "stone", "the first offering sits on a stone")
 	var early: String = shop.begin_circle_rite()
-	expect(early.begins_with("The stones still want"), "one stone is not the whole rite")
-	var second: Vector3 = rocks[1]
+	expect(early.begins_with("The stones still want"), "one stone is not the whole summon")
 	_carry_one(shop, str(outers[1]))
-	expect(shop.circle_touch(second) == "stone", "the second offering sits on a stone")
-	expect(shop.begin_circle_rite() == "ok", "the circle accepts the offerings")
+	expect(shop.circle_touch(first) == "That stone already holds something.", "a stone holds one item")
+	expect(str(shop.circle_outer[0]) == str(outers[0]) and shop.carried_box != "", "the second item stays in hand when the stone is full")
+	var second: Vector3 = rocks[1]
+	expect(shop.circle_touch(second) == "started" and str(shop.circle_phase) == "rite", "the last offering starts the summon")
 	shop.tick(2.5)
 	expect(str(shop.circle_phase) == "combine", "the rite glows before the offerings move in")
 	shop.tick(2.0)
-	expect(str(shop.circle_phase) == "ready" and str(shop.circle_center) == str(recipe["result"]), "the outer offerings fold into a new item")
+	var cleared := true
+	for stone in shop.circle_outer:
+		if str(stone) != "":
+			cleared = false
+	expect(str(shop.circle_phase) == "ready" and str(shop.circle_center) == str(recipe["result"]) and cleared, "the outer offerings are gone and the new item sits in the center")
 	expect(shop.circle_touch(center) == "took", "the hallowed item comes away in a box")
 	var relic: Dictionary = shop.get_delivery(shop.carried_box)
 	expect(str(relic.get("item", "")) == str(recipe["result"]), "the box holds the hallowed item")
@@ -3954,6 +3960,33 @@ func _circle_rite(session_script) -> void:
 	expect(shop.grab_box(plain_id) == "That box is already on its way.", "a box already lifting cannot be taken back")
 	shop.tick(1.6)
 	expect(shop.get_delivery(plain_id).is_empty() and shop.ledger.gold == still, "a plain box leaves and pays nothing")
+	shop._reset_circle()
+	var cid2: String = shop.offer_consultation("quiet_cleanse")
+	expect(shop.accept_commission(cid2) == "ok" and shop.assign_commission(cid2, str(fox["id"])) == "ok", "a second cleansing is ready for the circle")
+	_carry_one(shop, "dried_herb")
+	expect(shop.circle_touch(center) == "center", "the center can be set first again")
+	_carry_one(shop, str(outers[0]))
+	expect(shop.circle_touch(first) == "stone", "the first outer stone is set again")
+	_carry_one(shop, "wood")
+	expect(shop.circle_touch(second) == "stone" and str(shop.circle_phase) == "idle", "an extra stone does not start the summon")
+	_carry_one(shop, str(outers[1]))
+	var third: Vector3 = rocks[2]
+	expect(shop.circle_touch(third) == "stone" and str(shop.circle_phase) == "idle", "the last needed item does not start while an extra sits there")
+	expect(shop.begin_circle_rite().begins_with("The stones should not hold"), "an extra item keeps the circle dark")
+	expect(shop.circle_touch(second) == "started" and str(shop.circle_phase) == "rite", "lifting the extra starts the summon")
+	shop.drop_carried(Vector3(4, 0, 4))
+	shop._reset_circle()
+	shop._find_commission(cid2)["state"] = "declined"
+	var cid3: String = shop.offer_consultation("quiet_cleanse")
+	expect(shop.accept_commission(cid3) == "ok" and shop.assign_commission(cid3, str(fox["id"])) == "ok", "another cleansing is ready for the circle")
+	_carry_one(shop, str(outers[0]))
+	expect(shop.circle_touch(first) == "stone", "an outer stone can be set before the center")
+	_carry_one(shop, str(outers[1]))
+	expect(shop.circle_touch(second) == "stone" and str(shop.circle_phase) == "idle", "the circle stays dark until the center is set")
+	_carry_one(shop, "dried_herb")
+	expect(shop.circle_touch(center) == "started" and str(shop.circle_phase) == "rite", "placing the center last starts the summon")
+	shop.drop_carried(Vector3(4, 0, 4))
+	shop._reset_circle()
 	shop.circle_center = "herb"
 	expect(shop.save_to("/tmp/shaman-circle.json"), "the circle save writes")
 	var back = session_script.new()

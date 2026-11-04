@@ -704,26 +704,16 @@ func _board_scroll(world, game) -> bool:
 	world.hud._open_job(cid)
 	for _n in 3:
 		await process_frame
-	var gesture := _button_named(world.hud.board_box, "With %s: Draw the circle" % spirit_name)
-	if gesture == null or gesture.disabled:
-		print("SMOKE_FAIL the rite did not offer the next gesture ", _button_texts(world.hud.board_box))
+	if _button_named(world.hud.board_box, "With %s: Draw the circle" % spirit_name) != null:
+		print("SMOKE_FAIL the rite is still on the consultation ", _button_texts(world.hud.board_box))
 		return false
 	var later: Array = _label_texts(world.hud.board_box)
-	if not later.has("Then  ·  Lay the salt") or not later.has("Then  ·  Speak the name"):
-		print("SMOKE_FAIL the rest of the rite is not waiting ", later)
+	if later.has("The rite") or later.has("Then  ·  Lay the salt"):
+		print("SMOKE_FAIL the rite section is still showing ", later)
 		return false
-	var held := _button_named(world.hud.board_box, "Finish the rite first.")
+	var held := _button_named(world.hud.board_box, "The chest is short of Dried Herb.")
 	if held == null or not held.disabled:
-		print("SMOKE_FAIL the hand-over is available before the rite")
-		return false
-	gesture.pressed.emit()
-	for _p in 3:
-		await process_frame
-	if _button_named(world.hud.board_box, "With %s: Lay the salt" % spirit_name) == null:
-		print("SMOKE_FAIL the rite did not advance ", _button_texts(world.hud.board_box))
-		return false
-	if not _label_texts(world.hud.board_box).has("Done  ·  Draw the circle"):
-		print("SMOKE_FAIL the finished gesture is not marked")
+		print("SMOKE_FAIL the hand-over does not wait on the herb ", _button_texts(world.hud.board_box))
 		return false
 	var bundle := ""
 	for tpl in session.content["commission_board"]["templates"]:
