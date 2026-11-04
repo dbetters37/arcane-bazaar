@@ -5467,7 +5467,8 @@ func stock_board(box_id: String, shelf_id: String, board_i: int) -> Dictionary:
 	var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
 	box["qty"] = int(box["qty"]) - 1
 	board.erase("held")
-	if listed == "":
+	# An empty board may still name the last good. Placing something else replaces it.
+	if listed == "" or (listed != item and used <= 0):
 		board["item"] = item
 	board["pending"] = int(board.get("pending", 0)) + 1
 	var token := _nid("air")
@@ -5482,12 +5483,14 @@ func stock_board(box_id: String, shelf_id: String, board_i: int) -> Dictionary:
 	return {"ok": true, "token": token, "item": item, "board": board_i, "slot": used, "shelf_id": shelf_id, "error": ""}
 
 # Empty when a box of item can go onto board; otherwise the reason it cannot.
+# A board with nothing on it takes a new item, even when it still remembers the last one.
 func board_refusal(item: String, board: Dictionary) -> String:
 	var listed := str(board.get("item", ""))
-	if listed != "" and listed != item:
+	var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
+	if listed != "" and listed != item and used > 0:
 		var other := str(content["items"].get(listed, {}).get("name", listed))
 		return "That shelf holds %s." % other
-	if int(board.get("qty", 0)) + int(board.get("pending", 0)) >= BOARD_LIMIT:
+	if used >= BOARD_LIMIT:
 		return "That shelf is full."
 	return ""
 

@@ -2510,6 +2510,8 @@ func _board_refusal(session_script) -> void:
 	expect(shop.board_refusal("healing_potion", {"item": "", "qty": 0, "pending": 0}) == "", "an empty shelf takes any box")
 	expect(shop.board_refusal("healing_potion", {"item": "healing_potion", "qty": 5, "pending": 1}) == "", "a shelf of the same good can be topped up")
 	expect(shop.board_refusal("healing_potion", {"item": "wooden_charm", "qty": 3, "pending": 0}) == "That shelf holds Wooden Charm.", "a shelf holding another good refuses the box")
+	expect(shop.board_refusal("healing_potion", {"item": "wooden_charm", "qty": 0, "pending": 0}) == "", "an empty shelf that remembers another good takes the new item")
+	expect(shop.board_refusal("healing_potion", {"item": "wooden_charm", "qty": 0, "pending": 1}) == "That shelf holds Wooden Charm.", "goods still on the way keep the shelf")
 	expect(shop.board_refusal("healing_potion", {"item": "healing_potion", "qty": shop.BOARD_LIMIT - 1, "pending": 1}) == "That shelf is full.", "a full shelf, counting goods in the air, refuses the box")
 	var shelf: Dictionary = shop.get_piece(shop.shelf_id)
 	shop._ensure_boards(shelf)
@@ -2522,6 +2524,15 @@ func _board_refusal(session_script) -> void:
 	var res: Dictionary = shop.stock_board("box_t", shop.shelf_id, 0)
 	expect(not bool(res["ok"]) and str(res["error"]) == "That shelf holds Wooden Charm.", "stocking refuses the same shelves the numbers mark")
 	expect(int(box["qty"]) == 4, "a refused box keeps all its goods")
+	shelf["display"]["boards"][1]["item"] = "wooden_charm"
+	shelf["display"]["boards"][1]["qty"] = 0
+	shelf["display"]["boards"][1]["held"] = true
+	var switched: Dictionary = shop.stock_board("box_t", shop.shelf_id, 1)
+	expect(bool(switched.get("ok", false)), "an empty remembered shelf accepts a different item")
+	shop.land_stock(str(switched["token"]))
+	var row: Dictionary = shelf["display"]["boards"][1]
+	expect(str(row["item"]) == "healing_potion" and int(row["qty"]) == 1 and not bool(row.get("held", false)), "placing the new item replaces what the empty shelf remembered")
+	expect(int(box["qty"]) == 3 and str(shelf["display"]["boards"][0]["item"]) == "wooden_charm" and int(shelf["display"]["boards"][0]["qty"]) == 2, "the shelf that still holds charms is left alone")
 
 func _prep_counter(session_script) -> void:
 	var shop = session_script.new()

@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 7:38 PM Eastern. Download: [ShamanShop-1.2.93.apk](https://gofile.io/d/vLVXqjiT) (353,281,250 bytes, SHA-256 `10089edb57dd5ee88939231d3715a284060af7df05c4b555bd9aa817fc2c40e0`, MD5 `3609c72445513597c8a546815c500659`). Package `com.shamanshop.meadow`, version 1.2.93 (code 96). The gold line shows `v1.2.93` when this build is the one running. New: the Order list shows every good and seed. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 7:48 PM Eastern. Download: [ShamanShop-1.2.94.apk](https://gofile.io/d/1kTX5S2w) (353,281,594 bytes, SHA-256 `4bdbedfd80c78c482871a08c0768c0bc5f92ee3e9c1d6296db0430c697db2ad4`, MD5 `c38ede94c2feb69224512664604e5299`). Package `com.shamanshop.meadow`, version 1.2.94 (code 97). The gold line shows `v1.2.94` when this build is the one running. New: an empty shelf takes a new item. The web build at the browser link is rebuilt to match.
+
+1.2.94: An empty shelf board takes whatever you place on it, even when it still shows the last item's name. That board switches to the new item. A board that still has goods on it keeps them.
 
 1.2.93: The Goods and Seeds tabs list everything in the order it unlocks. A locked card stays in that spot, says Locked, and is faded. Buying it still waits for the shop level. Cooking and gathering stay on the unlocked set.
 

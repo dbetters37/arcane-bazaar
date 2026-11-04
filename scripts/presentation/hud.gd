@@ -1924,10 +1924,9 @@ func _build_shelf_rows(boards: Array, carrying: bool, box_item: String = "") -> 
 
 func _short_refusal(box_item: String, board: Dictionary) -> String:
 	var listed := str(board.get("item", ""))
-	if listed != "" and listed != box_item:
+	var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
+	if listed != "" and listed != box_item and used > 0:
 		var name := str(session.content["items"].get(listed, {}).get("name", listed))
-		if int(board.get("qty", 0)) + int(board.get("pending", 0)) <= 0:
-			return "Kept for %s" % name
 		return "Has %s" % name
 	return "Full"
 
