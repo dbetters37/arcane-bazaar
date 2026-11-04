@@ -47,6 +47,7 @@ var shop_bulb: OmniLight3D
 var switch_button: MeshInstance3D
 var switch_glow: StandardMaterial3D
 var delivery_nodes := {}
+var circle_goods: Node3D
 var box_icons = BoxIconsScript.new()
 var cardboard_tex: Texture2D
 var hud
@@ -140,6 +141,7 @@ var kind_color := {
 	"sign": Color(0.7, 0.55, 0.3),
 	"road": Color(0.52, 0.46, 0.32),
 	"sanctuary": Color(0.35, 0.62, 0.55),
+	"deposit": Color(0.28, 0.24, 0.2),
 	"rest_mat": Color(0.45, 0.32, 0.48),
 	"meditation": Color(0.55, 0.58, 0.62),
 	"shrine": Color(0.72, 0.55, 0.28),
@@ -260,6 +262,8 @@ func _process(delta: float) -> void:
 	_sync_exhibits()
 	_sync_vegetation()
 	_pulse_stoves()
+	_sync_circle_goods()
+	_pulse_circle()
 	dressing.tick(delta, shown_area == "shop")
 	_pose_actor(player, delta, false, true)
 	_routes()
@@ -771,6 +775,10 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	elif kind == "sanctuary":
 		mesh.visible = false
 		_build_sanctuary(root, piece)
+		showed_holder = true
+	elif kind == "deposit":
+		mesh.visible = false
+		_build_deposit(root, piece)
 		showed_holder = true
 	elif kind == "impossible_door" and str(piece["area"]) != "shop":
 		_build_portal_frame(root, piece)
@@ -2060,6 +2068,34 @@ func _build_sanctuary(root: Node3D, piece: Dictionary) -> void:
 	light.omni_range = r * 2.2
 	light.position = Vector3(0, 0.5, 0)
 	root.add_child(light)
+	# The rock stays the center. A ring and eight flat stones sit around it, and none of them block a walk.
+	var ground := TorusMesh.new()
+	ground.inner_radius = 1.85
+	ground.outer_radius = 2.25
+	ground.rings = 48
+	ground.ring_segments = 8
+	var rite := _add_shape(root, ground, Vector3(0, 0.02, 0), dressing.glow(Color(0.55, 0.85, 1.0), 0.35), Vector3(1, 0.12, 1))
+	rite.name = "rite_ring"
+	for n in 8:
+		var ang := TAU * float(n) / 8.0 + PI / 8.0
+		var rock := CylinderMesh.new()
+		rock.top_radius = 0.42
+		rock.bottom_radius = 0.48
+		rock.height = 0.12
+		rock.radial_segments = 16
+		var stone_node := _add_shape(root, rock, Vector3(cos(ang), 0.06, sin(ang)) * 2.6, stone)
+		stone_node.name = "rite_stone_%d" % n
+
+func _build_deposit(root: Node3D, piece: Dictionary) -> void:
+	var w := float(piece["w"])
+	var d := float(piece["d"])
+	var slab := BoxMesh.new()
+	slab.size = Vector3(w * 0.78, 0.05, d * 0.78)
+	_add_shape(root, slab, Vector3(0, 0.045, 0), _plain_mat(Color(0.16, 0.14, 0.12)))
+	var rim := BoxMesh.new()
+	rim.size = Vector3(w, 0.04, d)
+	var frame := _add_shape(root, rim, Vector3(0, 0.02, 0), dressing.glow(Color(0.85, 0.68, 0.28), 0.45))
+	frame.name = "deposit_frame"
 
 func _build_portal_frame(root: Node3D, piece: Dictionary) -> void:
 	var w := float(piece["w"])
@@ -2173,6 +2209,106 @@ func _pulse_stoves() -> void:
 			energy = 1.1 + 0.45 * sin(Time.get_ticks_msec() / 160.0 + float(absi(str(id).hash()) % 7))
 		for mat in stove_glow[id]:
 			(mat as StandardMaterial3D).emission_energy_multiplier = energy
+
+func _pulse_circle() -> void:
+	var meadow: Node3D = areas.get("meadow", null)
+	if meadow == null:
+		return
+	var ring := meadow.find_child("rite_ring", true, false) as MeshInstance3D
+	if ring == null:
+		return
+	var mat := ring.material_override as StandardMaterial3D
+	if mat == null:
+		return
+	var energy := 0.35
+	var phase := str(session.circle_phase)
+	if phase == "rite":
+		var u := 1.0 - clampf(float(session.circle_t) / float(session.RITE_SECONDS), 0.0, 1.0)
+		energy = 0.6 + u * 2.2 + 0.35 * sin(Time.get_ticks_msec() / 90.0)
+	elif phase == "combine":
+		energy = 2.4 + 0.4 * sin(Time.get_ticks_msec() / 70.0)
+	elif phase == "ready":
+		energy = 1.3 + 0.4 * sin(Time.get_ticks_msec() / 220.0)
+	mat.emission_energy_multiplier = energy
+
+func _sync_circle_goods() -> void:
+	var meadow: Node3D = areas.get("meadow", null)
+	if meadow == null:
+		return
+	if circle_goods == null or not is_instance_valid(circle_goods):
+		circle_goods = Node3D.new()
+		circle_goods.name = "circle_goods"
+		meadow.add_child(circle_goods)
+	var spots: Dictionary = session.circle_spots()
+	if spots.is_empty():
+		circle_goods.visible = false
+		return
+	circle_goods.visible = true
+	var center: Vector3 = spots["center"]
+	var rocks: Array = spots["rocks"]
+	var fly := 0.0
+	if str(session.circle_phase) == "combine":
+		fly = 1.0 - clampf(float(session.circle_t) / float(session.COMBINE_SECONDS), 0.0, 1.0)
+	_sync_circle_slot(-1, center, str(session.circle_center))
+	for i in rocks.size():
+		var item := ""
+		if i < session.circle_outer.size():
+			item = str(session.circle_outer[i])
+		var rock: Vector3 = rocks[i]
+		var at := rock
+		if item != "":
+			at = rock.lerp(center, fly)
+		_sync_circle_slot(i, at, item)
+
+func _sync_circle_slot(slot: int, at: Vector3, item: String) -> void:
+	var node_name := "slot_%d" % (slot + 1)
+	var node := circle_goods.get_node_or_null(node_name) as Node3D
+	if node == null:
+		node = Node3D.new()
+		node.name = node_name
+		var mesh := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.18
+		cyl.bottom_radius = 0.18
+		cyl.height = 0.12
+		mesh.mesh = cyl
+		mesh.name = "body"
+		mesh.position = Vector3(0, 0.16, 0)
+		node.add_child(mesh)
+		var tag := Label3D.new()
+		tag.name = "tag"
+		tag.font_size = 28
+		tag.position = Vector3(0, 0.46, 0)
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.no_depth_test = true
+		tag.pixel_size = 0.004
+		tag.modulate = Color(0.95, 0.91, 0.84)
+		node.add_child(tag)
+		circle_goods.add_child(node)
+	node.position = at + Vector3(0, 0.14, 0)
+	node.visible = item != ""
+	if item == "":
+		return
+	var body := node.get_node("body") as MeshInstance3D
+	if str(body.get_meta("item", "")) != item:
+		body.set_meta("item", item)
+		var mat := StandardMaterial3D.new()
+		var hue := float(absi(item.hash()) % 360) / 360.0
+		mat.albedo_color = Color.from_hsv(hue, 0.45, 0.82)
+		if item.begins_with("rite_"):
+			mat.emission_enabled = true
+			mat.emission = Color(0.75, 0.95, 0.82)
+			mat.emission_energy_multiplier = 1.5
+		body.material_override = mat
+		var label := node.get_node("tag") as Label3D
+		label.text = session._item_label(item)
+	var scale := 1.0
+	if str(session.circle_phase) == "ready" and slot == -1:
+		scale = 1.25
+	if int(session.circle_pop) == slot and float(session.circle_pop_t) > 0.0:
+		var p := 1.0 - clampf(float(session.circle_pop_t) / 0.4, 0.0, 1.0)
+		scale *= p
+	node.scale = Vector3.ONE * scale
 
 func _planter_frame(root: Node3D) -> void:
 	var mat := _mat_tex("wood", Vector3.ONE, Color(0.62, 0.46, 0.3))
@@ -3056,6 +3192,10 @@ func _use_interact() -> void:
 		return
 	if _spirit_interact():
 		return
+	if _circle_interact():
+		return
+	if _deposit_interact():
+		return
 	var here: Vector3 = player.global_position
 	for stove in session.stoves():
 		if str(stove["area"]) == session.view_area and here.distance_to(stove["pos"]) < 1.9 and session.carried_box == "":
@@ -3094,6 +3234,38 @@ func _use_interact() -> void:
 		return
 	if switch_d < 1.55:
 		_toggle_light()
+
+func _circle_interact() -> bool:
+	if session.view_area != "meadow":
+		return false
+	var touch: String = session.circle_touch(player.global_position)
+	if touch == "":
+		return false
+	if touch == "working":
+		hud.toast("The rite is still moving.")
+	elif touch == "center":
+		hud.toast("Set in the center.")
+	elif touch == "stone":
+		hud.toast("Set on the stone.")
+	elif touch == "took":
+		hud.toast("The hallowed item is in the box.")
+	elif touch == "started":
+		hud.toast("The circle wakes.")
+	elif touch == "hands":
+		hud.toast("Set the box down first.")
+	elif touch == "lifted":
+		hud.toast("Picked back up.")
+	else:
+		hud.toast(touch)
+	return true
+
+func _deposit_interact() -> bool:
+	if session.view_area != "shop" or session.carried_box == "":
+		return false
+	if session.start_ship(player.global_position) != "ok":
+		return false
+	hud.toast("The box settles onto the square.")
+	return true
 
 func _shop_service() -> bool:
 	if session.view_area != "shop" or session.carried_box != "":
@@ -3608,6 +3780,12 @@ func _sync_deliveries() -> void:
 			shop.add_child(node)
 			delivery_nodes[id] = node
 		node.position = box["pos"]
+		node.scale = Vector3.ONE
+		var ship := float(box.get("ship", -1.0))
+		if ship >= 0.0:
+			var u := clampf((ship - float(session.SHIP_HOLD)) / float(session.SHIP_LIFT), 0.0, 1.0)
+			node.position.y += u * 1.6
+			node.scale = Vector3.ONE * (1.0 - u * 0.85)
 		node.visible = not bool(box["carried"]) or session.view_area == "shop"
 		var stack: Node = node.get_node_or_null("stack")
 		if stack != null:

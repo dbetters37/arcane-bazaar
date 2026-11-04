@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 11:38 PM Eastern. Download: [ShamanShop-1.3.0.apk](https://gofile.io/d/scv7a6MU) (353,323,190 bytes, SHA-256 `6e297c87a3a9ce83d7bc5673ea61a978c1f8b5a1d4ee933c5ea9cc1763dba3f6`, MD5 `c04adb2585c5b4ce59bddb7796f19b39`). Package `com.shamanshop.meadow`, version 1.3.0 (code 103). The gold line shows `v1.3.0` when this build is the one running. New: an assigned spirit leaves to fill the commission, and Board shows how many are ready to turn in. The web build at the browser link is rebuilt to match.
+Updated 4 Nov 2026, 12:11 AM Eastern. Download: [ShamanShop-1.3.1.apk](https://gofile.io/d/0TNNO970) (353,344,202 bytes, SHA-256 `20e5933900694cb566c420083439a928098096788a38370dcae242bbf9cdb6c7`, MD5 `ded8357a83fabcad2aecee5fc6eef39e`). Package `com.shamanshop.meadow`, version 1.3.1 (code 104). The gold line shows `v1.3.1` when this build is the one running. New: the sanctuary rock is the center of a summoning circle with eight stones, consultations worked there become a hallowed item, and the shop's deposit square is where that box is sent on. The web build at the browser link is rebuilt to match.
+
+1.3.1: The Spirit Sanctuary rock stays the center of a summoning circle. Eight flat stones ring it. A consultation is set with one item on the rock and the others on the stones. Performing the rite glows, then folds the outer items into a new item that sells for more. Carry that box to the deposit square in the shop. It settles, then lifts away. Shipping the hallowed item finishes the consultation.
 
 1.3.0: Assign a spirit to a commission and they set out to gather or make what it asks. Their name tag shows the errand. When the goods, the rite, and the meeting are ready to hand over, Board lights up and a count sits on the button.
 

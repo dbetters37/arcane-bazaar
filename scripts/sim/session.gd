@@ -148,6 +148,21 @@ var portal_id: String = ""
 var front_door_id: String = ""
 var meadow_portal_id: String = ""
 var sanctuary_id: String = ""
+var deposit_id: String = ""
+var circle_center := ""
+var circle_outer: Array = ["", "", "", "", "", "", "", ""]
+var circle_phase := "idle"
+var circle_t := 0.0
+var circle_result := ""
+var circle_job := ""
+var circle_pop := -2
+var circle_pop_t := 0.0
+const CIRCLE_ROCKS := 8
+const CIRCLE_RADIUS := 2.6
+const RITE_SECONDS := 2.4
+const COMBINE_SECONDS := 1.8
+const SHIP_HOLD := 1.15
+const SHIP_LIFT := 1.45
 var shelf_id: String = ""
 var stats := {
 	"harvested": {},
@@ -313,6 +328,8 @@ func _reset() -> void:
 	front_door_id = ""
 	meadow_portal_id = ""
 	sanctuary_id = ""
+	deposit_id = ""
+	_reset_circle()
 	shelf_id = ""
 	day_running = false
 	light_on = false
@@ -376,6 +393,8 @@ func _build_starter() -> void:
 	store["label"] = "Meadow stores"
 	var sanc := _spawn("sanctuary", "meadow", Vector3(-10, 0, -8), 0, 0, true)
 	sanctuary_id = str(sanc["id"])
+	_ensure_deposit()
+	_ensure_rite_items()
 	_spawn("research_desk", "meadow", Vector3(-6, 0, -8), 0, 0, true)
 	_spawn("light", "meadow", Vector3(0, 0, 2), 0, 0, true)
 	for i in range(-4, 6, 2):
@@ -414,6 +433,7 @@ func _substep(dt: float) -> void:
 	_tick_contracts(dt)
 	_tick_commissions(dt)
 	_tick_consults(dt)
+	_tick_circle(dt)
 	_tick_omens(dt)
 	planner_cd -= dt
 	if planner_cd <= 0.0:
@@ -566,6 +586,8 @@ func delete_piece(id: String, refund_ratio: float = 0.5) -> Dictionary:
 		return {"ok": false, "error": "the meadow door can only be moved"}
 	if str(piece["kind"]) == "sanctuary" and _count_kind("sanctuary") <= 1:
 		return {"ok": false, "error": "the sanctuary stays"}
+	if str(piece["kind"]) == "deposit" and _count_kind("deposit") <= 1:
+		return {"ok": false, "error": "the deposit square stays"}
 	var snapshot := _snapshot_piece(piece)
 	_relocate_contents(piece)
 	_remove_piece(piece)
@@ -5634,7 +5656,7 @@ func catalog_kinds() -> Array:
 	kinds.sort()
 	var out: Array = []
 	for kind in kinds:
-		if str(kind) in ["impossible_door", "sanctuary"]:
+		if str(kind) in ["impossible_door", "sanctuary", "deposit"]:
 			continue
 		var spec: Dictionary = content["pieces"][kind]
 		if spec.has("unlock") and not unlocked.has(str(spec["unlock"])):
@@ -5782,7 +5804,7 @@ func order_box(kind: String, qty: int = 1) -> Dictionary:
 		return {"ok": false, "error": "nothing to order"}
 	if not content["pieces"].has(kind):
 		return {"ok": false, "error": "unknown piece"}
-	if str(kind) in ["impossible_door", "sanctuary"]:
+	if str(kind) in ["impossible_door", "sanctuary", "deposit"]:
 		return {"ok": false, "error": "not for sale"}
 	var spec: Dictionary = content["pieces"][kind]
 	if spec.has("unlock") and not unlocked.has(str(spec["unlock"])):
@@ -6606,6 +6628,10 @@ func grab_box(id: String) -> String:
 	var box := get_delivery(id)
 	if box.is_empty() or bool(box.get("carried", false)):
 		return "no box"
+	if box.has("ship"):
+		if float(box["ship"]) > SHIP_HOLD:
+			return "That box is already on its way."
+		box.erase("ship")
 	if str(box.get("reserved_by", "")) != "":
 		box["reserved_by"] = ""
 	# A fixture stack is several cartons. Lift one. A stock box is one carton of goods.
@@ -7035,6 +7061,414 @@ func _ensure_fireplace() -> void:
 			var hearth := _spawn("fireplace", "shop", at, 3, 0, true)
 			hearth["name"] = "Fireplace"
 			return
+
+# The sanctuary rock stays the center. Eight flat stones ring it. A shop square
+# takes a box, holds it, then sends it on. A consultation is worked by setting
+# the center and the stones, then standing on the rock to perform the rite.
+const DEPOSIT_SPOTS: Array = [Vector3(-2.4, 0, -4.2), Vector3(6.2, 0, -3.6), Vector3(-4.2, 0, -4.2), Vector3(4.5, 0, -4.2)]
+
+func _reset_circle() -> void:
+	circle_center = ""
+	circle_outer = ["", "", "", "", "", "", "", ""]
+	circle_phase = "idle"
+	circle_t = 0.0
+	circle_result = ""
+	circle_job = ""
+	circle_pop = -2
+	circle_pop_t = 0.0
+
+func _ensure_deposit_spec() -> void:
+	if content["pieces"].has("deposit"):
+		return
+	content["pieces"]["deposit"] = {
+		"name": "Deposit square",
+		"cost": 0,
+		"blocks": false,
+		"w": 2.2,
+		"d": 2.2,
+		"h": 0.08,
+		"areas": ["shop"],
+	}
+
+func _ensure_deposit() -> void:
+	_ensure_deposit_spec()
+	for piece in pieces:
+		if str(piece.get("kind", "")) == "deposit":
+			deposit_id = str(piece["id"])
+			return
+	var chosen: Vector3 = DEPOSIT_SPOTS[0]
+	var half := Vector2(1.1, 1.1)
+	for spot in DEPOSIT_SPOTS:
+		var at: Vector3 = spot
+		if _footprint_clear("shop", at, half):
+			chosen = at
+			break
+	var pad := _spawn("deposit", "shop", chosen, 0, 0, true)
+	pad["name"] = "Deposit square"
+	deposit_id = str(pad["id"])
+
+func _ensure_rite_items() -> void:
+	for tpl in _spirit_cfg().get("consultations", []):
+		if not (tpl is Dictionary):
+			continue
+		if bool((tpl as Dictionary).get("fight", false)):
+			continue
+		circle_recipe(tpl)
+
+func _register_rite_item(id: String, item_name: String, value: int) -> void:
+	content["items"][id] = {
+		"name": item_name,
+		"cat": "rite",
+		"value": value,
+		"xp": 8,
+		"tags": ["charm", "merchandise", "rite"],
+	}
+
+func circle_recipe(c: Dictionary) -> Dictionary:
+	if c.is_empty() or bool(c.get("fight", false)) or not is_consultation(c):
+		return {}
+	var center := ""
+	var outers: Array = []
+	for row in c.get("needs", []):
+		var item := str(row.get("item", ""))
+		var qty := int(row.get("qty", 0))
+		if item == "" or qty <= 0:
+			continue
+		if center == "":
+			center = item
+			for _extra in range(maxi(0, qty - 1)):
+				if outers.size() >= CIRCLE_ROCKS:
+					break
+				outers.append(item)
+		else:
+			for _copy in qty:
+				if outers.size() >= CIRCLE_ROCKS:
+					break
+				outers.append(item)
+	if center == "":
+		center = "dried_herb"
+	if outers.size() < 1:
+		outers.append("herb")
+	if outers.size() < 2:
+		outers.append("wildflower")
+	var worth := fair_price(center)
+	for outer in outers:
+		worth += fair_price(str(outer))
+	var value := maxi(48, worth * 3)
+	var tid := str(c.get("template", c.get("id", "rite")))
+	var id := "rite_" + tid
+	var made := "Hallowed %s" % str(c.get("name", "work"))
+	_register_rite_item(id, made, value)
+	return {"center": center, "outers": outers, "result": id, "name": made, "value": value}
+
+func circle_hint(c: Dictionary) -> String:
+	var recipe := circle_recipe(c)
+	if recipe.is_empty():
+		return "Meet them in the shop. This one is not worked at the circle."
+	var stones: Array = []
+	for outer in recipe["outers"]:
+		stones.append(_item_label(str(outer)))
+	return "At the sanctuary, set %s on the center rock and %s on the stones around it. Perform the rite, then carry the hallowed item to the deposit square in the shop." % [_item_label(str(recipe["center"])), ", ".join(stones)]
+
+func circle_spots() -> Dictionary:
+	var piece := get_piece(sanctuary_id)
+	if piece.is_empty():
+		for row in pieces:
+			if str(row.get("kind", "")) == "sanctuary":
+				piece = row
+				break
+	if piece.is_empty():
+		return {}
+	var origin: Vector3 = piece["pos"]
+	var basis := Basis(Vector3.UP, float(int(piece.get("rot", 0))) * PI * 0.5)
+	var rocks: Array = []
+	for i in CIRCLE_ROCKS:
+		var a := TAU * float(i) / float(CIRCLE_ROCKS) + PI / 8.0
+		var local := Vector3(cos(a), 0.0, sin(a)) * CIRCLE_RADIUS
+		rocks.append(origin + basis * local)
+	return {"center": origin, "rocks": rocks}
+
+func nearest_circle_slot(at: Vector3, radius: float) -> int:
+	var spots := circle_spots()
+	if spots.is_empty():
+		return -2
+	var best := -2
+	var best_d := radius
+	var center: Vector3 = spots["center"]
+	var flat := Vector2(at.x, at.z)
+	var d := flat.distance_to(Vector2(center.x, center.z))
+	if d <= best_d:
+		best_d = d
+		best = -1
+	var rocks: Array = spots["rocks"]
+	for i in rocks.size():
+		var rock: Vector3 = rocks[i]
+		var rd := flat.distance_to(Vector2(rock.x, rock.z))
+		if rd <= best_d:
+			best_d = rd
+			best = i
+	return best
+
+func _circle_item_at(slot: int) -> String:
+	if slot == -1:
+		return circle_center
+	if slot < 0 or slot >= circle_outer.size():
+		return ""
+	return str(circle_outer[slot])
+
+func _set_circle_item(slot: int, item: String) -> void:
+	if slot == -1:
+		circle_center = item
+	elif slot >= 0 and slot < circle_outer.size():
+		circle_outer[slot] = item
+
+func _spend_circle_item(box: Dictionary) -> void:
+	box["qty"] = int(box.get("qty", 1)) - 1
+	if int(box["qty"]) <= 0:
+		_remove_delivery(str(box["id"]))
+
+func _circle_job() -> Dictionary:
+	var fallback: Dictionary = {}
+	for c in commissions:
+		if str(c.get("state", "")) != "accepted" or bool(c.get("claimed", false)):
+			continue
+		if not is_consultation(c) or bool(c.get("fight", false)):
+			continue
+		var recipe := circle_recipe(c)
+		if recipe.is_empty():
+			continue
+		if circle_center != "" and str(recipe.get("center", "")) == circle_center:
+			return c
+		if fallback.is_empty():
+			fallback = c
+	return fallback
+
+func _circle_block_line(blocked: String) -> String:
+	match blocked:
+		"unread":
+			return "Read the signs first."
+		"unassigned":
+			return "Assign a spirit first."
+		"element":
+			return "That spirit does not match."
+		"unfought":
+			return "Meet them before you hand the work over."
+		"unfinished":
+			return "Finish the rite first."
+		_:
+			return blocked
+
+func _multiset_diff(have: Array, need: Array) -> Array:
+	var left: Array = have.duplicate()
+	for item in need:
+		var i := left.find(str(item))
+		if i >= 0:
+			left.remove_at(i)
+	return left
+
+func begin_circle_rite() -> String:
+	if circle_phase != "idle":
+		return "The circle is already working."
+	var job := _circle_job()
+	if job.is_empty():
+		return "Accept a consultation first. The circle is for that work."
+	var blocked := _consult_block(job)
+	if blocked != "":
+		return _circle_block_line(blocked)
+	var recipe := circle_recipe(job)
+	if recipe.is_empty():
+		return "Meet them in the shop. This one is not worked at the circle."
+	if circle_center != str(recipe["center"]):
+		return "The center wants %s." % _item_label(str(recipe["center"]))
+	var need: Array = recipe["outers"]
+	var have: Array = []
+	for stone in circle_outer:
+		if str(stone) != "":
+			have.append(str(stone))
+	var missing := _multiset_diff(need, have)
+	if not missing.is_empty():
+		return "The stones still want %s." % _item_label(str(missing[0]))
+	var extra := _multiset_diff(have, need)
+	if not extra.is_empty():
+		return "The stones should not hold %s." % _item_label(str(extra[0]))
+	circle_phase = "rite"
+	circle_t = RITE_SECONDS
+	circle_job = str(job["id"])
+	circle_result = str(recipe["result"])
+	return "ok"
+
+func circle_touch(at: Vector3) -> String:
+	var slot := nearest_circle_slot(at, 1.4)
+	if slot < -1:
+		return ""
+	if circle_phase == "rite" or circle_phase == "combine":
+		return "working"
+	if circle_phase == "ready":
+		if slot != -1:
+			return "Take the hallowed item from the center first."
+		if carried_box != "":
+			return "hands"
+		return take_circle_result()
+	if circle_phase != "idle":
+		return "working"
+	if carried_box == "":
+		var sitting := _circle_item_at(slot)
+		if sitting != "":
+			var back := _stock_box_from(sitting, 1, player_pos + Vector3(0.55, 0.9, 0.15))
+			back["carried"] = true
+			deliveries.append(back)
+			carried_box = str(back["id"])
+			_set_circle_item(slot, "")
+			return "lifted"
+		if slot != -1 or circle_center == "":
+			return ""
+		var begun := begin_circle_rite()
+		if begun == "ok":
+			return "started"
+		return begun
+	var box := get_delivery(carried_box)
+	if box.is_empty() or str(box.get("kind", "")) != "stock":
+		return ""
+	var item := str(box.get("item", ""))
+	if item == "":
+		return ""
+	if _circle_item_at(slot) != "":
+		if slot == -1:
+			return "The center rock is already set."
+		return "That stone already holds something."
+	_set_circle_item(slot, item)
+	_spend_circle_item(box)
+	circle_pop = slot
+	circle_pop_t = 0.4
+	if slot == -1:
+		return "center"
+	return "stone"
+
+func take_circle_result() -> String:
+	if circle_phase != "ready":
+		return ""
+	if carried_box != "":
+		return "hands"
+	var item := circle_result if circle_result != "" else circle_center
+	if item == "":
+		return ""
+	var box := _stock_box_from(item, 1, player_pos + Vector3(0.55, 0.9, 0.15))
+	box["carried"] = true
+	deliveries.append(box)
+	carried_box = str(box["id"])
+	_reset_circle()
+	return "took"
+
+func _tick_circle(dt: float) -> void:
+	if circle_pop_t > 0.0:
+		circle_pop_t = maxf(0.0, circle_pop_t - dt)
+	if circle_phase == "rite":
+		circle_t -= dt
+		if circle_t <= 0.0:
+			circle_phase = "combine"
+			circle_t = COMBINE_SECONDS
+	elif circle_phase == "combine":
+		circle_t -= dt
+		if circle_t <= 0.0:
+			circle_phase = "ready"
+			circle_t = 0.0
+			for i in circle_outer.size():
+				circle_outer[i] = ""
+			if circle_result != "":
+				circle_center = circle_result
+	var leaving: Array = []
+	for box in deliveries:
+		if not box.has("ship"):
+			continue
+		box["ship"] = float(box["ship"]) + dt
+		if float(box["ship"]) >= SHIP_HOLD + SHIP_LIFT:
+			leaving.append(box)
+	for gone in leaving:
+		_complete_ship(gone)
+
+func start_ship(at: Vector3) -> String:
+	if carried_box == "" or view_area != "shop":
+		return ""
+	var pad := get_piece(deposit_id)
+	if pad.is_empty() or str(pad.get("kind", "")) != "deposit":
+		pad = {}
+		for piece in pieces:
+			if str(piece.get("kind", "")) == "deposit":
+				pad = piece
+				break
+	if pad.is_empty():
+		return ""
+	var origin: Vector3 = pad["pos"]
+	var hw := float(pad["w"]) * 0.5
+	var hd := float(pad["d"]) * 0.5
+	if int(pad.get("rot", 0)) % 2 == 1:
+		var swap := hw
+		hw = hd
+		hd = swap
+	if absf(at.x - origin.x) > hw or absf(at.z - origin.z) > hd:
+		return ""
+	var box := get_delivery(carried_box)
+	if box.is_empty():
+		return ""
+	var land := origin + Vector3(0, 0.2, 0)
+	box["carried"] = false
+	box["pos"] = land
+	box["rest"] = land
+	box["vy"] = 0.0
+	box["fall_delay"] = 0.0
+	box["ship"] = 0.0
+	carried_box = ""
+	return "ok"
+
+func _ship_consult(item: String) -> Dictionary:
+	if not item.begins_with("rite_"):
+		return {}
+	for c in commissions:
+		if str(c.get("state", "")) != "accepted" or bool(c.get("claimed", false)):
+			continue
+		if not is_consultation(c) or bool(c.get("fight", false)):
+			continue
+		var recipe := circle_recipe(c)
+		if str(recipe.get("result", "")) == item:
+			return c
+	return {}
+
+func _pay_shipped_consult(c: Dictionary) -> void:
+	c["claimed"] = true
+	c["timing"] = commission_timing(c)
+	c["state"] = "done"
+	var pay := commission_payout(c)
+	c["paid"] = int(pay["gold"])
+	if int(pay["gold"]) > 0:
+		ledger.earn(int(pay["gold"]))
+	if int(pay["xp"]) > 0:
+		add_shop_xp(int(pay["xp"]))
+	if int(pay["rep"]) > 0:
+		reputation = mini(100, reputation + int(pay["rep"]))
+	for reward in c.get("rewards", []):
+		_grant_commission_item(str(reward.get("item", "")), int(reward.get("qty", 0)))
+	var grant_id := str(c.get("grants", ""))
+	if grant_id != "":
+		unlocked[grant_id] = true
+	_remember_patron(c)
+	if bool(c.get("ward", false)):
+		ward_until = game_seconds + float(_spirit_cfg().get("ward_hours", 24)) * 3600.0
+		_post("A ward settles over the shop.")
+	_post("Shipped %s. +%d gold." % [str(c.get("name", "the work")), int(pay["gold"])])
+
+func _complete_ship(box: Dictionary) -> void:
+	var item := str(box.get("item", ""))
+	_remove_delivery(str(box.get("id", "")))
+	var job := _ship_consult(item)
+	if not job.is_empty() and _consult_block(job) == "":
+		_pay_shipped_consult(job)
+		return
+	if item.begins_with("rite_"):
+		var price := price_of(item)
+		ledger.earn(price)
+		_post("The deposit sends %s on. +%d gold." % [_item_label(item), price])
+		return
+	_post("The deposit sends the box on.")
 
 func _footprint_clear(area: String, at: Vector3, half: Vector2) -> bool:
 	for piece in pieces:
@@ -10648,6 +11082,15 @@ func to_dict() -> Dictionary:
 		"front_door_id": front_door_id,
 		"meadow_portal_id": meadow_portal_id,
 		"sanctuary_id": sanctuary_id,
+		"deposit_id": deposit_id,
+		"circle": {
+			"center": circle_center,
+			"outer": circle_outer.duplicate(),
+			"phase": circle_phase,
+			"t": circle_t,
+			"result": circle_result,
+			"job": circle_job,
+		},
 		"shelf_id": shelf_id,
 		"stats": stats.duplicate(true),
 		"defeated": defeated.duplicate(),
@@ -10912,6 +11355,21 @@ func _apply_save(data: Dictionary) -> void:
 	front_door_id = str(data.get("front_door_id", ""))
 	meadow_portal_id = str(data.get("meadow_portal_id", ""))
 	sanctuary_id = str(data.get("sanctuary_id", ""))
+	deposit_id = str(data.get("deposit_id", ""))
+	var raw_circle: Variant = data.get("circle", {})
+	if raw_circle is Dictionary and not (raw_circle as Dictionary).is_empty():
+		var circ: Dictionary = raw_circle
+		circle_center = str(circ.get("center", ""))
+		circle_outer = ["", "", "", "", "", "", "", ""]
+		var outer: Array = circ.get("outer", [])
+		for i in mini(CIRCLE_ROCKS, outer.size()):
+			circle_outer[i] = str(outer[i])
+		circle_phase = str(circ.get("phase", "idle"))
+		circle_t = float(circ.get("t", 0.0))
+		circle_result = str(circ.get("result", ""))
+		circle_job = str(circ.get("job", ""))
+		circle_pop = -2
+		circle_pop_t = 0.0
 	shelf_id = str(data.get("shelf_id", ""))
 	stats = data.get("stats", stats)
 	defeated = data.get("defeated", {})
@@ -10923,6 +11381,8 @@ func _apply_save(data: Dictionary) -> void:
 	_ensure_doors()
 	_ensure_approach()
 	_ensure_fireplace()
+	_ensure_deposit()
+	_ensure_rite_items()
 	kitchen_built = bool(data.get("kitchen_built", false))
 	seeds.clear()
 	var tin: Dictionary = data.get("seeds", {})

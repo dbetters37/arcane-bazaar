@@ -2539,6 +2539,8 @@ func _refresh_build() -> void:
 	var kinds: Array = session.content["pieces"].keys()
 	kinds.sort()
 	for kind in kinds:
+		if str(kind) == "deposit":
+			continue
 		var spec: Dictionary = session.content["pieces"][kind]
 		var areas: Array = spec.get("areas", [])
 		if not areas.has(world._build_area()):
@@ -2995,9 +2997,16 @@ func _board_sheet(c: Dictionary) -> void:
 		box.add_child(_board_action("Decline", _board_decline.bind(cid)))
 		_skill_lines(box, c)
 		_need_bars(box, c)
+		if session.is_consultation(c):
+			var offered_hint := _board_line(session.circle_hint(c))
+			offered_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(offered_hint)
 		board_box.add_child(card)
 		return
 	if session.is_consultation(c):
+		var circle_note := _board_line(session.circle_hint(c))
+		circle_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(circle_note)
 		_reading_block(box, c)
 		_spirit_block(box, c)
 		_rite_block(box, c)

@@ -50,6 +50,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_commissions(session_script)
 	_commission_errand(session_script)
 	_consultations(session_script)
+	_circle_rite(session_script)
 	_shopkeeping(session_script)
 	_company(session_script)
 	_storefront_outside(session_script)
@@ -3725,3 +3726,97 @@ func _company(session_script) -> void:
 	expect(older.load_from("user://company_old.json") == "ok", "an older save still loads beside the sanctuary")
 	var plain: Dictionary = older.get_worker_by_spirit("kitsune")
 	expect(int(plain["wellbeing"]) == 78 and int(plain["bond"]) == 8 and older.company_next > older.game_seconds, "an older save starts spirits rested, with requests later")
+
+func _carry_one(shop, item_id: String) -> String:
+	var box: Dictionary = shop._stock_box_from(item_id, 1, shop.player_pos)
+	box["carried"] = true
+	shop.deliveries.append(box)
+	shop.carried_box = str(box["id"])
+	return str(box["id"])
+
+func _circle_rite(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var sanc: Dictionary = shop.get_piece(shop.sanctuary_id)
+	expect(str(sanc.get("kind", "")) == "sanctuary", "the sanctuary rock is still there")
+	var spots: Dictionary = shop.circle_spots()
+	var rocks: Array = spots.get("rocks", [])
+	expect(rocks.size() == 8, "eight stones ring the sanctuary")
+	var origin: Vector3 = sanc["pos"]
+	var spaced := true
+	for rock in rocks:
+		var at: Vector3 = rock
+		if absf(at.distance_to(origin) - float(shop.CIRCLE_RADIUS)) > 0.05:
+			spaced = false
+	expect(spaced, "each stone sits on the circle around the rock")
+	var pad: Dictionary = shop.get_piece(shop.deposit_id)
+	expect(shop.deposit_id != "" and str(pad.get("kind", "")) == "deposit" and str(pad.get("area", "")) == "shop", "the shop has a deposit square")
+	expect(not shop.catalog_kinds().has("deposit"), "the deposit square is not for sale")
+	var cid: String = shop.offer_consultation("quiet_cleanse")
+	expect(shop.accept_commission(cid) == "ok", "the cleansing is accepted for the circle")
+	var fox: Dictionary = shop.workers[0]
+	expect(shop.assign_commission(cid, str(fox["id"])) == "ok", "a spirit is assigned before the circle")
+	expect(shop.perform_ritual(cid, "circle") == "ok" and shop.perform_ritual(cid, "salt") == "ok" and shop.perform_ritual(cid, "name") == "ok", "the gestures finish before the circle combines")
+	var job: Dictionary = shop._find_commission(cid)
+	var recipe: Dictionary = shop.circle_recipe(job)
+	var outers: Array = recipe.get("outers", [])
+	expect(str(recipe.get("center", "")) == "dried_herb" and outers.size() >= 2, "the cleansing asks for a center and outer stones")
+	var worth: int = shop.fair_price(str(recipe["center"]))
+	for outer in outers:
+		worth += shop.fair_price(str(outer))
+	expect(shop.price_of(str(recipe["result"])) > worth, "the hallowed item sells for more than its parts")
+	expect(shop.begin_circle_rite() == "The center wants Dried Herb.", "an empty circle names the center")
+	var center: Vector3 = spots["center"]
+	_carry_one(shop, "dried_herb")
+	expect(shop.circle_touch(center) == "center", "the dried herb sits on the center rock")
+	expect(shop.begin_circle_rite() == "The stones still want Meadow Herb.", "the rite waits for the outer stones")
+	var first: Vector3 = rocks[0]
+	_carry_one(shop, str(outers[0]))
+	expect(shop.circle_touch(first) == "stone", "the first offering sits on a stone")
+	var early: String = shop.begin_circle_rite()
+	expect(early.begins_with("The stones still want"), "one stone is not the whole rite")
+	var second: Vector3 = rocks[1]
+	_carry_one(shop, str(outers[1]))
+	expect(shop.circle_touch(second) == "stone", "the second offering sits on a stone")
+	expect(shop.begin_circle_rite() == "ok", "the circle accepts the offerings")
+	shop.tick(2.5)
+	expect(str(shop.circle_phase) == "combine", "the rite glows before the offerings move in")
+	shop.tick(2.0)
+	expect(str(shop.circle_phase) == "ready" and str(shop.circle_center) == str(recipe["result"]), "the outer offerings fold into a new item")
+	expect(shop.circle_touch(center) == "took", "the hallowed item comes away in a box")
+	var relic: Dictionary = shop.get_delivery(shop.carried_box)
+	expect(str(relic.get("item", "")) == str(recipe["result"]), "the box holds the hallowed item")
+	var pad_at: Vector3 = pad["pos"]
+	shop.player_pos = pad_at
+	shop.view_area = "shop"
+	var relic_id: String = shop.carried_box
+	var gold_before: int = shop.ledger.gold
+	expect(shop.start_ship(pad_at) == "ok", "the hallowed box settles on the square")
+	shop.tick(0.5)
+	var waiting: Dictionary = shop.get_delivery(relic_id)
+	expect(not waiting.is_empty() and float(waiting.get("ship", -1.0)) > 0.0, "the box waits on the square before it lifts")
+	shop.tick(2.5)
+	expect(shop.get_delivery(relic_id).is_empty(), "the box leaves the square")
+	var done: Dictionary = shop._find_commission(cid)
+	expect(str(done.get("state", "")) == "done", "shipping the hallowed item finishes the consultation")
+	expect(int(done.get("paid", 0)) > 0 and shop.ledger.gold == gold_before + int(done["paid"]), "the consultation pays when the relic is deposited")
+	var hold_id: String = _carry_one(shop, "wood")
+	expect(shop.start_ship(pad_at) == "ok", "a plain box can sit on the square")
+	shop.tick(0.4)
+	expect(shop.grab_box(hold_id) == "ok" and not shop.get_delivery(hold_id).has("ship"), "picking the box up during the wait cancels the send")
+	shop.tick(3.0)
+	expect(not shop.get_delivery(hold_id).is_empty(), "a cancelled box stays in the shop")
+	shop.drop_carried(pad_at + Vector3(3, 0, 0))
+	var plain_id: String = _carry_one(shop, "wood")
+	var still: int = shop.ledger.gold
+	expect(shop.start_ship(pad_at) == "ok", "another plain box settles")
+	shop.tick(1.2)
+	expect(shop.grab_box(plain_id) == "That box is already on its way.", "a box already lifting cannot be taken back")
+	shop.tick(1.6)
+	expect(shop.get_delivery(plain_id).is_empty() and shop.ledger.gold == still, "a plain box leaves and pays nothing")
+	shop.circle_center = "herb"
+	expect(shop.save_to("/tmp/shaman-circle.json"), "the circle save writes")
+	var back = session_script.new()
+	expect(back.load_from("/tmp/shaman-circle.json") == "ok", "the circle save loads")
+	expect(str(back.circle_center) == "herb" and str(back.get_piece(back.deposit_id).get("kind", "")) == "deposit", "the circle and the deposit square survive a save")
+	expect(back.price_of("rite_quiet_cleanse") > worth, "a loaded shop still prices the hallowed item")
