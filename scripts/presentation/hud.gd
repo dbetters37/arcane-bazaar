@@ -67,6 +67,9 @@ var board_scroll_hold := 0
 var board_drag := false
 var board_drag_accum := 0.0
 var board_focus := ""
+var board_button: Button
+var board_badge_panel: Panel
+var board_badge: Label
 var gather_pick := {}
 var gather_keep := {}
 var gather_status := {}
@@ -173,7 +176,28 @@ func _bar() -> void:
 	row.add_child(_small("Kitchen", func() -> void: toggle_kitchen()))
 	row.add_child(_small("Spirits", func() -> void: toggle_profiles()))
 	row.add_child(_small("Ledger", func() -> void: _toggle_book()))
-	row.add_child(_small("Board", func() -> void: toggle_board()))
+	board_button = _small("Board", func() -> void: toggle_board())
+	board_button.clip_contents = false
+	row.add_child(board_button)
+	board_badge_panel = Panel.new()
+	board_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board_badge_panel.position = Vector2(54, -8)
+	board_badge_panel.size = Vector2(22, 22)
+	board_badge_panel.visible = false
+	board_badge_panel.z_index = 2
+	var badge_style := StyleBoxFlat.new()
+	badge_style.bg_color = Color(0.75, 0.16, 0.14)
+	badge_style.set_corner_radius_all(11)
+	board_badge_panel.add_theme_stylebox_override("panel", badge_style)
+	board_button.add_child(board_badge_panel)
+	board_badge = Label.new()
+	board_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board_badge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	board_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	board_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	board_badge.add_theme_font_size_override("font_size", 13)
+	board_badge.add_theme_color_override("font_color", Color.WHITE)
+	board_badge_panel.add_child(board_badge)
 	row.add_child(_small("Map", func() -> void: map_panel.visible = not map_panel.visible))
 	edit_button = _small("Edit", func() -> void: world.toggle_edit())
 	row.add_child(edit_button)
@@ -2260,6 +2284,19 @@ func _hold(text: String, action: String) -> Button:
 	b.button_up.connect(func() -> void: Game.set_touch(action, false))
 	return b
 
+func _refresh_board_badge() -> void:
+	if board_button == null or board_badge_panel == null or board_badge == null:
+		return
+	var ready: int = session.commission_ready_count()
+	if ready <= 0:
+		board_button.modulate = Color.WHITE
+		board_badge_panel.visible = false
+		board_badge.text = ""
+		return
+	board_button.modulate = Color(1.0, 0.82, 0.35)
+	board_badge_panel.visible = true
+	board_badge.text = str(ready)
+
 func _small(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -2437,6 +2474,7 @@ func refresh() -> void:
 		lines.append("Editing. Shop paused. Hold a shelf to drag it.")
 	if edit_button != null:
 		edit_button.modulate = Color(1.0, 0.78, 0.28) if world.edit_mode else Color(1, 1, 1)
+	_refresh_board_badge()
 	if session.carried_box != "":
 		var carried: Dictionary = session.get_delivery(session.carried_box)
 		if str(carried.get("kind")) == "stock" and world.near_chest:
@@ -3022,6 +3060,9 @@ func _stage_text(c: Dictionary) -> String:
 		var prog: Dictionary = session.commission_progress(c)
 		if int(prog["need"]) <= 0 or bool(prog["done"]):
 			return "The goods are ready to hand over."
+		var who: Dictionary = session._assigned_worker(c)
+		if str(c.get("state", "")) == "accepted" and not who.is_empty():
+			return "%s is out filling this. In the chests: %d/%d." % [str(who.get("name", "A spirit")), int(prog["have"]), int(prog["need"])]
 		return "In the chests: %d/%d." % [int(prog["have"]), int(prog["need"])]
 	var parts: Array = []
 	var reading: Dictionary = {}

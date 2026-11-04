@@ -1,6 +1,8 @@
 # Status
 
-Updated 3 Nov 2026, 10:36 PM Eastern. Download: [ShamanShop-1.2.99.apk](https://gofile.io/d/iiAOJ4QN) (353,306,802 bytes, SHA-256 `1f8dfb5d28acc1d09a9a0d9d629dd1a7d5f97cba6ef8570406ddf69da6588cce`, MD5 `a7dec8a6f44928e050294898619bb406`). Package `com.shamanshop.meadow`, version 1.2.99 (code 102). The gold line shows `v1.2.99` when this build is the one running. New: open a commission or consultation and work it, one step at a time. The web build at the browser link is rebuilt to match.
+Updated 3 Nov 2026, 11:38 PM Eastern. Download: [ShamanShop-1.3.0.apk](https://gofile.io/d/scv7a6MU) (353,323,190 bytes, SHA-256 `6e297c87a3a9ce83d7bc5673ea61a978c1f8b5a1d4ee933c5ea9cc1763dba3f6`, MD5 `c04adb2585c5b4ce59bddb7796f19b39`). Package `com.shamanshop.meadow`, version 1.3.0 (code 103). The gold line shows `v1.3.0` when this build is the one running. New: an assigned spirit leaves to fill the commission, and Board shows how many are ready to turn in. The web build at the browser link is rebuilt to match.
+
+1.3.0: Assign a spirit to a commission and they set out to gather or make what it asks. Their name tag shows the errand. When the goods, the rite, and the meeting are ready to hand over, Board lights up and a count sits on the button.
 
 1.2.99: Open a request on the board to work it. A commission shows how full the chest is for each good, and the hand-over waits until those bars are full. A consultation is read sign by sign, then one gesture at a time with the spirit you assigned. Finished gestures stay marked. The hand-over waits until the reading, the rite, the meeting, and the goods are ready.
 

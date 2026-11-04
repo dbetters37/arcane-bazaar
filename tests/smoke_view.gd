@@ -725,6 +725,23 @@ func _board_scroll(world, game) -> bool:
 	if not _label_texts(world.hud.board_box).has("Done  ·  Draw the circle"):
 		print("SMOKE_FAIL the finished gesture is not marked")
 		return false
+	var bundle := ""
+	for tpl in session.content["commission_board"]["templates"]:
+		if str(tpl["id"]) == "herb_bundle":
+			bundle = session._post_commission(tpl, {"type": "villager", "label": "Hana, a villager"}, true)
+	if session.accept_commission(bundle) != "ok":
+		print("SMOKE_FAIL the herb bundle would not be accepted")
+		return false
+	var chest: Dictionary = session._first_kind("storage")
+	session.grant("loc:" + str(chest["id"]), "herb", 6)
+	world.hud.refresh()
+	var ready: int = session.commission_ready_count()
+	if ready < 1 or world.hud.board_badge_panel == null or not world.hud.board_badge_panel.visible:
+		print("SMOKE_FAIL the board tab did not mark a finished commission")
+		return false
+	if world.hud.board_badge.text != str(ready) or world.hud.board_button.text != "Board":
+		print("SMOKE_FAIL the board badge count is wrong ", world.hud.board_badge.text, " ", ready)
+		return false
 	world.hud.toggle_board()
 	return true
 

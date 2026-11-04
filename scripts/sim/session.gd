@@ -1565,6 +1565,7 @@ func _tick_workers(dt: float) -> void:
 func _step_worker(w: Dictionary, dt: float) -> void:
 	_push_out_of_chest(w)
 	_push_out_of_shelf(w)
+	_drop_stale_commission(w)
 	var phase := str(w["phase"])
 	if phase == "stuck":
 		w["stuck_t"] = float(w["stuck_t"]) + dt
@@ -1578,7 +1579,7 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		return
 	if phase == "portal":
 		w["portal_t"] = float(w["portal_t"]) - dt
-		w["label"] = "crossing"
+		_show_commission_label(w, "crossing")
 		if float(w["portal_t"]) <= 0.0:
 			var task: Dictionary = w["task"]
 			w["area"] = str(task.get("final_area", w["dest_area"]))
@@ -1596,11 +1597,17 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		return
 	if phase == "to_gate":
 		var gate := _local_gate(str(w["area"]))
-		w["label"] = "to the door"
+		_show_commission_label(w, "to the door")
 		if _move_toward(w, gate, int(w["floor"]), dt):
 			w["phase"] = "portal"
 			w["portal_t"] = _portal_seconds()
-			w["label"] = "crossing"
+			_show_commission_label(w, "crossing")
+		return
+	if phase == "errand":
+		_assign_task(w)
+		if str(w.get("phase", "")) != "errand":
+			return
+		_show_commission_label(w, "looking")
 		return
 	if phase != "portal" and str(w["area"]) != str(w["dest_area"]):
 		_begin_portal(w)
@@ -1654,7 +1661,7 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		w["dest_floor"] = 0
 	var arrived := _move_toward(w, w["dest"], int(w["dest_floor"]), dt)
 	if not arrived:
-		w["label"] = "walking"
+		_show_commission_label(w, "walking")
 		return
 	if phase == "goto":
 		var task: Dictionary = w["task"]
@@ -1700,6 +1707,13 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 		elif kind == "shop":
 			w["phase"] = "operate"
 			w["label"] = "shopkeeping"
+		elif kind == "commission_make":
+			var made := "making %s for the order" % _item_label(str(task.get("item", ""))).to_lower()
+			task["label"] = made
+			w["task"] = task
+			w["phase"] = "order"
+			w["work_t"] = 0.0
+			w["label"] = made
 		elif kind == "mind":
 			w["phase"] = "mind"
 			w["task"] = {}
@@ -1722,8 +1736,12 @@ func _step_worker(w: Dictionary, dt: float) -> void:
 			return
 		w["label"] = str(w["job"])
 		w["progress_t"] = 0.0
+	elif phase == "order":
+		_do_commission_make(w, dt)
 
 func _assign_task(w: Dictionary) -> void:
+	if _try_commission_work(w):
+		return
 	if str(w.get("role", "")) == "none":
 		_release_box(w)
 		if ledger.total("carry:" + str(w["id"])) > 0 and _try_deposit(w):
@@ -1801,6 +1819,391 @@ func _assign_task(w: Dictionary) -> void:
 	w["phase"] = "roam"
 	w["job"] = "roam"
 
+func _show_commission_label(w: Dictionary, fallback: String) -> void:
+	var task: Dictionary = w.get("task", {})
+	if bool(task.get("commission", false)) and str(task.get("label", "")) != "":
+		w["label"] = str(task["label"])
+	else:
+		w["label"] = fallback
+
+func _drop_stale_commission(w: Dictionary) -> void:
+	if not _commission_task_stale(w):
+		return
+	_release_worker(w)
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+
+func _commission_task_stale(w: Dictionary) -> bool:
+	var task: Dictionary = w.get("task", {})
+	if not bool(task.get("commission", false)):
+		return false
+	var order := _worker_order(w)
+	if order.is_empty():
+		return true
+	return str(order.get("id", "")) != str(task.get("order", ""))
+
+func _worker_order(w: Dictionary) -> Dictionary:
+	for c in commissions:
+		if str(c.get("state", "")) != "accepted" or bool(c.get("claimed", false)):
+			continue
+		if str(c.get("worker_id", "")) != str(w.get("id", "")):
+			continue
+		if _commission_short_item(c) == "":
+			continue
+		return c
+	return {}
+
+func _commission_short_item(c: Dictionary) -> String:
+	for row in c.get("needs", []):
+		var item := str(row.get("item", ""))
+		if item != "" and commission_stored(item) < int(row.get("qty", 0)):
+			return item
+	return ""
+
+func _try_commission_work(w: Dictionary) -> bool:
+	var order := _worker_order(w)
+	if order.is_empty():
+		return false
+	var carry := "carry:" + str(w["id"])
+	if ledger.total(carry) > 0:
+		if _try_deposit(w):
+			var task: Dictionary = w["task"]
+			task["commission"] = true
+			task["order"] = str(order["id"])
+			task["label"] = "bringing the order home"
+			w["task"] = task
+			w["label"] = "bringing the order home"
+			return true
+		w["phase"] = "idle"
+		w["task"] = {"commission": true, "order": str(order["id"]), "label": "the chest is full"}
+		w["label"] = "the chest is full"
+		return true
+	_release_box(w)
+	var item := _commission_short_item(order)
+	if item == "":
+		return false
+	var fetch := _next_gather(order, item, 0)
+	if fetch != "":
+		return _send_for_item(w, order, fetch)
+	if _batch_ready(item):
+		return _send_to_make(w, order, item)
+	_hold_for_order(w, order, item)
+	return true
+
+func _hold_for_order(w: Dictionary, order: Dictionary, item: String) -> void:
+	var label := "looking for %s" % _item_label(item).to_lower()
+	w["phase"] = "errand"
+	w["task"] = {"kind": "commission_hold", "commission": true, "order": str(order["id"]), "item": item, "label": label}
+	w["dest"] = w["pos"]
+	w["dest_area"] = str(w.get("area", ""))
+	w["dest_floor"] = int(w.get("floor", 0))
+	w["path"] = []
+	w["label"] = label
+
+func _send_for_item(w: Dictionary, order: Dictionary, item: String) -> bool:
+	var want := _still_needed(order, item)
+	if want <= 0:
+		_hold_for_order(w, order, _commission_short_item(order))
+		return true
+	var plant := _forage_plant(w, item)
+	if not plant.is_empty():
+		_release_worker(w)
+		plant["reserved_by"] = str(w["id"])
+		var label := "off for %s" % _item_label(item).to_lower()
+		w["job"] = "forage"
+		w["phase"] = "goto"
+		w["task"] = {"kind": "forage", "plant_id": str(plant["id"]), "item": item, "commission": true, "order": str(order["id"]), "want": want, "label": label}
+		w["dest"] = plant["pos"]
+		w["dest_area"] = str(plant.get("area", "meadow"))
+		w["dest_floor"] = 0
+		w["path"] = []
+		w["error"] = ""
+		w["label"] = label
+		_announce_order(w, order)
+		return true
+	var picked := _pick_sigil_node(w, item)
+	if not picked.is_empty():
+		var node: Dictionary = picked["node"]
+		var sigil: Dictionary = picked["sigil"]
+		_release_worker(w)
+		node["reserved_by"] = str(w["id"])
+		var label := "off for %s" % _item_label(item).to_lower()
+		w["job"] = "harvest"
+		w["phase"] = "goto"
+		w["task"] = {"kind": "harvest", "node_id": str(node["id"]), "sigil_id": str(sigil["id"]), "item": item, "commission": true, "order": str(order["id"]), "want": want, "label": label}
+		w["dest"] = node["pos"]
+		w["dest_area"] = str(sigil.get("area", "meadow"))
+		w["dest_floor"] = 0
+		w["path"] = []
+		w["error"] = ""
+		w["label"] = label
+		_announce_order(w, order)
+		return true
+	_hold_for_order(w, order, item)
+	return true
+
+func _send_to_make(w: Dictionary, order: Dictionary, item: String) -> bool:
+	var station := _commission_station(item)
+	if station.is_empty():
+		_hold_for_order(w, order, item)
+		return true
+	var plan := _make_plan(item)
+	var secs := float(plan.get("seconds", 0.0))
+	if secs <= 0.0:
+		secs = _cook_seconds(w, item)
+	secs = maxf(1.5, secs)
+	var label := "to make %s" % _item_label(item).to_lower()
+	_release_worker(w)
+	w["job"] = "craft"
+	w["phase"] = "goto"
+	w["task"] = {"kind": "commission_make", "item": item, "commission": true, "order": str(order["id"]), "seconds": secs, "label": label}
+	w["dest"] = station["pos"]
+	w["dest_area"] = str(station.get("area", "shop"))
+	w["dest_floor"] = int(station.get("floor", 0))
+	w["path"] = []
+	w["error"] = ""
+	w["label"] = label
+	_announce_order(w, order)
+	return true
+
+func _do_commission_make(w: Dictionary, dt: float) -> void:
+	var task: Dictionary = w["task"]
+	var item := str(task.get("item", ""))
+	var order := _find_commission(str(task.get("order", "")))
+	if order.is_empty() or str(order.get("state", "")) != "accepted" or str(order.get("worker_id", "")) != str(w["id"]):
+		w["phase"] = "idle"
+		w["task"] = {}
+		return
+	if _commission_short_item(order) != item:
+		w["phase"] = "idle"
+		w["task"] = {}
+		return
+	if not _batch_ready(item):
+		w["phase"] = "idle"
+		w["task"] = {}
+		w["label"] = "looking for %s" % _item_label(item).to_lower()
+		return
+	var label := "making %s for the order" % _item_label(item).to_lower()
+	task["label"] = label
+	w["label"] = label
+	w["work_t"] = float(w["work_t"]) + dt
+	var secs := float(task.get("seconds", 0.0))
+	if secs <= 0.0:
+		secs = maxf(1.5, _cook_seconds(w, item))
+	if float(w["work_t"]) < secs:
+		return
+	var plan := _make_plan(item)
+	var ing := _plan_ingredients(plan)
+	for key in ing.keys():
+		var took := _consume_base(str(key), int(ing[key]))
+		if took < int(ing[key]):
+			w["phase"] = "idle"
+			w["task"] = {}
+			return
+	var made := maxi(1, int(plan.get("qty", 1)))
+	_grant_commission_item(item, made)
+	var skill := "cooking" if str(plan.get("station", "")) == "stove" else skill_for_item(item)
+	var xp := SKILL_XP_COOK if skill == "cooking" else SKILL_XP_GATHER
+	add_skill_xp(w, skill, xp)
+	w["work_xp"] = int(w["work_xp"]) + 1
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["work_t"] = 0.0
+
+func _commission_station(item: String) -> Dictionary:
+	var plan := _make_plan(item)
+	var kind := str(plan.get("station", "stove"))
+	var piece := _first_kind(kind)
+	if piece.is_empty() and kind != "stove":
+		piece = _first_kind("stove")
+	if piece.is_empty():
+		piece = _best_storage("shop", item, 1)
+		if piece.is_empty():
+			piece = _any_storage(item, 1)
+	if piece.is_empty():
+		return {}
+	var spot := piece.duplicate()
+	spot["pos"] = shop_front(piece)
+	return spot
+
+func _make_plan(item: String) -> Dictionary:
+	var ing: Dictionary = product_ingredients(item)
+	if not ing.is_empty():
+		return {"ingredients": ing, "station": "stove", "seconds": 0.0, "qty": 1}
+	var recipes: Dictionary = content.get("recipes", {})
+	for id in recipes.keys():
+		var recipe: Dictionary = recipes[id]
+		if str(recipe.get("out", "")) != item:
+			continue
+		var incoming := _as_dict(recipe.get("in", {}))
+		if incoming.is_empty():
+			continue
+		return {"ingredients": incoming, "station": str(recipe.get("station", "bench")), "seconds": float(recipe.get("time", 3.0)), "qty": maxi(1, int(recipe.get("qty", 1)))}
+	return {}
+
+func _plan_ingredients(plan: Dictionary) -> Dictionary:
+	return _as_dict(plan.get("ingredients", {}))
+
+func _as_dict(raw: Variant) -> Dictionary:
+	if raw is Dictionary:
+		return raw
+	return {}
+
+func _batch_ready(item: String) -> bool:
+	var plan := _make_plan(item)
+	var ing := _plan_ingredients(plan)
+	if ing.is_empty():
+		return false
+	for key in ing.keys():
+		if commission_stored(str(key)) < int(ing[key]):
+			return false
+	return true
+
+func _item_grows(item: String) -> bool:
+	if item == "":
+		return false
+	if plant_for(item) != "":
+		return true
+	for sigil in sigils:
+		if str(sigil.get("resource", "")) == item:
+			return true
+	return false
+
+func _units_short(c: Dictionary, item: String) -> int:
+	for row in c.get("needs", []):
+		if str(row.get("item", "")) == item:
+			return maxi(0, int(row.get("qty", 0)) - commission_stored(item))
+	return 0
+
+func _target_qty(c: Dictionary, item: String) -> int:
+	for row in c.get("needs", []):
+		if str(row.get("item", "")) == item:
+			return int(row.get("qty", 0))
+	var product := _commission_short_item(c)
+	if product == "" or product == item:
+		return 0
+	return _ingredient_target(product, item, _units_short(c, product), 0)
+
+func _ingredient_target(product: String, item: String, units: int, depth: int) -> int:
+	if depth > 3 or units <= 0 or item == "" or product == "":
+		return 0
+	var plan := _make_plan(product)
+	var ing := _plan_ingredients(plan)
+	if ing.is_empty():
+		return 0
+	var out_qty := maxi(1, int(plan.get("qty", 1)))
+	var batches := ceili(float(units) / float(out_qty))
+	if ing.has(item):
+		return batches * maxi(1, int(ing[item]))
+	for key in ing.keys():
+		var sub := str(key)
+		var per := maxi(1, int(ing[key]))
+		var sub_units := batches * per - commission_stored(sub)
+		if sub_units <= 0:
+			continue
+		var nested := _ingredient_target(sub, item, sub_units, depth + 1)
+		if nested > 0:
+			return nested
+	return 0
+
+func _still_needed(c: Dictionary, item: String) -> int:
+	return maxi(0, _target_qty(c, item) - commission_stored(item))
+
+func _next_gather(c: Dictionary, item: String, depth: int) -> String:
+	if depth > 3 or item == "":
+		return ""
+	if _item_grows(item) and _still_needed(c, item) > 0:
+		return item
+	var plan := _make_plan(item)
+	var ing := _plan_ingredients(plan)
+	for key in ing.keys():
+		var sub := str(key)
+		if _still_needed(c, sub) <= 0:
+			continue
+		var found := _next_gather(c, sub, depth + 1)
+		if found != "":
+			return found
+	return ""
+
+func _gather_goal(w: Dictionary, item: String) -> int:
+	var task: Dictionary = w.get("task", {})
+	if not bool(task.get("commission", false)):
+		return 999999
+	var order := _find_commission(str(task.get("order", "")))
+	if order.is_empty():
+		return 0
+	return _still_needed(order, item)
+
+func _pick_sigil_node(w: Dictionary, item: String) -> Dictionary:
+	var best_node: Dictionary = {}
+	var best_sigil: Dictionary = {}
+	var best_d := 100000.0
+	for sigil in sigils:
+		if str(sigil.get("resource", "")) != item:
+			continue
+		if not _sigil_ok(w, sigil):
+			continue
+		for node in sigil["nodes"]:
+			if int(node.get("amount", 0)) <= 0:
+				continue
+			var holder := str(node.get("reserved_by", ""))
+			if holder != "" and holder != str(w["id"]):
+				continue
+			var node_pos: Vector3 = node["pos"]
+			var dist := 8.0 + meadow_gate.distance_to(node_pos)
+			if str(w.get("area", "")) == str(sigil.get("area", "")):
+				dist = (w["pos"] as Vector3).distance_to(node_pos)
+			if dist < best_d:
+				best_d = dist
+				best_node = node
+				best_sigil = sigil
+	if best_node.is_empty():
+		return {}
+	return {"node": best_node, "sigil": best_sigil}
+
+func _announce_order(w: Dictionary, c: Dictionary) -> void:
+	if bool(c.get("announced", false)):
+		return
+	c["announced"] = true
+	_post("%s sets out to fill %s." % [str(w.get("name", "A spirit")), str(c.get("name", "the order"))])
+
+func _stop_commission_worker(worker_id: String, order_id: String) -> void:
+	if worker_id == "":
+		return
+	var w := get_worker(worker_id)
+	if w.is_empty():
+		return
+	var task: Dictionary = w.get("task", {})
+	if not bool(task.get("commission", false)) or str(task.get("order", "")) != order_id:
+		return
+	_release_worker(w)
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+	w["label"] = "idle"
+
+func _wake_commission(worker_id: String) -> void:
+	if worker_id == "":
+		return
+	var w := get_worker(worker_id)
+	if w.is_empty() or bool(w.get("suspended", false)):
+		return
+	if _worker_order(w).is_empty():
+		return
+	var phase := str(w.get("phase", ""))
+	if phase in ["stuck", "portal", "to_gate"]:
+		return
+	var task: Dictionary = w.get("task", {})
+	if bool(task.get("commission", false)) and phase in ["goto", "gather", "work", "order", "errand"]:
+		return
+	_release_worker(w)
+	w["phase"] = "idle"
+	w["task"] = {}
+	w["path"] = []
+	w["error"] = ""
+	_assign_task(w)
+
 func _try_gather(w: Dictionary, resources: Array) -> bool:
 	var best: Dictionary = {}
 	var best_sigil: Dictionary = {}
@@ -1846,30 +2249,41 @@ func _do_harvest(w: Dictionary, dt: float) -> void:
 			node["reserved_by"] = ""
 		w["phase"] = "idle"
 		return
+	var item := str(task.get("item", ""))
+	var carry := "carry:" + str(w["id"])
+	if bool(task.get("commission", false)) and ledger.count(carry, item) >= _gather_goal(w, item):
+		node["reserved_by"] = ""
+		w["phase"] = "idle"
+		return
 	if w["pos"].distance_to(node["pos"]) > 1.45:
 		w["phase"] = "goto"
 		w["dest"] = node["pos"]
 		return
 	w["work_t"] = float(w["work_t"]) + dt
-	var need := _gather_time(w, str(task.get("item", "")))
-	w["label"] = "harvesting"
+	var need := _gather_time(w, item)
+	if bool(task.get("commission", false)):
+		w["label"] = "gathering %s for the order" % _item_label(item).to_lower()
+	else:
+		w["label"] = "harvesting"
 	if float(w["work_t"]) < need:
 		return
 	w["work_t"] = 0.0
-	if ledger.total("carry:" + str(w["id"])) >= _carry_cap(w):
+	if ledger.total(carry) >= _carry_cap(w):
 		node["reserved_by"] = ""
 		w["phase"] = "idle"
 		return
 	node["amount"] = int(node["amount"]) - 1
 	node["taken"] = int(node.get("taken", 0)) + 1
-	var item := str(task["item"])
 	stats["harvested"][item] = int(stats["harvested"].get(item, 0)) + 1
-	ledger.add("carry:" + str(w["id"]), item, 1)
+	ledger.add(carry, item, 1)
 	w["work_xp"] = int(w["work_xp"]) + 1
 	add_skill_xp(w, skill_for_item(item), SKILL_XP_GATHER)
 	w["progress_t"] = 0.0
 	w["retries"] = 0
-	if int(node["amount"]) <= 0 or ledger.total("carry:" + str(w["id"])) >= _carry_cap(w):
+	var capped := int(node["amount"]) <= 0 or ledger.total(carry) >= _carry_cap(w)
+	if bool(task.get("commission", false)):
+		capped = capped or ledger.count(carry, item) >= _gather_goal(w, item)
+	if capped:
 		node["reserved_by"] = ""
 		w["phase"] = "idle"
 
@@ -4569,24 +4983,38 @@ func _do_forage(w: Dictionary, dt: float) -> void:
 		return
 	var item := str(task.get("item", ""))
 	var name := str(content["items"].get(item, {}).get("name", item))
-	w["label"] = "gathering %s" % name.to_lower()
+	var carry := "carry:" + str(w["id"])
+	var for_order := bool(task.get("commission", false))
+	if for_order and ledger.count(carry, item) >= _gather_goal(w, item):
+		plant["reserved_by"] = ""
+		w["phase"] = "idle"
+		return
+	if for_order:
+		w["label"] = "gathering %s for the order" % name.to_lower()
+	else:
+		w["label"] = "gathering %s" % name.to_lower()
 	w["work_t"] = float(w["work_t"]) + dt
 	if float(w["work_t"]) < _gather_time(w, item) * 1.3:
 		return
 	w["work_t"] = 0.0
-	var carry := "carry:" + str(w["id"])
 	if ledger.total(carry) >= _carry_cap(w) or ledger.add(carry, item, 1) <= 0:
 		plant["reserved_by"] = ""
 		w["phase"] = "idle"
 		return
 	plant["amount"] = int(plant["amount"]) - 1
 	stats["harvested"][item] = int(stats["harvested"].get(item, 0)) + 1
-	w["forage"]["gathered"] = int(w["forage"].get("gathered", 0)) + 1
+	if not for_order:
+		w["forage"]["gathered"] = int(w["forage"].get("gathered", 0)) + 1
 	w["work_xp"] = int(w["work_xp"]) + 1
 	add_skill_xp(w, skill_for_item(item), SKILL_XP_GATHER)
 	w["progress_t"] = 0.0
 	w["retries"] = 0
-	if int(plant["amount"]) <= 0 or ledger.total(carry) >= _carry_cap(w) or not forage_wants(w).has(item):
+	var capped := int(plant["amount"]) <= 0 or ledger.total(carry) >= _carry_cap(w)
+	if for_order:
+		capped = capped or ledger.count(carry, item) >= _gather_goal(w, item)
+	elif not forage_wants(w).has(item):
+		capped = true
+	if capped:
 		plant["reserved_by"] = ""
 		w["phase"] = "idle"
 
@@ -7818,6 +8246,7 @@ func _seed_commissions() -> void:
 
 func _tick_commissions(_dt: float) -> void:
 	_settle_commissions()
+	_note_ready_commissions()
 	var board := _board_cfg()
 	if game_seconds + 0.001 < commission_next:
 		return
@@ -7871,6 +8300,40 @@ func commission_progress(c: Dictionary) -> Dictionary:
 		have += got
 		lines.append({"item": item, "name": _item_label(item), "qty": qty, "have": got})
 	return {"have": have, "need": need, "lines": lines, "done": need > 0 and have >= need}
+
+func commission_ready(c: Dictionary) -> bool:
+	if str(c.get("state", "")) != "accepted" or bool(c.get("claimed", false)):
+		return false
+	if game_seconds > float(c.get("grace_until", 0.0)):
+		return false
+	if is_consultation(c) and _consult_block(c) != "":
+		return false
+	var skills: Array = c.get("skills", [])
+	if not skills.is_empty():
+		var w := _assigned_worker(c)
+		if w.is_empty() or not _spirit_meets(w, c):
+			return false
+	for row in c.get("needs", []):
+		if commission_stored(str(row.get("item", ""))) < int(row.get("qty", 0)):
+			return false
+	return true
+
+func commission_ready_count() -> int:
+	var n := 0
+	for c in commissions:
+		if commission_ready(c):
+			n += 1
+	return n
+
+func _note_ready_commissions() -> void:
+	for c in commissions:
+		if not commission_ready(c):
+			c["ready_noted"] = false
+			continue
+		if bool(c.get("ready_noted", false)):
+			continue
+		c["ready_noted"] = true
+		_post("%s can be turned in." % str(c.get("name", "A commission")))
 
 func _item_label(item: String) -> String:
 	if content.get("items", {}).has(item):
@@ -7998,6 +8461,8 @@ func accept_commission(id: String) -> String:
 	c["deadline"] = game_seconds + float(days) * 86400.0
 	c["grace_until"] = float(c["deadline"]) + float(_board_cfg().get("late_grace_hours", 6)) * 3600.0
 	_post("Accepted %s. %s." % [c["name"], commission_time_text(c)])
+	if str(c.get("worker_id", "")) != "":
+		_wake_commission(str(c["worker_id"]))
 	return "ok"
 
 func decline_commission(id: String) -> String:
@@ -8018,6 +8483,7 @@ func assign_commission(id: String, worker_id: String) -> String:
 	if str(c["state"]) not in ["offered", "accepted"]:
 		return "not open"
 	if worker_id == "":
+		_stop_commission_worker(str(c.get("worker_id", "")), id)
 		c["worker_id"] = ""
 		return "ok"
 	var w := get_worker(worker_id)
@@ -8035,7 +8501,12 @@ func assign_commission(id: String, worker_id: String) -> String:
 			continue
 		if str(other["state"]) == "accepted" and str(other.get("worker_id", "")) == worker_id:
 			return "busy"
+	var previous := str(c.get("worker_id", ""))
 	c["worker_id"] = worker_id
+	if previous != "" and previous != worker_id:
+		_stop_commission_worker(previous, id)
+	if str(c.get("state", "")) == "accepted":
+		_wake_commission(worker_id)
 	return "ok"
 
 func deliver_commission(id: String) -> String:

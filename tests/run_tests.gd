@@ -48,6 +48,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_speed_skill(session_script)
 	_spirit_skills(session_script)
 	_commissions(session_script)
+	_commission_errand(session_script)
 	_consultations(session_script)
 	_shopkeeping(session_script)
 	_company(session_script)
@@ -2007,6 +2008,58 @@ func _commissions(session_script) -> void:
 	shop._settle_commissions()
 	expect(str(wood_job["state"]) == "failed" and shop.reputation == rep_fail - int(shop.content["commission_board"]["fail_rep"]), "an expired commission fails and costs reputation")
 	expect(shop.deliver_commission(doomed) == "expired", "a failed commission cannot be turned in")
+
+func _commission_errand(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var fox: Dictionary = shop.workers[0]
+	expect(bool(shop.set_spirit_job(str(fox["id"]), "none").get("ok", false)), "the starter can be left with no job before an order")
+	var home: Vector3 = fox["pos"]
+	shop.tick(0.4)
+	expect(str(fox["label"]) == "no job" and (fox["pos"] as Vector3).distance_to(home) < 0.5, "with no order, a spirit with no job stays put")
+	var cid := ""
+	for tpl in shop.content["commission_board"]["templates"]:
+		if str(tpl["id"]) == "herb_bundle":
+			cid = shop._post_commission(tpl, {"type": "villager", "label": "Hana, a villager"})
+	expect(shop.accept_commission(cid) == "ok", "the herb bundle is accepted")
+	expect(shop.assign_commission(cid, str(fox["id"])) == "ok", "the idle spirit is assigned the bundle")
+	var job: Dictionary = shop._find_commission(cid)
+	var task: Dictionary = fox.get("task", {})
+	expect(str(fox["phase"]) == "goto" and str(task.get("kind", "")) == "forage" and str(task.get("item", "")) == "herb", "assigning the bundle sends them toward the herbs (%s %s)" % [str(fox["phase"]), str(fox["label"])])
+	expect(str(fox["label"]).to_lower().contains("herb"), "their name tag says they are off for the herbs (%s)" % str(fox["label"]))
+	expect(bool(job.get("announced", false)), "the shop hears that they set out")
+	var heard := false
+	for msg in shop.messages:
+		if str(msg).contains("sets out"):
+			heard = true
+	expect(heard, "the log says they set out to fill the bundle")
+	var before: Vector3 = fox["pos"]
+	shop.tick(1.0)
+	var moved := (fox["pos"] as Vector3).distance_to(before) > 0.15 or str(fox["phase"]) in ["goto", "to_gate", "portal", "gather"]
+	expect(moved and str(fox["label"]) != "no job", "after a moment they are still out on the bundle (%s %s)" % [str(fox["phase"]), str(fox["label"])])
+	expect(shop.commission_ready_count() == 0, "the bundle is not ready before the herbs are in a chest")
+	var chest := _shop_chest(shop)
+	shop.grant("loc:" + chest, "herb", 6)
+	shop.tick(0.2)
+	expect(shop.commission_ready(job) and shop.commission_ready_count() >= 1, "herbs in the chest mark the bundle ready to turn in")
+	expect(bool(job.get("ready_noted", false)), "the board is told the bundle can be turned in")
+	var noted := false
+	for line in shop.messages:
+		if str(line).contains("can be turned in"):
+			noted = true
+	expect(noted, "the log says the bundle can be turned in")
+	expect(shop.deliver_commission(cid) == "ok", "the finished bundle can be turned in")
+	shop.tick(0.2)
+	expect(shop.commission_ready_count() == 0, "turning the bundle in clears the board count")
+	var potion := ""
+	for row in shop.content["commission_board"]["templates"]:
+		if str(row["id"]) == "potion_order":
+			potion = shop._post_commission(row, {"type": "villager", "label": "Bram, a villager"})
+	shop.grant("loc:" + chest, "herb", 2)
+	shop.grant("loc:" + chest, "wildflower", 2)
+	expect(shop.accept_commission(potion) == "ok" and shop.assign_commission(potion, str(fox["id"])) == "ok", "a potion order with ingredients is assigned")
+	var make: Dictionary = fox.get("task", {})
+	expect(str(make.get("kind", "")) == "commission_make" and str(fox["label"]).to_lower().contains("potion"), "they walk to make the potion (%s)" % str(fox["label"]))
 
 func _meadow_spot(shop, kind: String, tries: Array) -> String:
 	for at in tries:
