@@ -207,7 +207,7 @@ func _bar() -> void:
 	board_badge.add_theme_font_size_override("font_size", 13)
 	board_badge.add_theme_color_override("font_color", Color.WHITE)
 	board_badge_panel.add_child(board_badge)
-	row.add_child(_small("Map", func() -> void: map_panel.visible = not map_panel.visible))
+	row.add_child(_small("Map", func() -> void: toggle_map()))
 	edit_button = _small("Edit", func() -> void: world.toggle_edit())
 	row.add_child(edit_button)
 
@@ -315,6 +315,7 @@ func _storage_panel() -> void:
 func open_storage(piece_id: String) -> void:
 	close_shelf_numbers()
 	close_farm()
+	map_panel.visible = false
 	storage_id = piece_id
 	storage_sig = ""
 	storage_panel.visible = true
@@ -624,6 +625,7 @@ func toggle_gather() -> void:
 	if gather_panel.visible:
 		catalog.visible = false
 		notebook.visible = false
+		map_panel.visible = false
 		close_storage()
 		close_stove()
 		close_craft()
@@ -861,6 +863,7 @@ func open_stove(id: String) -> void:
 	notebook.visible = false
 	gather_panel.visible = false
 	board_panel.visible = false
+	map_panel.visible = false
 	close_storage()
 	close_shelf_numbers()
 	stove_id = id
@@ -1080,6 +1083,7 @@ func open_craft(id: String) -> void:
 	notebook.visible = false
 	gather_panel.visible = false
 	board_panel.visible = false
+	map_panel.visible = false
 	close_storage()
 	close_shelf_numbers()
 	craft_id = id
@@ -1291,6 +1295,7 @@ func open_farm(id: String) -> void:
 	catalog.visible = false
 	notebook.visible = false
 	gather_panel.visible = false
+	map_panel.visible = false
 	farm_id = id
 	farm_sig = ""
 	farm_panel.visible = true
@@ -1711,6 +1716,7 @@ func open_profile(worker_id: String) -> void:
 	notebook.visible = false
 	gather_panel.visible = false
 	board_panel.visible = false
+	map_panel.visible = false
 	close_stove()
 	close_craft()
 	close_storage()
@@ -2643,13 +2649,40 @@ func show_pause(on: bool) -> void:
 	world.paused = on
 	pause_panel.visible = on
 	if on:
+		# Gather, the Board, the spirit picker and the other panels built after
+		# this one would draw over it and take the taps meant for Resume and Save.
+		pause_panel.move_to_front()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func toggle_map() -> void:
 	map_panel.visible = not map_panel.visible
 	if map_panel.visible:
-		board_panel.visible = false
+		_only_menu(map_panel)
 	map_dirty = true
+
+# The menus share the middle of the screen and the later-built ones draw over
+# the earlier ones, so opening one puts the rest away.
+func _only_menu(keep: Control) -> void:
+	if keep != catalog:
+		catalog.visible = false
+	if keep != gather_panel:
+		gather_panel.visible = false
+	if keep != board_panel:
+		board_panel.visible = false
+	if keep != notebook:
+		notebook.visible = false
+	if keep != map_panel:
+		map_panel.visible = false
+	if keep != stove_panel:
+		close_stove()
+	if keep != craft_panel:
+		close_craft()
+	if keep != profile_panel:
+		close_profiles()
+	if keep != storage_panel:
+		close_storage()
+	if keep != farm_panel:
+		close_farm()
 
 func toast_text(text: String) -> void:
 	toast(text)
@@ -2664,7 +2697,7 @@ func toast(text: String) -> void:
 func _toggle_book() -> void:
 	notebook.visible = not notebook.visible
 	if notebook.visible:
-		board_panel.visible = false
+		_only_menu(notebook)
 		_show_page(current_page)
 
 func _menu_scrim() -> void:
@@ -3938,6 +3971,7 @@ func _paint_catalog_tabs() -> void:
 func _toggle_catalog() -> void:
 	catalog.visible = not catalog.visible
 	if catalog.visible:
+		_only_menu(catalog)
 		catalog_sig = ""
 		_paint_catalog_tabs()
 		_refresh_catalog()

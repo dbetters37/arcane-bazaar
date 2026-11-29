@@ -608,6 +608,9 @@ func _go() -> void:
 	if not await _touch_use(world, game):
 		quit(1)
 		return
+	if not await _menus_on_top(world, game):
+		quit(1)
+		return
 	if not await _fight_screen(world, game):
 		quit(1)
 		return
@@ -757,6 +760,17 @@ func _use(button: Button) -> void:
 	button.button_up.emit()
 	await process_frame
 
+# A real click through the viewport, so the topmost control under it gets it.
+func _click(at: Vector2) -> void:
+	for down in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = at
+		ev.global_position = at
+		root.push_input(ev, true)
+		await process_frame
+
 # Use is the E key for a finger. Found by playing 1.3.6 with taps only: the
 # summoning circle and the deposit square answered to nothing on the screen.
 func _touch_use(world, game) -> bool:
@@ -809,6 +823,53 @@ func _touch_use(world, game) -> bool:
 		print("SMOKE_FAIL Use did not reach the deposit square: ", hud.toast_label.text)
 		return false
 	session.drop_carried(session.player_pos)
+	return true
+
+# The pause menu and the Map used to open underneath the panels built after
+# them, where nothing could be seen or tapped.
+func _menus_on_top(world, game) -> bool:
+	var hud = world.hud
+	_settle(world, game)
+	hud.toggle_gather()
+	await process_frame
+	if not hud.gather_panel.visible or not await _press(world, "Menu") or not world.paused:
+		print("SMOKE_FAIL Menu did not pause with Gather open")
+		return false
+	await process_frame
+	var resume := _button_named(hud.pause_panel, "Resume")
+	await _click(resume.get_global_rect().get_center())
+	if world.paused:
+		print("SMOKE_FAIL the pause menu is underneath Gather: a tap on Resume did not reach it")
+		hud.show_pause(false)
+		return false
+	# Each tab in the top row replaces whatever menu was open.
+	hud.open_profile("")
+	await process_frame
+	if not await _press(world, "Map") or not hud.map_panel.visible or hud.profile_panel.visible:
+		print("SMOKE_FAIL Map opened without putting Spirits away")
+		return false
+	if not await _press(world, "Order") or not hud.catalog.visible or hud.map_panel.visible:
+		print("SMOKE_FAIL Order opened without putting the Map away")
+		return false
+	hud.toggle_gather()
+	await process_frame
+	if not await _press(world, "Ledger") or not hud.notebook.visible or hud.gather_panel.visible:
+		print("SMOKE_FAIL Ledger opened without putting Gather away")
+		return false
+	hud.toggle_gather()
+	await process_frame
+	if not await _press(world, "Map") or not hud.map_panel.visible or hud.gather_panel.visible or hud.notebook.visible:
+		print("SMOKE_FAIL Map opened without putting Gather away")
+		return false
+	if not await _press(world, "Gather") or not hud.gather_panel.visible or hud.map_panel.visible:
+		print("SMOKE_FAIL Gather opened without putting the Map away")
+		return false
+	hud.toggle_map()
+	await process_frame
+	if not await _press(world, "Spirits") or not hud.profile_panel.visible or hud.map_panel.visible:
+		print("SMOKE_FAIL Spirits opened without putting the Map away")
+		return false
+	hud.close_menus()
 	return true
 
 # A guardian fight. After it ends the shaman stands still until the result is
