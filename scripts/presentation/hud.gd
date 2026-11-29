@@ -4277,7 +4277,7 @@ func _face_region(area: String) -> void:
 	if not session.owned.is_empty():
 		party.append(session.owned[0])
 	var res: Dictionary = session.start_expedition(area, party)
-	toast_text("ok" if bool(res.get("ok", false)) else str(res.get("error", "")))
+	toast_text("" if bool(res.get("ok", false)) else str(res.get("error", "")))
 	map_panel.visible = false
 
 func _day_report() -> void:

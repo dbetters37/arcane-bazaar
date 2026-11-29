@@ -908,19 +908,33 @@ func _menus_on_top(world, game) -> bool:
 	hud.close_menus()
 	return true
 
-# A guardian fight. After it ends the shaman stands still until the result is
-# dismissed, and only E used to do that.
+# A guardian fight, started the way the Map starts it. After it ends the shaman
+# stands still until the result is dismissed, and only E used to do that.
 func _fight_screen(world, game) -> bool:
 	var session = game.session
 	var hud = world.hud
 	_settle(world, game)
 	var use := _button_named(hud, "Use")
-	var fight: Dictionary = session.start_expedition("meadow", [str(session.owned[0])], {"force": true})
-	if not bool(fight.get("ok", false)):
-		print("SMOKE_FAIL the guardian fight did not start: ", fight)
+	hud.toast("")
+	hud._face_region("meadow")
+	if not bool(session.combat.get("active", false)):
+		print("SMOKE_FAIL the guardian fight did not start: ", hud.toast_label.text)
+		return false
+	if hud.toast_label.visible and hud.toast_label.text == "ok":
+		print("SMOKE_FAIL starting a fight shows a bare ok")
 		return false
 	for _i in 4:
 		await process_frame
+	var ring := 16.0 * 0.62
+	for i in 8:
+		var prop: Node = world.areas["expedition"].get_node_or_null("impact_tree_%d" % i)
+		if prop == null or not prop.has_meta("fitted_size"):
+			print("SMOKE_FAIL the arena is missing a prop on its ring: ", i)
+			return false
+		var across: Vector3 = prop.get_meta("fitted_size")
+		if maxf(across.x, across.z) * 0.5 > ring - 6.0:
+			print("SMOKE_FAIL an arena prop reaches into the middle of the fight: ", prop.name, " ", across)
+			return false
 	var status_lines := 0
 	for child in hud.combat_box.get_children():
 		if child is Label and not child.is_queued_for_deletion():

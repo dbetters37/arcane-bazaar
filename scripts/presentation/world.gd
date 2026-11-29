@@ -3126,7 +3126,12 @@ func _plant_trees(area: String, size: float) -> void:
 		root.position = Vector3(x, _height(area, x, z), z)
 		root.rotation.y = ang
 		areas[area].add_child(root)
-		_attach_glb(root, str(paths[i % paths.size()]), 7.0, "")
+		var path := str(paths[i % paths.size()])
+		# Props are fitted by height, which suits a tree. The boulder is far wider
+		# than it is tall: at tree height it is 17 m across, and on the fight
+		# arena's small ring that buries the middle of the arena and the camera.
+		var tall := 1.8 if area == "expedition" and path.ends_with("mossy_boulder.glb") else 7.0
+		_attach_glb(root, path, tall, "")
 		_fill_missing_textures(root, _tex("bark"))
 
 func _find_anim(node: Node) -> AnimationPlayer:
