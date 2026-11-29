@@ -8080,6 +8080,23 @@ func circle_touch(at: Vector3) -> String:
 		return "center"
 	return "stone"
 
+# What Use would do at the summoning circle from that spot, for the hint box:
+# "set" an item down, "lift" one back up, "take" the hallowed item, or "" for nothing.
+func circle_prompt(at: Vector3) -> String:
+	var slot := nearest_circle_slot(at, 1.4)
+	if slot < -1:
+		return ""
+	if circle_phase == "ready":
+		return "take" if slot == -1 and carried_box == "" else ""
+	if circle_phase != "idle":
+		return ""
+	if carried_box == "":
+		return "lift" if _circle_item_at(slot) != "" else ""
+	var box := get_delivery(carried_box)
+	if box.is_empty() or str(box.get("kind", "")) != "stock" or str(box.get("item", "")) == "":
+		return ""
+	return "set" if _circle_item_at(slot) == "" else ""
+
 func take_circle_result() -> String:
 	if circle_phase != "ready":
 		return ""
@@ -8140,9 +8157,7 @@ func _open_shipments() -> Array:
 		})
 	return rows
 
-func start_ship(at: Vector3) -> String:
-	if carried_box == "" or view_area != "shop":
-		return ""
+func _deposit_pad() -> Dictionary:
 	var pad := get_piece(deposit_id)
 	if pad.is_empty() or str(pad.get("kind", "")) != "deposit":
 		pad = {}
@@ -8150,8 +8165,15 @@ func start_ship(at: Vector3) -> String:
 			if str(piece.get("kind", "")) == "deposit":
 				pad = piece
 				break
+	return pad
+
+# True while that spot is on the deposit square. The hint box asks this, and so does shipping.
+func on_deposit_square(at: Vector3) -> bool:
+	if view_area != "shop":
+		return false
+	var pad := _deposit_pad()
 	if pad.is_empty():
-		return ""
+		return false
 	var origin: Vector3 = pad["pos"]
 	var hw := float(pad["w"]) * 0.5
 	var hd := float(pad["d"]) * 0.5
@@ -8159,8 +8181,14 @@ func start_ship(at: Vector3) -> String:
 		var swap := hw
 		hw = hd
 		hd = swap
-	if absf(at.x - origin.x) > hw or absf(at.z - origin.z) > hd:
+	return absf(at.x - origin.x) <= hw and absf(at.z - origin.z) <= hd
+
+func start_ship(at: Vector3) -> String:
+	if carried_box == "" or view_area != "shop":
 		return ""
+	if not on_deposit_square(at):
+		return ""
+	var origin: Vector3 = _deposit_pad()["pos"]
 	var box := get_delivery(carried_box)
 	if box.is_empty():
 		return ""

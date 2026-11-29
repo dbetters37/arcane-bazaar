@@ -605,6 +605,12 @@ func _go() -> void:
 	if not await _board_scroll(world, game):
 		quit(1)
 		return
+	if not await _touch_use(world, game):
+		quit(1)
+		return
+	if not await _fight_screen(world, game):
+		quit(1)
+		return
 	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)
 
@@ -733,6 +739,102 @@ func _board_scroll(world, game) -> bool:
 		print("SMOKE_FAIL the board badge count is wrong ", world.hud.board_badge.text, " ", ready)
 		return false
 	world.hud.toggle_board()
+	return true
+
+# Before each of the checks below: no menu open, not paused, empty hands.
+func _settle(world, game) -> void:
+	world.hud.close_menus()
+	if world.paused:
+		world.hud.show_pause(false)
+	if game.session.carried_box != "":
+		game.session.drop_carried(game.session.player_pos)
+
+# One press of an on-screen hold button, the way a finger lands and lifts.
+func _use(button: Button) -> void:
+	await process_frame
+	button.button_down.emit()
+	await process_frame
+	button.button_up.emit()
+	await process_frame
+
+# Use is the E key for a finger. Found by playing 1.3.6 with taps only: the
+# summoning circle and the deposit square answered to nothing on the screen.
+func _touch_use(world, game) -> bool:
+	var session = game.session
+	var hud = world.hud
+	_settle(world, game)
+	var use := _button_named(hud, "Use")
+	if use == null:
+		print("SMOKE_FAIL no Use button on the touch pad")
+		return false
+	# The summoning circle: set an item on the center rock, then lift it back.
+	session.travel_to("meadow")
+	var center: Vector3 = session.circle_spots()["center"]
+	session.player_pos = center + Vector3(0.6, 0, 0.5)
+	world._teleport_player()
+	var herb: Dictionary = session._stock_box_from("dried_herb", 1, session.player_pos)
+	herb["carried"] = true
+	session.deliveries.append(herb)
+	session.carried_box = str(herb["id"])
+	for _i in 4:
+		await process_frame
+	if world.near_circle != "set" or hud.alerts.text.find("Use (E) sets this on the circle.") < 0:
+		print("SMOKE_FAIL no hint at the summoning circle: ", world.near_circle, " / ", hud.alerts.text)
+		return false
+	await _use(use)
+	if str(session.circle_center) != "dried_herb" or session.carried_box != "":
+		print("SMOKE_FAIL Use did not set the herb on the center rock: ", session.circle_center, " ", hud.toast_label.text)
+		return false
+	for _i in 2:
+		await process_frame
+	if world.near_circle != "lift" or hud.alerts.text.find("Use (E) picks this back up.") < 0:
+		print("SMOKE_FAIL no hint for lifting an item off the circle: ", world.near_circle, " / ", hud.alerts.text)
+		return false
+	await _use(use)
+	if session.carried_box == "" or str(session.circle_center) != "":
+		print("SMOKE_FAIL Use did not lift the herb back off the rock: ", hud.toast_label.text)
+		return false
+	# The deposit square answers Use while the box is still in hand.
+	session.travel_to("shop")
+	session.player_pos = session.get_piece(session.deposit_id)["pos"]
+	world._teleport_player()
+	for _i in 4:
+		await process_frame
+	if not world.near_deposit or hud.alerts.text.find("Use (E) sends this from the deposit square.") < 0:
+		print("SMOKE_FAIL no hint on the deposit square: ", world.near_deposit, " / ", hud.alerts.text)
+		return false
+	hud.toast("")
+	await _use(use)
+	if not hud.toast_label.text.begins_with("The square"):
+		print("SMOKE_FAIL Use did not reach the deposit square: ", hud.toast_label.text)
+		return false
+	session.drop_carried(session.player_pos)
+	return true
+
+# A guardian fight. After it ends the shaman stands still until the result is
+# dismissed, and only E used to do that.
+func _fight_screen(world, game) -> bool:
+	var session = game.session
+	var hud = world.hud
+	_settle(world, game)
+	var use := _button_named(hud, "Use")
+	var fight: Dictionary = session.start_expedition("meadow", [str(session.owned[0])], {"force": true})
+	if not bool(fight.get("ok", false)):
+		print("SMOKE_FAIL the guardian fight did not start: ", fight)
+		return false
+	for _i in 4:
+		await process_frame
+	session.combat["party"][0]["hp"] = 0
+	session.combat["party"][0]["alive"] = false
+	for _i in 4:
+		await process_frame
+	if str(session.combat.get("result", "")) != "defeat" or hud.alerts.text.find("Fight over. Use (E) returns to work.") < 0:
+		print("SMOKE_FAIL the lost fight did not end with its hint: ", session.combat.get("result", ""), " / ", hud.alerts.text)
+		return false
+	await _use(use)
+	if str(session.combat.get("result", "")) != "":
+		print("SMOKE_FAIL Use did not leave the fight result")
+		return false
 	return true
 
 func _board_clock_label(node: Node) -> Label:

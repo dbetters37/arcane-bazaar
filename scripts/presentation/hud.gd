@@ -2521,6 +2521,9 @@ func _touch() -> void:
 	var door_b := _small("Door", func() -> void: world.press_door())
 	door_b.custom_minimum_size = Vector2(84, 44)
 	top.add_child(door_b)
+	# Use is the E key for a finger. The summoning circle, the deposit square,
+	# a customer's question and the end of a fight have no other touch control.
+	top.add_child(_hold("Use", "interact"))
 	purify_button = _hold("Purify", "purify")
 	purify_button.visible = false
 	top.add_child(purify_button)
@@ -2745,24 +2748,32 @@ func refresh() -> void:
 	_refresh_board_badge()
 	if session.carried_box != "":
 		var carried: Dictionary = session.get_delivery(session.carried_box)
-		if str(carried.get("kind")) == "stock" and world.near_chest:
+		if world.near_circle == "set":
+			lines.append("Use (E) sets this on the circle.")
+		elif world.near_deposit:
+			lines.append("Use (E) sends this from the deposit square.")
+		elif str(carried.get("kind")) == "stock" and world.near_chest:
 			lines.append("Tap the chest to store this box.")
 		elif str(carried.get("kind")) == "stock":
-			lines.append("Tap a shelf, then a number to stock it. E sets the box down.")
+			lines.append("Tap a shelf, then a number to stock it. Use (E) sets the box down.")
 		else:
-			lines.append("Tap the floor to place the box. E sets it down.")
+			lines.append("Tap the floor to place the box. Use (E) sets it down.")
+	elif world.near_circle == "take":
+		lines.append("Use (E) takes the hallowed item.")
+	elif world.near_circle == "lift":
+		lines.append("Use (E) picks this back up.")
 	elif world.near_box:
 		lines.append("Tap a box to pick it up.")
 	elif world.near_chest:
 		lines.append("Tap the chest to see what is inside.")
 	elif world.near_switch:
-		lines.append("Tap the light switch or press E.")
+		lines.append("Tap the light switch, or press Use (E).")
 	elif world.near_door:
 		lines.append("Door opens the nearest door.")
 	if not session.day_running and session.view_area == "shop":
 		lines.append("Turn the light on to let customers in.")
 	if str(session.combat.get("result", "")) != "":
-		lines.append("Fight over. E returns to work.")
+		lines.append("Fight over. Use (E) returns to work.")
 	if str(session.omen.get("state", "")) == "open":
 		lines.append("Disturbance: %s. Open the board." % str(session.omen.get("name", "the shop")))
 	if session.view_area == "shop" and session.checkout_waiting() and not session.player_at_counter():
