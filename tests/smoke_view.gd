@@ -605,6 +605,18 @@ func _go() -> void:
 	if not await _board_scroll(world, game):
 		quit(1)
 		return
+	if not await _dark_switch(world, game):
+		quit(1)
+		return
+	if not await _touch_use(world, game):
+		quit(1)
+		return
+	if not await _menus_on_top(world, game):
+		quit(1)
+		return
+	if not await _fight_screen(world, game):
+		quit(1)
+		return
 	print("SMOKE_OK area=", game.session.view_area, " dog=", dog_model.scale, " ahuizotl=", az_model.scale)
 	quit(0)
 
@@ -733,6 +745,217 @@ func _board_scroll(world, game) -> bool:
 		print("SMOKE_FAIL the board badge count is wrong ", world.hud.board_badge.text, " ", ready)
 		return false
 	world.hud.toggle_board()
+	return true
+
+# Before each of the checks below: no menu open, not paused, empty hands.
+func _settle(world, game) -> void:
+	world.hud.close_menus()
+	if world.paused:
+		world.hud.show_pause(false)
+	if game.session.carried_box != "":
+		game.session.drop_carried(game.session.player_pos)
+
+# One press of an on-screen hold button, the way a finger lands and lifts.
+func _use(button: Button) -> void:
+	await process_frame
+	button.button_down.emit()
+	await process_frame
+	button.button_up.emit()
+	await process_frame
+
+# A real click through the viewport, so the topmost control under it gets it.
+func _click(at: Vector2) -> void:
+	for down in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = at
+		ev.global_position = at
+		root.push_input(ev, true)
+		await process_frame
+
+# The counter spirit stands within reach of the light switch. In the dark E
+# used to greet them every time and never turn the light on.
+func _dark_switch(world, game) -> bool:
+	var session = game.session
+	var hud = world.hud
+	_settle(world, game)
+	session.travel_to("shop")
+	session.customers.clear()
+	if bool(session.light_on):
+		session.toggle_shop_light()
+	var keeper: Dictionary = session.workers[0]
+	keeper["area"] = "shop"
+	keeper["pos"] = session._shop_post()
+	var at_switch: Vector3 = (session.switch_pos as Vector3).lerp(keeper["pos"], 0.6)
+	at_switch.y = 0.0
+	session.player_pos = at_switch
+	world._teleport_player()
+	for _i in 4:
+		await process_frame
+	if world.player.global_position.distance_to(session.switch_pos) >= 1.55 or world.player.global_position.distance_to(keeper["pos"]) > 1.7:
+		print("SMOKE_FAIL the shaman is not standing between the switch and the counter spirit ", world.player.global_position, " ", session.switch_pos, " ", keeper["pos"])
+		return false
+	world._use_interact()
+	if not bool(session.light_on):
+		print("SMOKE_FAIL E at the dark light switch did not turn the light on: ", hud.toast_label.text)
+		return false
+	hud.toast("")
+	world._use_interact()
+	if not bool(session.light_on) or hud.toast_label.text == "":
+		print("SMOKE_FAIL with the light on, E beside the counter spirit should greet them and leave the light alone: ", session.light_on, " ", hud.toast_label.text)
+		return false
+	return true
+
+# Use is the E key for a finger. Found by playing 1.3.6 with taps only: the
+# summoning circle and the deposit square answered to nothing on the screen.
+func _touch_use(world, game) -> bool:
+	var session = game.session
+	var hud = world.hud
+	_settle(world, game)
+	var use := _button_named(hud, "Use")
+	if use == null:
+		print("SMOKE_FAIL no Use button on the touch pad")
+		return false
+	# The summoning circle: set an item on the center rock, then lift it back.
+	session.travel_to("meadow")
+	var center: Vector3 = session.circle_spots()["center"]
+	session.player_pos = center + Vector3(0.6, 0, 0.5)
+	world._teleport_player()
+	var herb: Dictionary = session._stock_box_from("dried_herb", 1, session.player_pos)
+	herb["carried"] = true
+	session.deliveries.append(herb)
+	session.carried_box = str(herb["id"])
+	for _i in 4:
+		await process_frame
+	if world.near_circle != "set" or hud.alerts.text.find("Use (E) sets this on the circle.") < 0:
+		print("SMOKE_FAIL no hint at the summoning circle: ", world.near_circle, " / ", hud.alerts.text)
+		return false
+	await _use(use)
+	if str(session.circle_center) != "dried_herb" or session.carried_box != "":
+		print("SMOKE_FAIL Use did not set the herb on the center rock: ", session.circle_center, " ", hud.toast_label.text)
+		return false
+	for _i in 2:
+		await process_frame
+	if world.near_circle != "lift" or hud.alerts.text.find("Use (E) picks this back up.") < 0:
+		print("SMOKE_FAIL no hint for lifting an item off the circle: ", world.near_circle, " / ", hud.alerts.text)
+		return false
+	await _use(use)
+	if session.carried_box == "" or str(session.circle_center) != "":
+		print("SMOKE_FAIL Use did not lift the herb back off the rock: ", hud.toast_label.text)
+		return false
+	# The deposit square answers Use while the box is still in hand.
+	session.travel_to("shop")
+	session.player_pos = session.get_piece(session.deposit_id)["pos"]
+	world._teleport_player()
+	for _i in 4:
+		await process_frame
+	if not world.near_deposit or hud.alerts.text.find("Use (E) sends this from the deposit square.") < 0:
+		print("SMOKE_FAIL no hint on the deposit square: ", world.near_deposit, " / ", hud.alerts.text)
+		return false
+	hud.toast("")
+	await _use(use)
+	if not hud.toast_label.text.begins_with("The square"):
+		print("SMOKE_FAIL Use did not reach the deposit square: ", hud.toast_label.text)
+		return false
+	session.drop_carried(session.player_pos)
+	return true
+
+# The pause menu and the Map used to open underneath the panels built after
+# them, where nothing could be seen or tapped.
+func _menus_on_top(world, game) -> bool:
+	var hud = world.hud
+	_settle(world, game)
+	hud.toggle_gather()
+	await process_frame
+	if not hud.gather_panel.visible or not await _press(world, "Menu") or not world.paused:
+		print("SMOKE_FAIL Menu did not pause with Gather open")
+		return false
+	await process_frame
+	var resume := _button_named(hud.pause_panel, "Resume")
+	await _click(resume.get_global_rect().get_center())
+	if world.paused:
+		print("SMOKE_FAIL the pause menu is underneath Gather: a tap on Resume did not reach it")
+		hud.show_pause(false)
+		return false
+	# Each tab in the top row replaces whatever menu was open.
+	hud.open_profile("")
+	await process_frame
+	if not await _press(world, "Map") or not hud.map_panel.visible or hud.profile_panel.visible:
+		print("SMOKE_FAIL Map opened without putting Spirits away")
+		return false
+	if not await _press(world, "Order") or not hud.catalog.visible or hud.map_panel.visible:
+		print("SMOKE_FAIL Order opened without putting the Map away")
+		return false
+	hud.toggle_gather()
+	await process_frame
+	if not await _press(world, "Ledger") or not hud.notebook.visible or hud.gather_panel.visible:
+		print("SMOKE_FAIL Ledger opened without putting Gather away")
+		return false
+	hud.toggle_gather()
+	await process_frame
+	if not await _press(world, "Map") or not hud.map_panel.visible or hud.gather_panel.visible or hud.notebook.visible:
+		print("SMOKE_FAIL Map opened without putting Gather away")
+		return false
+	if not await _press(world, "Gather") or not hud.gather_panel.visible or hud.map_panel.visible:
+		print("SMOKE_FAIL Gather opened without putting the Map away")
+		return false
+	hud.toggle_map()
+	await process_frame
+	if not await _press(world, "Spirits") or not hud.profile_panel.visible or hud.map_panel.visible:
+		print("SMOKE_FAIL Spirits opened without putting the Map away")
+		return false
+	hud.close_menus()
+	return true
+
+# A guardian fight, started the way the Map starts it. After it ends the shaman
+# stands still until the result is dismissed, and only E used to do that.
+func _fight_screen(world, game) -> bool:
+	var session = game.session
+	var hud = world.hud
+	_settle(world, game)
+	var use := _button_named(hud, "Use")
+	hud.toast("")
+	hud._face_region("meadow")
+	if not bool(session.combat.get("active", false)):
+		print("SMOKE_FAIL the guardian fight did not start: ", hud.toast_label.text)
+		return false
+	if hud.toast_label.visible and hud.toast_label.text == "ok":
+		print("SMOKE_FAIL starting a fight shows a bare ok")
+		return false
+	for _i in 4:
+		await process_frame
+	var ring := 16.0 * 0.62
+	for i in 8:
+		var prop: Node = world.areas["expedition"].get_node_or_null("impact_tree_%d" % i)
+		if prop == null or not prop.has_meta("fitted_size"):
+			print("SMOKE_FAIL the arena is missing a prop on its ring: ", i)
+			return false
+		var across: Vector3 = prop.get_meta("fitted_size")
+		if maxf(across.x, across.z) * 0.5 > ring - 6.0:
+			print("SMOKE_FAIL an arena prop reaches into the middle of the fight: ", prop.name, " ", across)
+			return false
+	var status_lines := 0
+	for child in hud.combat_box.get_children():
+		if child is Label and not child.is_queued_for_deletion():
+			status_lines += 1
+			if (child as Label).size.y > 60.0:
+				print("SMOKE_FAIL the fight status wraps one letter to a line: ", (child as Label).text, " ", (child as Label).size)
+				return false
+	if not hud.combat_box.visible or status_lines < 2 or hud.combat_box.size.x < 300.0:
+		print("SMOKE_FAIL the fight status has no width: ", hud.combat_box.size, " lines ", status_lines)
+		return false
+	session.combat["party"][0]["hp"] = 0
+	session.combat["party"][0]["alive"] = false
+	for _i in 4:
+		await process_frame
+	if str(session.combat.get("result", "")) != "defeat" or hud.alerts.text.find("Fight over. Use (E) returns to work.") < 0:
+		print("SMOKE_FAIL the lost fight did not end with its hint: ", session.combat.get("result", ""), " / ", hud.alerts.text)
+		return false
+	await _use(use)
+	if str(session.combat.get("result", "")) != "":
+		print("SMOKE_FAIL Use did not leave the fight result")
+		return false
 	return true
 
 func _board_clock_label(node: Node) -> Label:

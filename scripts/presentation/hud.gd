@@ -7,6 +7,7 @@ var alerts: Label
 var alerts_box: PanelContainer
 var toast_label: Label
 const TOAST_SECONDS := 4.0
+const COMBAT_BOX_WIDE := 360.0
 var toast_left := 0.0
 var notebook: Panel
 var pages := {}
@@ -207,7 +208,7 @@ func _bar() -> void:
 	board_badge.add_theme_font_size_override("font_size", 13)
 	board_badge.add_theme_color_override("font_color", Color.WHITE)
 	board_badge_panel.add_child(board_badge)
-	row.add_child(_small("Map", func() -> void: map_panel.visible = not map_panel.visible))
+	row.add_child(_small("Map", func() -> void: toggle_map()))
 	edit_button = _small("Edit", func() -> void: world.toggle_edit())
 	row.add_child(edit_button)
 
@@ -315,6 +316,7 @@ func _storage_panel() -> void:
 func open_storage(piece_id: String) -> void:
 	close_shelf_numbers()
 	close_farm()
+	map_panel.visible = false
 	storage_id = piece_id
 	storage_sig = ""
 	storage_panel.visible = true
@@ -624,6 +626,7 @@ func toggle_gather() -> void:
 	if gather_panel.visible:
 		catalog.visible = false
 		notebook.visible = false
+		map_panel.visible = false
 		close_storage()
 		close_stove()
 		close_craft()
@@ -861,6 +864,7 @@ func open_stove(id: String) -> void:
 	notebook.visible = false
 	gather_panel.visible = false
 	board_panel.visible = false
+	map_panel.visible = false
 	close_storage()
 	close_shelf_numbers()
 	stove_id = id
@@ -1080,6 +1084,7 @@ func open_craft(id: String) -> void:
 	notebook.visible = false
 	gather_panel.visible = false
 	board_panel.visible = false
+	map_panel.visible = false
 	close_storage()
 	close_shelf_numbers()
 	craft_id = id
@@ -1291,6 +1296,7 @@ func open_farm(id: String) -> void:
 	catalog.visible = false
 	notebook.visible = false
 	gather_panel.visible = false
+	map_panel.visible = false
 	farm_id = id
 	farm_sig = ""
 	farm_panel.visible = true
@@ -1656,7 +1662,7 @@ func _refresh_spirit_picker() -> void:
 	if session.owned.size() == 1:
 		spirit_blurb.text = "Your second spirit works in the shop and restocks the displays from boxes."
 	else:
-		spirit_blurb.text = "New spirits join you in the meadow. You can change their job in the Ledger."
+		spirit_blurb.text = "New spirits wait in the meadow. Give them a job in Spirits."
 	if pending > 1:
 		spirit_blurb.text += "  %d choices waiting." % pending
 	for child in spirit_grid.get_children():
@@ -1711,6 +1717,7 @@ func open_profile(worker_id: String) -> void:
 	notebook.visible = false
 	gather_panel.visible = false
 	board_panel.visible = false
+	map_panel.visible = false
 	close_stove()
 	close_craft()
 	close_storage()
@@ -2486,6 +2493,9 @@ func _map() -> void:
 func _combat() -> void:
 	combat_box = VBoxContainer.new()
 	combat_box.position = Vector2(220, 420)
+	# The lines wrap, so without a width of its own the box shrinks to one
+	# letter across and the fight status runs down the screen.
+	combat_box.custom_minimum_size = Vector2(COMBAT_BOX_WIDE, 0)
 	combat_box.visible = false
 	combat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(combat_box)
@@ -2521,6 +2531,9 @@ func _touch() -> void:
 	var door_b := _small("Door", func() -> void: world.press_door())
 	door_b.custom_minimum_size = Vector2(84, 44)
 	top.add_child(door_b)
+	# Use is the E key for a finger. The summoning circle, the deposit square,
+	# a customer's question and the end of a fight have no other touch control.
+	top.add_child(_hold("Use", "interact"))
 	purify_button = _hold("Purify", "purify")
 	purify_button.visible = false
 	top.add_child(purify_button)
@@ -2640,13 +2653,40 @@ func show_pause(on: bool) -> void:
 	world.paused = on
 	pause_panel.visible = on
 	if on:
+		# Gather, the Board, the spirit picker and the other panels built after
+		# this one would draw over it and take the taps meant for Resume and Save.
+		pause_panel.move_to_front()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func toggle_map() -> void:
 	map_panel.visible = not map_panel.visible
 	if map_panel.visible:
-		board_panel.visible = false
+		_only_menu(map_panel)
 	map_dirty = true
+
+# The menus share the middle of the screen and the later-built ones draw over
+# the earlier ones, so opening one puts the rest away.
+func _only_menu(keep: Control) -> void:
+	if keep != catalog:
+		catalog.visible = false
+	if keep != gather_panel:
+		gather_panel.visible = false
+	if keep != board_panel:
+		board_panel.visible = false
+	if keep != notebook:
+		notebook.visible = false
+	if keep != map_panel:
+		map_panel.visible = false
+	if keep != stove_panel:
+		close_stove()
+	if keep != craft_panel:
+		close_craft()
+	if keep != profile_panel:
+		close_profiles()
+	if keep != storage_panel:
+		close_storage()
+	if keep != farm_panel:
+		close_farm()
 
 func toast_text(text: String) -> void:
 	toast(text)
@@ -2661,7 +2701,7 @@ func toast(text: String) -> void:
 func _toggle_book() -> void:
 	notebook.visible = not notebook.visible
 	if notebook.visible:
-		board_panel.visible = false
+		_only_menu(notebook)
 		_show_page(current_page)
 
 func _menu_scrim() -> void:
@@ -2745,24 +2785,32 @@ func refresh() -> void:
 	_refresh_board_badge()
 	if session.carried_box != "":
 		var carried: Dictionary = session.get_delivery(session.carried_box)
-		if str(carried.get("kind")) == "stock" and world.near_chest:
+		if world.near_circle == "set":
+			lines.append("Use (E) sets this on the circle.")
+		elif world.near_deposit:
+			lines.append("Use (E) sends this from the deposit square.")
+		elif str(carried.get("kind")) == "stock" and world.near_chest:
 			lines.append("Tap the chest to store this box.")
 		elif str(carried.get("kind")) == "stock":
-			lines.append("Tap a shelf, then a number to stock it. E sets the box down.")
+			lines.append("Tap a shelf, then a number to stock it. Use (E) sets the box down.")
 		else:
-			lines.append("Tap the floor to place the box. E sets it down.")
+			lines.append("Tap the floor to place the box. Use (E) sets it down.")
+	elif world.near_circle == "take":
+		lines.append("Use (E) takes the hallowed item.")
+	elif world.near_circle == "lift":
+		lines.append("Use (E) picks this back up.")
 	elif world.near_box:
 		lines.append("Tap a box to pick it up.")
 	elif world.near_chest:
 		lines.append("Tap the chest to see what is inside.")
 	elif world.near_switch:
-		lines.append("Tap the light switch or press E.")
+		lines.append("Tap the light switch, or press Use (E).")
 	elif world.near_door:
 		lines.append("Door opens the nearest door.")
 	if not session.day_running and session.view_area == "shop":
 		lines.append("Turn the light on to let customers in.")
 	if str(session.combat.get("result", "")) != "":
-		lines.append("Fight over. E returns to work.")
+		lines.append("Fight over. Use (E) returns to work.")
 	if str(session.omen.get("state", "")) == "open":
 		lines.append("Disturbance: %s. Open the board." % str(session.omen.get("name", "the shop")))
 	if session.view_area == "shop" and session.checkout_waiting() and not session.player_at_counter():
@@ -3927,6 +3975,7 @@ func _paint_catalog_tabs() -> void:
 func _toggle_catalog() -> void:
 	catalog.visible = not catalog.visible
 	if catalog.visible:
+		_only_menu(catalog)
 		catalog_sig = ""
 		_paint_catalog_tabs()
 		_refresh_catalog()
@@ -4198,7 +4247,7 @@ func _pick_spirit(sid: String) -> void:
 	elif second:
 		toast("%s joins the shop and restocks the displays." % name)
 	else:
-		toast("%s joins you in the meadow." % name)
+		toast("%s joins you in the meadow. Give them a job in Spirits." % name)
 	spirit_sig = ""
 	_refresh_spirit_picker()
 
@@ -4228,7 +4277,7 @@ func _face_region(area: String) -> void:
 	if not session.owned.is_empty():
 		party.append(session.owned[0])
 	var res: Dictionary = session.start_expedition(area, party)
-	toast_text("ok" if bool(res.get("ok", false)) else str(res.get("error", "")))
+	toast_text("" if bool(res.get("ok", false)) else str(res.get("error", "")))
 	map_panel.visible = false
 
 func _day_report() -> void:

@@ -24,6 +24,8 @@ var near_door := false
 var near_switch := false
 var near_box := false
 var near_chest := false
+var near_circle := ""
+var near_deposit := false
 var stock_shelf := ""
 var stock_board := -1
 var stock_gap := 0.0
@@ -243,6 +245,11 @@ func _process(delta: float) -> void:
 	if Game.just("map") and not _typing():
 		hud.toggle_map()
 	var changing_area := shown_area != "" and str(session.view_area) != shown_area
+	if changing_area or bool(session.combat.get("active", false)) or str(session.combat.get("result", "")) != "":
+		# _play does not run through a fight or a change of area, so the circle
+		# and deposit hints it sets would otherwise linger from where it left off.
+		near_circle = ""
+		near_deposit = false
 	if bool(session.combat.get("active", false)):
 		_combat(delta)
 	elif str(session.combat.get("result", "")) != "":
@@ -327,6 +334,8 @@ func _play(delta: float) -> void:
 	near_switch = session.view_area == "shop" and player.global_position.distance_to(session.switch_pos) < 1.55
 	near_box = session.view_area == "shop" and session.carried_box == "" and not session.nearest_delivery(player.global_position, 2.2).is_empty()
 	near_chest = not session.nearest_storage(player.global_position, session.view_area, 2.2).is_empty()
+	near_circle = str(session.circle_prompt(player.global_position)) if session.view_area == "meadow" else ""
+	near_deposit = session.carried_box != "" and session.on_deposit_square(player.global_position)
 	session.purify_holding = Game.down("interact") or Game.touch_down("purify") or str(session.purify_pointer) != ""
 
 func _combat(delta: float) -> void:
@@ -3117,7 +3126,12 @@ func _plant_trees(area: String, size: float) -> void:
 		root.position = Vector3(x, _height(area, x, z), z)
 		root.rotation.y = ang
 		areas[area].add_child(root)
-		_attach_glb(root, str(paths[i % paths.size()]), 7.0, "")
+		var path := str(paths[i % paths.size()])
+		# Props are fitted by height, which suits a tree. The boulder is far wider
+		# than it is tall: at tree height it is 17 m across, and on the fight
+		# arena's small ring that buries the middle of the arena and the camera.
+		var tall := 1.8 if area == "expedition" and path.ends_with("mossy_boulder.glb") else 7.0
+		_attach_glb(root, path, tall, "")
 		_fill_missing_textures(root, _tex("bark"))
 
 func _find_anim(node: Node) -> AnimationPlayer:
@@ -3477,8 +3491,15 @@ func _shop_service() -> bool:
 			return true
 	return false
 
+# The counter spirit stands within reach of anyone at the light switch, so in
+# the dark E would greet them every morning and never turn the light on.
+func _at_dark_switch() -> bool:
+	return session.view_area == "shop" and not bool(session.light_on) and player.global_position.distance_to(session.switch_pos) < 1.55
+
 func _spirit_interact() -> bool:
 	if edit_mode or session.carried_box != "" or session.view_area == "expedition":
+		return false
+	if _at_dark_switch():
 		return false
 	var sid: String = session.nearest_spirit()
 	if sid != "":
@@ -3539,7 +3560,7 @@ func _take_box(box: Dictionary) -> void:
 	if str(box.get("kind")) == "stock":
 		hud.toast("Carrying one box of %s, %s. Tap a shelf, then a number." % [box["name"], session.box_mark(box)])
 	else:
-		hud.toast("Carrying one box. Tap the floor to place it. E sets it down.")
+		hud.toast("Carrying one box. Tap the floor to place it. Use (E) sets it down.")
 
 func _open_shelf_numbers(piece: Dictionary) -> void:
 	if edit_mode or piece.is_empty():
