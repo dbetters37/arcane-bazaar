@@ -921,6 +921,16 @@ func _fight_screen(world, game) -> bool:
 		return false
 	for _i in 4:
 		await process_frame
+	var status_lines := 0
+	for child in hud.combat_box.get_children():
+		if child is Label and not child.is_queued_for_deletion():
+			status_lines += 1
+			if (child as Label).size.y > 60.0:
+				print("SMOKE_FAIL the fight status wraps one letter to a line: ", (child as Label).text, " ", (child as Label).size)
+				return false
+	if not hud.combat_box.visible or status_lines < 2 or hud.combat_box.size.x < 300.0:
+		print("SMOKE_FAIL the fight status has no width: ", hud.combat_box.size, " lines ", status_lines)
+		return false
 	session.combat["party"][0]["hp"] = 0
 	session.combat["party"][0]["alive"] = false
 	for _i in 4:

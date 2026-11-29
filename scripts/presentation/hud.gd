@@ -7,6 +7,7 @@ var alerts: Label
 var alerts_box: PanelContainer
 var toast_label: Label
 const TOAST_SECONDS := 4.0
+const COMBAT_BOX_WIDE := 360.0
 var toast_left := 0.0
 var notebook: Panel
 var pages := {}
@@ -2492,6 +2493,9 @@ func _map() -> void:
 func _combat() -> void:
 	combat_box = VBoxContainer.new()
 	combat_box.position = Vector2(220, 420)
+	# The lines wrap, so without a width of its own the box shrinks to one
+	# letter across and the fight status runs down the screen.
+	combat_box.custom_minimum_size = Vector2(COMBAT_BOX_WIDE, 0)
 	combat_box.visible = false
 	combat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(combat_box)
