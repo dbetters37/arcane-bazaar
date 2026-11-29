@@ -11811,7 +11811,13 @@ func choose_spirit(spirit_id: String) -> String:
 		w["priorities"] = prios
 		_post("%s joins the shop and restocks the displays." % name)
 	else:
-		_post("%s joins the meadow." % name)
+		# A later spirit waits at the sanctuary until it is given a job in Spirits.
+		# Left on its default priorities it walks into the shop and stands on the
+		# counter post, inside whichever spirit already minds it.
+		w["job"] = "none"
+		w["role"] = "none"
+		w["label"] = "no job"
+		_post("%s joins the meadow and waits for a job." % name)
 	return "ok"
 
 func raise_level() -> int:

@@ -57,6 +57,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_company(session_script)
 	_storefront_outside(session_script)
 	_spirit_jobs(session_script)
+	_later_hires(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1652,6 +1653,33 @@ func _spirit_jobs(session_script) -> void:
 	back.load_from(path)
 	expect(back.job_of(back.get_worker(str(fox["id"]))) == "none" and back.job_of(back.get_worker(str(oni["id"]))) == "restock", "jobs survive a save")
 	expect(bool(back.set_spirit_job(str(fox["id"]), "shopkeep").get("ok", false)) and back.job_of(back.get_worker(str(fox["id"]))) == "shopkeep", "a spirit can be put back on the counter")
+
+# A third spirit used to walk into the shop and stand on the counter post,
+# inside the spirit already minding it.
+func _later_hires(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.shop_level = 30
+	for sid in ["oni", "kappa", "owl"]:
+		shop.raise_level()
+		shop.choose_spirit(sid)
+	var fox: Dictionary = shop.get_worker_by_spirit("kitsune")
+	var oni: Dictionary = shop.get_worker_by_spirit("oni")
+	var kappa: Dictionary = shop.get_worker_by_spirit("kappa")
+	var owl: Dictionary = shop.get_worker_by_spirit("owl")
+	expect(shop.job_of(oni) == "restock" and str(oni["area"]) == "shop", "the second spirit still joins the shop as the restocker")
+	expect(str(kappa["role"]) == "none" and shop.job_of(kappa) == "none" and str(kappa["area"]) == "meadow", "a third spirit joins the meadow with no job")
+	expect(str(owl["role"]) == "none" and str(owl["area"]) == "meadow", "so does a fourth")
+	for _i in 240:
+		shop.tick(0.5)
+	var post: Vector3 = shop._shop_post()
+	var crowd: Array = []
+	for w in shop.workers:
+		if str(w["id"]) != str(fox["id"]) and str(w["area"]) == "shop" and (w["pos"] as Vector3).distance_to(post) < 1.0:
+			crowd.append(str(w["name"]))
+	expect(crowd.is_empty(), "nobody else stands on the counter spirit's spot (%s)" % str(crowd))
+	expect(str(kappa["area"]) == "meadow" and str(owl["area"]) == "meadow" and shop.job_of(kappa) == "none" and shop.job_of(owl) == "none", "later spirits wait in the meadow until they get a job")
+	expect(bool(shop.set_spirit_job(str(kappa["id"]), "forage").get("ok", false)) and str(kappa["role"]) == "forage", "a waiting spirit takes a job from the list")
 
 func _storefront_outside(session_script) -> void:
 	var shop = session_script.new()

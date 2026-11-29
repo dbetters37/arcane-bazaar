@@ -16,7 +16,7 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 
 ### Play
 
-1. New game, and choose the first spirit. You start with 1000 gold. That spirit stands behind the counter, using their Shaman Impact model, and checks customers out. The other twenty-three stay locked until the shop levels up. A spirit you hire later appears at the sanctuary.
+1. New game, and choose the first spirit. You start with 1000 gold. That spirit stands behind the counter, using their Shaman Impact model, and checks customers out. The other twenty-three stay locked until the shop levels up. A spirit you hire later appears at the sanctuary and waits there with no job until you give them one in Spirits.
 2. The Door button opens the nearest door. The front door swings. The glowing door, set into the back wall of the shop, and the matching door in the meadow take you through. Press E when you are standing at one.
 3. Press B, pick Wood sigil, Sawmill, and Woodworking bench, and place them in the meadow. V switches between third-person and isometric. G toggles grid snap. R rotates the ghost. Click to place.
 4. The spirit harvests, the sawmill turns wood into planks, the bench turns planks into wooden charms, and restock carries charms to the shelf.
