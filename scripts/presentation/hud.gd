@@ -1662,7 +1662,7 @@ func _refresh_spirit_picker() -> void:
 	if session.owned.size() == 1:
 		spirit_blurb.text = "Your second spirit works in the shop and restocks the displays from boxes."
 	else:
-		spirit_blurb.text = "New spirits wait in the meadow. Give them a job in Spirits."
+		spirit_blurb.text = "New spirits join you in the meadow. You can change their job in the Ledger."
 	if pending > 1:
 		spirit_blurb.text += "  %d choices waiting." % pending
 	for child in spirit_grid.get_children():
@@ -4247,7 +4247,7 @@ func _pick_spirit(sid: String) -> void:
 	elif second:
 		toast("%s joins the shop and restocks the displays." % name)
 	else:
-		toast("%s joins you in the meadow. Give them a job in Spirits." % name)
+		toast("%s joins you in the meadow." % name)
 	spirit_sig = ""
 	_refresh_spirit_picker()
 
