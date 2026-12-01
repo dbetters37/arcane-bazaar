@@ -3491,15 +3491,8 @@ func _shop_service() -> bool:
 			return true
 	return false
 
-# The counter spirit stands within reach of anyone at the light switch, so in
-# the dark E would greet them every morning and never turn the light on.
-func _at_dark_switch() -> bool:
-	return session.view_area == "shop" and not bool(session.light_on) and player.global_position.distance_to(session.switch_pos) < 1.55
-
 func _spirit_interact() -> bool:
 	if edit_mode or session.carried_box != "" or session.view_area == "expedition":
-		return false
-	if _at_dark_switch():
 		return false
 	var sid: String = session.nearest_spirit()
 	if sid != "":

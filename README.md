@@ -16,7 +16,7 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 
 ### Play
 
-1. New game, and choose the first spirit. You start with 1000 gold. That spirit stands behind the counter, using their Shaman Impact model, and checks customers out. The other twenty-three stay locked until the shop levels up. A spirit you hire later appears at the sanctuary and waits there with no job until you give them one in Spirits.
+1. New game, and choose the first spirit. You start with 1000 gold. That spirit stands behind the counter, using their Shaman Impact model, and checks customers out. The other twenty-three stay locked until the shop levels up. A spirit you hire later appears at the sanctuary.
 2. The Door button opens the nearest door. The front door swings. The glowing door, set into the back wall of the shop, and the matching door in the meadow take you through. Press E when you are standing at one.
 3. Press B, pick Wood sigil, Sawmill, and Woodworking bench, and place them in the meadow. V switches between third-person and isometric. G toggles grid snap. R rotates the ghost. Click to place.
 4. The spirit harvests, the sawmill turns wood into planks, the bench turns planks into wooden charms, and restock carries charms to the shelf.
@@ -33,7 +33,7 @@ Order opens the supplier with three tabs. Restock buys a full box of twelve, at 
 
 A villager who finds a charm on the shelf walks to the register and pays. The sale shows on the right, and the gold counter goes up.
 
-Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 spirit moves, F switch spirit, X delete, Ctrl+Z undo, Ctrl+Y redo. The shaman runs at full tilt, and that run cycle keeps pace with the movement. A slower step uses the walk, and standing still is idle. On a phone the stick sits at the bottom left, and a press up to 20 percent higher than the pad is wide still starts it. The action buttons sit at the bottom right, a tap picks up a box, and dragging the view orbits the camera. Use, between Door and Dodge, is the E key for a finger: it sets an item on the summoning circle or lifts it back, sends a box from the deposit square, answers a customer, turns a shrine or a ring, and leaves the screen after a fight. In the dark, E or Use at the light switch turns the light on even with the counter spirit beside you; with the light on it greets the spirit first. Menu opens the pause menu on top of whatever panel is open.
+Keyboard: WASD move, Space jump, right mouse look, E interact, Q dodge, 1–3 spirit moves, F switch spirit, X delete, Ctrl+Z undo, Ctrl+Y redo. The shaman runs at full tilt, and that run cycle keeps pace with the movement. A slower step uses the walk, and standing still is idle. On a phone the stick sits at the bottom left, and a press up to 20 percent higher than the pad is wide still starts it. The action buttons sit at the bottom right, a tap picks up a box, and dragging the view orbits the camera. Use, between Door and Dodge, is the E key for a finger: it sets an item on the summoning circle or lifts it back, sends a box from the deposit square, answers a customer, turns a shrine or a ring, and leaves the screen after a fight. Menu opens the pause menu on top of whatever panel is open.
 
 ### Gathering in the otherworld
 
