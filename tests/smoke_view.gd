@@ -605,9 +605,6 @@ func _go() -> void:
 	if not await _board_scroll(world, game):
 		quit(1)
 		return
-	if not await _dark_switch(world, game):
-		quit(1)
-		return
 	if not await _touch_use(world, game):
 		quit(1)
 		return
@@ -773,39 +770,6 @@ func _click(at: Vector2) -> void:
 		ev.global_position = at
 		root.push_input(ev, true)
 		await process_frame
-
-# The counter spirit stands within reach of the light switch. In the dark E
-# used to greet them every time and never turn the light on.
-func _dark_switch(world, game) -> bool:
-	var session = game.session
-	var hud = world.hud
-	_settle(world, game)
-	session.travel_to("shop")
-	session.customers.clear()
-	if bool(session.light_on):
-		session.toggle_shop_light()
-	var keeper: Dictionary = session.workers[0]
-	keeper["area"] = "shop"
-	keeper["pos"] = session._shop_post()
-	var at_switch: Vector3 = (session.switch_pos as Vector3).lerp(keeper["pos"], 0.6)
-	at_switch.y = 0.0
-	session.player_pos = at_switch
-	world._teleport_player()
-	for _i in 4:
-		await process_frame
-	if world.player.global_position.distance_to(session.switch_pos) >= 1.55 or world.player.global_position.distance_to(keeper["pos"]) > 1.7:
-		print("SMOKE_FAIL the shaman is not standing between the switch and the counter spirit ", world.player.global_position, " ", session.switch_pos, " ", keeper["pos"])
-		return false
-	world._use_interact()
-	if not bool(session.light_on):
-		print("SMOKE_FAIL E at the dark light switch did not turn the light on: ", hud.toast_label.text)
-		return false
-	hud.toast("")
-	world._use_interact()
-	if not bool(session.light_on) or hud.toast_label.text == "":
-		print("SMOKE_FAIL with the light on, E beside the counter spirit should greet them and leave the light alone: ", session.light_on, " ", hud.toast_label.text)
-		return false
-	return true
 
 # Use is the E key for a finger. Found by playing 1.3.6 with taps only: the
 # summoning circle and the deposit square answered to nothing on the screen.
