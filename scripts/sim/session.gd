@@ -23,11 +23,15 @@ var rng := RandomNumberGenerator.new()
 var pieces: Array = []
 var sigils: Array = []
 var plants: Array = []
-# The spirit world behind the otherworld door is one of the approved worlds in
-# data/spirit_worlds.json, picked at new game and kept with the save. With no
-# approved worlds the old fixed meadow layout is used.
+# The spirit world behind the otherworld door is made of the approved worlds
+# in data/spirit_worlds.json, laid side by side like tiles. The first one is
+# home: it holds the door, the chest and the sanctuary. Walking off any edge
+# of a world walks into the next one, so the spirit world seems endless.
+# world_tile is which tile the shaman is in; home is (0, 0). With no approved
+# worlds the old fixed meadow layout is used.
 var spirit_world_id := ""
 var spirit_worlds: Dictionary = {}
+var world_tile := Vector2i.ZERO
 var kitchen_built := false
 var craft_built := false
 var craft_hints := {}
@@ -294,6 +298,7 @@ func _reset() -> void:
 	sigils.clear()
 	plants.clear()
 	spirit_world_id = ""
+	world_tile = Vector2i.ZERO
 	kitchen_built = false
 	craft_built = false
 	cook_hints.clear()
@@ -5330,10 +5335,9 @@ func _pick_spirit_world() -> String:
 	var worlds := approved_worlds()
 	if worlds.is_empty():
 		return ""
-	var pick: Dictionary = worlds[randi() % worlds.size()]
-	return str(pick.get("id", ""))
+	return str(worlds[0].get("id", ""))
 
-# The world this save plays in, or {} for the old fixed meadow.
+# The home world, with the door and the sanctuary, or {} for the old meadow.
 func spirit_world() -> Dictionary:
 	if spirit_world_id == "":
 		return {}
@@ -5341,6 +5345,50 @@ func spirit_world() -> Dictionary:
 		if str(w.get("id", "")) == spirit_world_id:
 			return w
 	return {}
+
+func world_span() -> float:
+	return float(spirit_worlds.get("half", 36.0)) * 2.0
+
+# Which world lies at a tile. Home is at (0, 0). The others repeat in a 4 by 3
+# pattern, so with 12 or more approved worlds any tile's eight neighbors are
+# all different worlds.
+func world_at(tile: Vector2i) -> Dictionary:
+	var worlds := approved_worlds()
+	if worlds.is_empty():
+		return {}
+	if tile == Vector2i.ZERO:
+		return spirit_world()
+	var idx := posmod(tile.x, 4) + 4 * posmod(tile.y, 3)
+	var home_idx := 0
+	for i in worlds.size():
+		if str(worlds[i].get("id", "")) == spirit_world_id:
+			home_idx = i
+	return worlds[(home_idx + idx) % worlds.size()]
+
+func current_world_id() -> String:
+	return str(world_at(world_tile).get("id", spirit_world_id))
+
+func in_home_world() -> bool:
+	return world_tile == Vector2i.ZERO
+
+# The shaman walked off an edge into the next world. Their spot moves to the
+# matching edge of the new tile.
+func cross_world(step: Vector2i) -> void:
+	if spirit_world().is_empty() or step == Vector2i.ZERO:
+		return
+	world_tile += step
+	player_pos -= Vector3(float(step.x), 0.0, float(step.y)) * world_span()
+	if carried_box != "":
+		var box := get_delivery(carried_box)
+		if not box.is_empty():
+			box["pos"] = player_pos + Vector3(0.55, 0.9, 0.15)
+
+# The Leave button: back through the otherworld door from anywhere in the
+# spirit world.
+func leave_spirit_world() -> String:
+	if view_area != "meadow":
+		return "not in the spirit world"
+	return travel_to("shop")
 
 # Which chunk of the spirit world a spot is in, as Vector2i(cx, cz).
 func spirit_chunk_of(at: Vector3) -> Vector2i:
@@ -5358,6 +5406,7 @@ func _seed_plants() -> void:
 			var kind := str(node.get("kind", ""))
 			if content.get("plants", {}).has(kind):
 				_add_plant(kind, int(node.get("v", 0)), Vector3(float(node["x"]), 0, float(node["z"])))
+		_seed_far_worlds()
 		return
 	var specs: Dictionary = content.get("plants", {})
 	var small: Array = []
@@ -5385,6 +5434,43 @@ func _seed_plants() -> void:
 		var ring := 19.5 + float(j % 2) * 1.5
 		_add_plant(str(tall[j][0]), int(tall[j][1]), Vector3(cos(ang) * ring, 0, sin(ang) * ring))
 
+# Every other approved world's trees, ore and plants, kept apart by world id.
+# Only the home world's plants are worked by spirits.
+func _seed_far_worlds() -> void:
+	var have := {}
+	for plant in plants:
+		have[str(plant["id"])] = true
+	for world in approved_worlds():
+		var wid := str(world.get("id", ""))
+		if wid == spirit_world_id:
+			continue
+		for node in world.get("nodes", []):
+			var kind := str(node.get("kind", ""))
+			if not content.get("plants", {}).has(kind):
+				continue
+			var id := "plant_%s_%s_%d" % [wid, kind, int(node.get("v", 0))]
+			if have.has(id):
+				continue
+			var spec: Dictionary = content["plants"][kind]
+			plants.append({
+				"id": id,
+				"kind": kind,
+				"item": str(spec["item"]),
+				"name": str(spec["name"]),
+				"area": "meadow",
+				"world": wid,
+				"pos": Vector3(float(node["x"]), 0, float(node["z"])),
+				"amount": int(spec["max"]),
+				"max": int(spec["max"]),
+				"regen": float(spec["regen"]),
+				"regen_t": 0.0,
+				"reserved_by": "",
+				"variant": int(node.get("v", 0)),
+			})
+
+func plant_world(plant: Dictionary) -> String:
+	return str(plant.get("world", spirit_world_id))
+
 func _add_plant(kind: String, variant: int, pos: Vector3) -> void:
 	var spec: Dictionary = content["plants"][kind]
 	for _try in 4:
@@ -5403,6 +5489,7 @@ func _add_plant(kind: String, variant: int, pos: Vector3) -> void:
 		"item": item,
 		"name": str(spec["name"]),
 		"area": "meadow",
+		"world": spirit_world_id,
 		"pos": pos,
 		"amount": int(spec["max"]),
 		"max": int(spec["max"]),
@@ -5440,7 +5527,7 @@ const HAND_REACH := 2.8
 # are empty, so a trip ends with a box to stock on a shelf or put in a chest.
 func player_harvest(plant_id: String) -> Dictionary:
 	var plant := get_plant(plant_id)
-	if plant.is_empty() or view_area != str(plant.get("area", "meadow")):
+	if plant.is_empty() or view_area != str(plant.get("area", "meadow")) or (not spirit_world().is_empty() and plant_world(plant) != current_world_id()):
 		return {"ok": false, "error": "Nothing to harvest there."}
 	var at: Vector3 = plant["pos"]
 	if Vector2(player_pos.x, player_pos.z).distance_to(Vector2(at.x, at.z)) > HAND_REACH:
@@ -5607,6 +5694,8 @@ func _forage_plant(w: Dictionary, item: String) -> Dictionary:
 	var from: Vector3 = w["pos"] if str(w["area"]) == "meadow" else meadow_gate
 	for plant in plants:
 		if str(plant["item"]) != item or int(plant["amount"]) <= 0:
+			continue
+		if plant_world(plant) != spirit_world_id:
 			continue
 		var holder := str(plant.get("reserved_by", ""))
 		if holder != "" and holder != str(w["id"]):
@@ -12214,6 +12303,7 @@ func to_dict() -> Dictionary:
 		"shop_gate": _v3_to(shop_gate),
 		"meadow_gate": _v3_to(meadow_gate),
 		"spirit_world": spirit_world_id,
+		"world_tile": [world_tile.x, world_tile.y],
 	}
 
 func _extra_items() -> Dictionary:
@@ -12379,6 +12469,8 @@ func _apply_save(data: Dictionary) -> void:
 				plant["regen_t"] = float(was.get("regen_t", 0.0))
 	else:
 		_grow_new_plants()
+	if not spirit_world().is_empty():
+		_seed_far_worlds()
 	for row in data.get("workers", []):
 		var w: Dictionary = row.duplicate(true)
 		w["pos"] = _v3(row["pos"])
@@ -12468,6 +12560,8 @@ func _apply_save(data: Dictionary) -> void:
 	markups = data.get("markups", {})
 	perks = data.get("perks", {})
 	view_area = str(data.get("view_area", "shop"))
+	var tile: Array = data.get("world_tile", [0, 0])
+	world_tile = Vector2i(int(tile[0]), int(tile[1])) if view_area == "meadow" and tile.size() == 2 and not spirit_world().is_empty() else Vector2i.ZERO
 	player_pos = _v3(data.get("player_pos", {"x": 0, "y": 0, "z": 0}))
 	player_floor = int(data.get("player_floor", 0))
 	camera_mode = str(data.get("camera_mode", "third"))
@@ -12605,6 +12699,7 @@ func travel_to(area: String) -> String:
 		if not regions_state.has(area) or not bool(regions_state[area].get("unlocked", false)):
 			return "locked"
 	view_area = area
+	world_tile = Vector2i.ZERO
 	if area == "shop":
 		player_pos = Vector3(0, 0, 0)
 	elif area == "meadow":

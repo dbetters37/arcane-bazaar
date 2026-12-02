@@ -1707,32 +1707,68 @@ func _candidate_worlds() -> Dictionary:
 	var f := FileAccess.open("res://tools/spirit_worlds/candidates.json", FileAccess.READ)
 	return JSON.parse_string(f.get_as_text()) if f != null else {}
 
-# The spirit world comes from an approved generated world: its trees, ore and
-# plants, two by two chunks, with the door, chest and circle kept clear.
+# The spirit world is the approved worlds laid out as tiles. Home holds the
+# door, chest and circle; walking off an edge enters the next world.
 func _spirit_world(session_script) -> void:
 	var shop = session_script.new()
 	shop.spirit_worlds = _candidate_worlds()
 	expect(shop.approved_worlds().size() >= 4, "candidate worlds load (%d)" % shop.approved_worlds().size())
 	shop.new_game("kitsune")
-	var world: Dictionary = shop.spirit_world()
-	expect(not world.is_empty(), "a new game picks one of the approved worlds")
-	expect(shop.plants.size() == world["nodes"].size(), "every harvest spot in the world becomes a plant (%d of %d)" % [shop.plants.size(), world["nodes"].size()])
+	var home: Dictionary = shop.spirit_world()
+	expect(not home.is_empty() and str(home["id"]) == str(shop.approved_worlds()[0]["id"]), "home is the first approved world, every new game")
+	var homes := 0
 	var timber := 0
 	var iron := 0
 	var near_gate := 99.0
+	var worlds_seen := {}
 	for plant in shop.plants:
+		worlds_seen[shop.plant_world(plant)] = true
+		if shop.plant_world(plant) != str(home["id"]):
+			continue
+		homes += 1
 		timber += int(str(plant["kind"]) == "timber")
 		iron += int(str(plant["kind"]) == "iron_vein")
 		near_gate = minf(near_gate, Vector2(plant["pos"].x, plant["pos"].z).length())
-		var c: Vector2i = shop.spirit_chunk_of(plant["pos"])
-		expect(c.x >= 0 and c.x < 2 and c.y >= 0 and c.y < 2, "%s sits in one of the 2x2 chunks" % plant["id"])
-	expect(timber >= 8 and iron >= 5, "there are trees to chop and iron to mine (%d trees, %d veins)" % [timber, iron])
+	expect(homes == home["nodes"].size(), "every harvest spot in the home world becomes a plant (%d of %d)" % [homes, home["nodes"].size()])
+	expect(worlds_seen.size() == shop.approved_worlds().size(), "every approved world has its plants (%d worlds)" % worlds_seen.size())
+	expect(timber >= 8 and iron >= 5, "there are trees to chop and iron to mine at home (%d trees, %d veins)" % [timber, iron])
 	expect(near_gate > 5.0, "the plaza at the shop door stays clear (%.1f m)" % near_gate)
+	# Neighbors are all different worlds, and home is only at (0, 0).
+	var around := {}
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			around[str(shop.world_at(Vector2i(5 + dx, -2 + dy))["id"])] = true
+	expect(around.size() == 9, "any tile's eight neighbors are different worlds (%d)" % around.size())
+	expect(shop.world_at(Vector2i(1, 0)) != home and shop.world_at(Vector2i(0, 1)) != home, "the worlds next to home are other worlds")
+	# Walk east off the edge.
+	shop.travel_to("meadow")
+	shop.player_pos = Vector3(36.5, 0, 3)
+	shop.cross_world(Vector2i(1, 0))
+	expect(shop.world_tile == Vector2i(1, 0) and absf(shop.player_pos.x + 35.5) < 0.01 and not shop.in_home_world(), "crossing the east edge lands on the west edge of the next world (%s)" % str(shop.player_pos))
+	var there: Dictionary = {}
+	var homeside: Dictionary = {}
+	for plant in shop.plants:
+		if there.is_empty() and shop.plant_world(plant) == shop.current_world_id():
+			there = plant
+		if homeside.is_empty() and shop.plant_world(plant) == str(home["id"]):
+			homeside = plant
+	shop.player_pos = (there["pos"] as Vector3) + Vector3(1, 0, 0)
+	expect(bool(shop.player_harvest(str(there["id"])).get("ok", false)), "you harvest the world you are standing in")
+	shop.drop_carried(shop.player_pos)
+	shop.carried_box = ""
+	shop.player_pos = (homeside["pos"] as Vector3) + Vector3(1, 0, 0)
+	expect(not bool(shop.player_harvest(str(homeside["id"])).get("ok", false)), "a plant at the same spot in home is not in reach from another world")
 	var saved: Dictionary = shop.to_dict()
 	var again = session_script.new()
 	again.spirit_worlds = shop.spirit_worlds
 	again._apply_save(JSON.parse_string(JSON.stringify(saved)))
-	expect(again.spirit_world_id == shop.spirit_world_id and again.plants.size() == shop.plants.size(), "a save keeps its spirit world")
+	expect(again.world_tile == Vector2i(1, 0) and again.plants.size() == shop.plants.size(), "a save keeps which world you are in")
+	expect(shop.leave_spirit_world() == "ok" and shop.view_area == "shop" and shop.world_tile == Vector2i.ZERO, "Leave goes back to the shop from any world")
+	# Spirits only gather at home.
+	var helper: Dictionary = shop.workers[0]
+	helper["area"] = "meadow"
+	var found: Dictionary = shop._forage_plant(helper, "wood")
+	expect(not found.is_empty() and shop.plant_world(found) == str(home["id"]), "spirits gather in the home world")
 	var bare = session_script.new()
 	bare.spirit_worlds = {}
 	bare.new_game("kitsune")

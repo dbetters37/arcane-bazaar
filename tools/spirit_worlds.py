@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Generate candidate spirit worlds, and move approved ones into the game.
 
-A spirit world is the area behind the shop's otherworld door: 2 x 2 chunks,
-each CHUNK meters square. The shop door, the chest, the sanctuary with its
-summoning circle and the research desk always stand in the same places near
-the middle. Everything else is generated from a seed: the ground's hills and
-colors, the harvestable trees, ore, stone, herbs and flowers, and the
-greenery around them.
+A spirit world is 2 x 2 chunks, each CHUNK meters square. The approved
+worlds are laid side by side like tiles behind the shop's otherworld door, and
+walking off one world's edge walks into the next, so the spirit world seems
+endless. The first approved world is home: the shop door, the chest, the
+sanctuary with its summoning circle and the research desk stand in its middle,
+so every world keeps that clearing free. Everything else is generated from a
+seed: the ground colors, the harvestable trees, ore, stone, herbs and flowers,
+and the greenery and big trees around them.
 
     python3 tools/spirit_worlds.py generate --count 12 --first-seed 1
         writes tools/spirit_worlds/candidates.json for the approval page
@@ -15,8 +17,8 @@ greenery around them.
         copies those seeds from the candidates into data/spirit_worlds.json,
         which is what the game loads
 
-The game picks one approved world for each new game. The same seed always
-gives the same world, so a seed is enough to talk about one.
+The same seed always gives the same world, so a seed is enough to talk about
+one.
 """
 
 from __future__ import annotations
@@ -36,7 +38,9 @@ CHUNK = 36.0
 CHUNKS_X = 2
 CHUNKS_Z = 2
 HALF = CHUNK * CHUNKS_X / 2.0  # the world spans -HALF..HALF on both axes
-# The ground is level out to here and rises into hills toward the rim.
+# Harvest spots stay this far inside the edge, so none sits on a seam.
+INNER = HALF - 2.0
+# Kept for older readers of the file header; the edges no longer rise.
 FLAT = 26.0
 EDGE = 33.0
 
@@ -154,7 +158,7 @@ def generate(seed: int) -> dict:
     counts: dict[str, int] = {}
 
     def add(kind: str, cx: int, cz: int) -> bool:
-        spot = place(rng, taken, cx, cz, NODE_GAP if kind != "timber" else 3.4, FLAT - 1.0)
+        spot = place(rng, taken, cx, cz, NODE_GAP if kind != "timber" else 3.4, INNER)
         if spot is None:
             return False
         taken.append(spot)
@@ -183,7 +187,7 @@ def generate(seed: int) -> dict:
     for chunk in chunks:
         sprites = BIOMES[chunk["biome"]][2]
         for _ in range(DECOR_PER_CHUNK):
-            spot = place(rng, taken, chunk["cx"], chunk["cz"], 1.2, EDGE)
+            spot = place(rng, taken, chunk["cx"], chunk["cz"], 1.2, HALF - 0.5)
             if spot is None:
                 continue
             taken.append(spot)
@@ -194,8 +198,7 @@ def generate(seed: int) -> dict:
             for _try in range(30):
                 x = rng.uniform(x0, x0 + CHUNK)
                 z = rng.uniform(z0, z0 + CHUNK)
-                edge = max(abs(x), abs(z))
-                if FLAT + 1.5 < edge < HALF - 1.0:
+                if math.hypot(x, z) > 14.0 and not any(math.hypot(x - tx, z - tz) < 3.0 for tx, tz in taken):
                     world["decor"].append({"tree": rng.randrange(6), "x": round(x, 2), "z": round(z, 2), "h": round(rng.uniform(5.5, 8.5), 2)})
                     break
     world["counts"] = dict(sorted(counts.items()))
@@ -211,8 +214,8 @@ def check(world: dict) -> list[str]:
     for node in world["nodes"]:
         if reserved(node["x"], node["z"]):
             problems.append("%s on a reserved spot" % node["kind"])
-        if max(abs(node["x"]), abs(node["z"])) > FLAT:
-            problems.append("%s up in the hills" % node["kind"])
+        if max(abs(node["x"]), abs(node["z"])) > INNER:
+            problems.append("%s on the edge" % node["kind"])
     return problems
 
 

@@ -419,9 +419,14 @@ func _go() -> void:
 	var painted := 0
 	var timbered := 0
 	var rocky := 0
+	var home_plants := 0
 	for plant in game.session.plants:
-		var node: Node3D = meadow.get_node_or_null("plant_" + str(plant["id"]))
-		if node == null:
+		if game.session.plant_world(plant) != game.session.current_world_id():
+			continue
+		home_plants += 1
+		# In a generated spirit world the plants live under their chunk.
+		var node: Node3D = world.plant_nodes.get(str(plant["id"]), null)
+		if node == null or not is_instance_valid(node):
 			continue
 		grown += 1
 		var art: Node = node.get_node_or_null("art")
@@ -431,8 +436,8 @@ func _go() -> void:
 			timbered += 1
 		elif art != null and art.get_child_count() >= 4:
 			rocky += 1
-	if game.session.plants.size() < 30 or grown != game.session.plants.size() or painted + timbered + rocky != grown or timbered < 4 or rocky < 6:
-		print("SMOKE_FAIL otherworld vegetation ", grown, "/", game.session.plants.size(), " sprites ", painted, " trees ", timbered, " rocks ", rocky)
+	if home_plants < 30 or grown != home_plants or painted + timbered + rocky != grown or timbered < 4 or rocky < 6:
+		print("SMOKE_FAIL otherworld vegetation ", grown, "/", home_plants, " sprites ", painted, " trees ", timbered, " rocks ", rocky)
 		quit(1)
 		return
 	game.session.shop_level = 30

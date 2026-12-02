@@ -24,27 +24,62 @@ func _go() -> void:
 	for _i in 5:
 		await process_frame
 	s.travel_to("meadow")
-	# Stand deep in one corner chunk: only that chunk should exist.
-	s.player_pos = Vector3(28, 0, 28)
+	# Stand deep in one corner chunk of home: only that chunk is built.
+	s.player_pos = Vector3(24, 0, 24)
 	w._teleport_player()
 	await create_timer(0.6).timeout
 	var keys: Array = w.spirit_chunks.keys()
-	if keys != ["1,1"]:
-		return _fail("in the far corner only its own chunk is built, not %s" % str(keys))
+	keys.sort()
+	if keys != ["0,0,1,1", "0,1,1,0", "1,0,0,1"]:
+		return _fail("in a corner only that chunk and the two across the seams are built, not %s" % str(keys))
 	for plant in s.plants:
-		var c: Vector2i = s.spirit_chunk_of(plant["pos"])
-		var built: bool = w.plant_nodes.has(str(plant["id"]))
-		if built != (c == Vector2i(1, 1)):
-			return _fail("%s in chunk %s is %s" % [plant["id"], str(c), "built" if built else "missing"])
-	if w.areas["meadow"].get_node_or_null("chunk_1_1/ground_body") == null:
+		var here: bool = s.plant_world(plant) == s.spirit_world_id and s.spirit_chunk_of(plant["pos"]) == Vector2i(1, 1)
+		if w.plant_nodes.has(str(plant["id"])) != here:
+			return _fail("%s is %s" % [plant["id"], "built" if w.plant_nodes.has(str(plant["id"])) else "missing"])
+	if w.areas["meadow"].get_node_or_null("chunk_0_0_1_1/ground_body") == null:
 		return _fail("the chunk has no ground to stand on")
-	# Walk to the door: the chunks around it come back, the corner one stays
-	# until the shaman is far enough away.
+	# Near the east edge the next world's chunk is built beside it.
+	s.player_pos = Vector3(30, 0, 18)
+	w._teleport_player()
+	await create_timer(0.6).timeout
+	if not w.spirit_chunks.has("1,0,0,1"):
+		return _fail("near the east edge the next world's chunk is built: %s" % str(w.spirit_chunks.keys()))
+	var seam_a: float = w._spirit_height_g(36.0, 18.0)
+	var next_chunk: Node3D = w.spirit_chunks["1,0,0,1"]
+	if absf(next_chunk.position.x - 72.0) > 0.01:
+		return _fail("the next world's chunk sits one world over, at %s" % str(next_chunk.position))
+	# Walk across: the tile changes, the shaman lands on the west edge.
+	var furniture: int = 0
+	for child in w.areas["meadow"].get_children():
+		if str(child.name).begins_with("piece_"):
+			furniture += 1
+	if furniture == 0:
+		return _fail("home has its door and chest")
+	w.player.global_position = Vector3(36.4, w._spirit_height(36.4, 18.0) + 0.05, 18.0)
+	w._cross_edges(w.player.global_position)
+	await create_timer(0.6).timeout
+	if s.world_tile != Vector2i(1, 0) or absf(w.player.global_position.x + 35.6) > 0.05:
+		return _fail("crossing east enters the next world: tile %s at %s" % [str(s.world_tile), str(w.player.global_position)])
+	if absf(next_chunk.position.x) > 0.01 or absf(w._spirit_height(-36.0, 18.0) - seam_a) > 0.001:
+		return _fail("after crossing the ground and chunks line up (%s)" % str(next_chunk.position))
+	for _i in 4:
+		await process_frame
+	for child in w.areas["meadow"].get_children():
+		if str(child.name).begins_with("piece_"):
+			return _fail("home's %s shows up in another world" % child.name)
+	if not w.hud.leave_button.visible:
+		return _fail("the Leave button shows in the spirit world")
+	w.leave_spirit_world()
+	await process_frame
+	if s.view_area != "shop" or s.world_tile != Vector2i.ZERO:
+		return _fail("Leave goes back to the shop")
+	w.hud.refresh()
+	if w.hud.leave_button.visible:
+		return _fail("Leave hides in the shop")
+	s.travel_to("meadow")
 	s.player_pos = Vector3(1, 0, 1)
 	w._teleport_player()
 	await create_timer(0.6).timeout
-	if w.spirit_chunks.size() != 4:
-		return _fail("at the door all four chunks touch the plaza, got %s" % str(w.spirit_chunks.keys()))
 	# Chop a tree with Use.
 	var tree: Dictionary = {}
 	for plant in s.plants:

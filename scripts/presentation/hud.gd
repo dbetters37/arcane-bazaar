@@ -35,6 +35,7 @@ var edit_button: Button
 var rotate_button: Button
 var edit_confirm: Panel
 var level_button: Button
+var leave_button: Button
 var camera_button: Button
 var shelf_numbers: Control
 var shelf_number_id := ""
@@ -126,6 +127,7 @@ func setup(owner) -> void:
 	_bar()
 	_clock()
 	_level_button()
+	_leave_button()
 	_alerts()
 	_notebook()
 	_catalog()
@@ -250,6 +252,24 @@ func _clock() -> void:
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	camera_button.add_child(icon)
 	add_child(camera_button)
+
+# Leave sits above Level while the shaman is anywhere in the spirit world,
+# however far from the door, and goes straight back to the shop.
+func _leave_button() -> void:
+	leave_button = Button.new()
+	leave_button.name = "LeaveButton"
+	leave_button.text = "Leave"
+	leave_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	leave_button.offset_left = -132
+	leave_button.offset_top = -10
+	leave_button.offset_right = -16
+	leave_button.offset_bottom = 46
+	leave_button.custom_minimum_size = Vector2(116, 56)
+	leave_button.visible = false
+	leave_button.pressed.connect(func() -> void:
+		world.leave_spirit_world()
+	)
+	add_child(leave_button)
 
 func _level_button() -> void:
 	level_button = Button.new()
@@ -2763,6 +2783,7 @@ func _area_name(area: String) -> String:
 	return str(session.content.get("regions", {}).get(area, {}).get("name", area.capitalize()))
 
 func refresh() -> void:
+	leave_button.visible = str(session.view_area) == "meadow" and not bool(session.combat.get("active", false)) and not world.edit_mode
 	bar.text = "v%s   Gold %d   Lv %d  xp %d/%d   Rep %d   %s" % [
 		ProjectSettings.get_setting("application/config/version"),
 		session.ledger.gold,
