@@ -1662,7 +1662,7 @@ func _refresh_spirit_picker() -> void:
 	if session.owned.size() == 1:
 		spirit_blurb.text = "Your second spirit works in the shop and restocks the displays from boxes."
 	else:
-		spirit_blurb.text = "New spirits join you in the meadow. You can change their job in the Ledger."
+		spirit_blurb.text = "New spirits join you in the spirit world. You can change their job in the Ledger."
 	if pending > 1:
 		spirit_blurb.text += "  %d choices waiting." % pending
 	for child in spirit_grid.get_children():
@@ -2791,6 +2791,8 @@ func refresh() -> void:
 			lines.append("Use (E) sends this from the deposit square.")
 		elif str(carried.get("kind")) == "stock" and world.near_chest:
 			lines.append("Tap the chest to store this box.")
+		elif str(carried.get("kind")) == "stock" and session.view_area == "meadow":
+			lines.append("%d/12 in the box. Keep going, or take it back through the door and stock a shelf." % int(carried.get("qty", 0)))
 		elif str(carried.get("kind")) == "stock":
 			lines.append("Tap a shelf, then a number to stock it. Use (E) sets the box down.")
 		else:
@@ -3839,7 +3841,7 @@ func _refresh_map() -> void:
 	map_panel.add_child(box)
 	box.add_child(_caption("Regions"))
 	box.add_child(_small("Shop", func() -> void: toast_text(session.travel_to("shop"))))
-	box.add_child(_small("Meadow door", func() -> void: toast_text(session.travel_to("meadow"))))
+	box.add_child(_small("Spirit world door", func() -> void: toast_text(session.travel_to("meadow"))))
 	for id in ["meadow", "forest", "crystal", "ember", "grove"]:
 		var reg: Dictionary = session.content["regions"][id]
 		var open := bool(session.regions_state.get(id, {}).get("unlocked", false))
@@ -3966,7 +3968,7 @@ func _paint_catalog_tabs() -> void:
 	elif catalog_tab == "shelves":
 		catalog_blurb.text = "Display. These hold goods, and stock sits on the boards."
 	elif catalog_tab == "farming":
-		catalog_blurb.text = "Farming. Carry the box through the otherworld door and set it down in the meadow."
+		catalog_blurb.text = "Farming. Carry the box through the otherworld door and set it down in the spirit world."
 	elif catalog_tab == "seeds":
 		catalog_blurb.text = "Seeds go in the seed tin, one per plot square. Tend crops daily." + _next_unlock_text("seeds")
 	else:
@@ -4247,7 +4249,7 @@ func _pick_spirit(sid: String) -> void:
 	elif second:
 		toast("%s joins the shop and restocks the displays." % name)
 	else:
-		toast("%s joins you in the meadow." % name)
+		toast("%s joins you in the spirit world." % name)
 	spirit_sig = ""
 	_refresh_spirit_picker()
 

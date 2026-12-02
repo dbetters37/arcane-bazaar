@@ -2241,7 +2241,7 @@ func _farming(session_script) -> void:
 	var kinds: Array = shop.farm_kinds()
 	expect(kinds.has("crop_plot_small") and kinds.has("crop_plot_medium") and kinds.has("crop_plot_large") and kinds.has("compost_bin") and kinds.has("fence") and kinds.has("scarecrow"), "the Farming tab sells plots in three sizes, a compost bin and outdoor fittings (%s)" % str(kinds))
 	var inside: Dictionary = shop.place_piece("crop_plot_small", "shop", Vector3(3, 0, 1))
-	expect(not bool(inside["ok"]) and str(inside["error"]).contains("meadow"), "a crop plot can't go inside the shop")
+	expect(not bool(inside["ok"]) and str(inside["error"]).contains("spirit world"), "a crop plot can't go inside the shop")
 	var spots: Array = []
 	for x in [-6, -3, 0, 3, 6]:
 		for z in [-6, -3, 3, 6]:

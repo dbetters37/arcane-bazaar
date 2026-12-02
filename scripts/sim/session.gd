@@ -423,7 +423,7 @@ func _build_starter() -> void:
 	_spawn("sign", "shop", STREET_SIGN, 0, 0, true)
 	_perch_registers()
 	var store := _spawn("storage", "meadow", Vector3(2, 0, 4), 0, 0, true)
-	store["label"] = "Meadow stores"
+	store["label"] = "Spirit world chest"
 	var sanc := _spawn("sanctuary", "meadow", Vector3(-10, 0, -8), 0, 0, true)
 	sanctuary_id = str(sanc["id"])
 	_ensure_deposit()
@@ -581,7 +581,7 @@ func place_piece(kind: String, area: String, pos: Vector3, rot: int = 0, floor: 
 	var areas: Array = spec.get("areas", [])
 	if not areas.has(area):
 		if bool(spec.get("farm", false)):
-			return {"ok": false, "error": "%s goes outside. Carry it through the otherworld door into the meadow." % str(spec["name"])}
+			return {"ok": false, "error": "%s goes outside. Carry it through the otherworld door into the spirit world." % str(spec["name"])}
 		return {"ok": false, "error": "wrong area"}
 	if not _in_bounds(area, pos):
 		return {"ok": false, "error": "outside territory"}
@@ -619,7 +619,7 @@ func delete_piece(id: String, refund_ratio: float = 0.5) -> Dictionary:
 	if piece.is_empty():
 		return {"ok": false, "error": "missing"}
 	if str(piece["kind"]) == "impossible_door":
-		return {"ok": false, "error": "the meadow door can only be moved"}
+		return {"ok": false, "error": "the spirit world door can only be moved"}
 	if str(piece["kind"]) == "sanctuary" and _count_kind("sanctuary") <= 1:
 		return {"ok": false, "error": "the sanctuary stays"}
 	if str(piece["kind"]) == "deposit" and _count_kind("deposit") <= 1:
@@ -1463,9 +1463,9 @@ const JOB_MENU := [
 	{"id": "forage", "name": "Gatherer", "hint": "Gathers ingredients through the otherworld door."},
 	{"id": "cook", "name": "Cook", "hint": "Cooks what is on the prep counter and boxes it."},
 	{"id": "maker", "name": "Workshop", "hint": "Crafts at the crafting table from the bench and boxes it."},
-	{"id": "farm", "name": "Farmer", "hint": "Tends the crop plots in the meadow every day so they grow, and plants, fertilizes and harvests them."},
-	{"id": "harvest", "name": "Harvester", "hint": "Harvests wood and herbs in the meadow."},
-	{"id": "mine", "name": "Miner", "hint": "Mines stone and ore in the meadow."},
+	{"id": "farm", "name": "Farmer", "hint": "Tends the crop plots in the spirit world every day so they grow, and plants, fertilizes and harvests them."},
+	{"id": "harvest", "name": "Harvester", "hint": "Harvests wood and herbs in the spirit world."},
+	{"id": "mine", "name": "Miner", "hint": "Mines stone and ore in the spirit world."},
 	{"id": "haul", "name": "Hauler", "hint": "Brings ingredients to the prep counter and the craft bench."},
 	{"id": "craft", "name": "Crafter", "hint": "Works the crafting stations."},
 	{"id": "research", "name": "Researcher", "hint": "Studies at the research desk."},
@@ -11922,7 +11922,7 @@ func choose_spirit(spirit_id: String) -> String:
 		w["priorities"] = prios
 		_post("%s joins the shop and restocks the displays." % name)
 	else:
-		_post("%s joins the meadow." % name)
+		_post("%s joins the spirit world." % name)
 	return "ok"
 
 func raise_level() -> int:

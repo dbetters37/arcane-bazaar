@@ -17,7 +17,7 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 ### Play
 
 1. New game, and choose the first spirit. You start with no gold, so the first money comes from the spirit world behind the glowing door: chop trees for wood and mine iron veins for ore. Tap a tree or a vein, or stand beside it and press E, Use or Attack, and each swing puts one into a box in your hands, up to 12. A chopped-out tree or vein grows back. Carry the box back and stock a shelf with it; villagers and adventurers buy wood and iron ore. Wood and ore also go into a chest, and the stove and the workshop turn them, with herbs and flowers, into potions, blades, charms and the other goods. That spirit stands behind the counter, using their Shaman Impact model, and checks customers out. The other twenty-three stay locked until the shop levels up. A spirit you hire later appears at the sanctuary.
-2. The Door button opens the nearest door. The front door swings. The glowing door, set into the back wall of the shop, and the matching door in the meadow take you through. Press E when you are standing at one.
+2. The Door button opens the nearest door. The front door swings. The glowing door, set into the back wall of the shop, and the matching door in the spirit world take you through. Press E when you are standing at one.
 3. Press B, pick Wood sigil, Sawmill, and Woodworking bench, and place them in the meadow. V switches between third-person and isometric. G toggles grid snap. R rotates the ghost. Click to place.
 4. The spirit harvests, the sawmill turns wood into planks, the bench turns planks into wooden charms, and restock carries charms to the shelf.
 5. Tab opens the ledger: stock, spirit jobs, product designs, research, contracts, and prices.
