@@ -35,6 +35,7 @@ var edit_button: Button
 var rotate_button: Button
 var edit_confirm: Panel
 var level_button: Button
+var leave_button: Button
 var camera_button: Button
 var shelf_numbers: Control
 var shelf_number_id := ""
@@ -126,6 +127,7 @@ func setup(owner) -> void:
 	_bar()
 	_clock()
 	_level_button()
+	_leave_button()
 	_alerts()
 	_notebook()
 	_catalog()
@@ -250,6 +252,24 @@ func _clock() -> void:
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	camera_button.add_child(icon)
 	add_child(camera_button)
+
+# Leave sits above Level while the shaman is anywhere in the spirit world,
+# however far from the door, and goes straight back to the shop.
+func _leave_button() -> void:
+	leave_button = Button.new()
+	leave_button.name = "LeaveButton"
+	leave_button.text = "Leave"
+	leave_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	leave_button.offset_left = -132
+	leave_button.offset_top = -10
+	leave_button.offset_right = -16
+	leave_button.offset_bottom = 46
+	leave_button.custom_minimum_size = Vector2(116, 56)
+	leave_button.visible = false
+	leave_button.pressed.connect(func() -> void:
+		world.leave_spirit_world()
+	)
+	add_child(leave_button)
 
 func _level_button() -> void:
 	level_button = Button.new()
@@ -1662,7 +1682,7 @@ func _refresh_spirit_picker() -> void:
 	if session.owned.size() == 1:
 		spirit_blurb.text = "Your second spirit works in the shop and restocks the displays from boxes."
 	else:
-		spirit_blurb.text = "New spirits join you in the meadow. You can change their job in the Ledger."
+		spirit_blurb.text = "New spirits join you in the spirit world. You can change their job in the Ledger."
 	if pending > 1:
 		spirit_blurb.text += "  %d choices waiting." % pending
 	for child in spirit_grid.get_children():
@@ -2763,6 +2783,7 @@ func _area_name(area: String) -> String:
 	return str(session.content.get("regions", {}).get(area, {}).get("name", area.capitalize()))
 
 func refresh() -> void:
+	leave_button.visible = str(session.view_area) == "meadow" and not bool(session.combat.get("active", false)) and not world.edit_mode
 	bar.text = "v%s   Gold %d   Lv %d  xp %d/%d   Rep %d   %s" % [
 		ProjectSettings.get_setting("application/config/version"),
 		session.ledger.gold,
@@ -2791,6 +2812,8 @@ func refresh() -> void:
 			lines.append("Use (E) sends this from the deposit square.")
 		elif str(carried.get("kind")) == "stock" and world.near_chest:
 			lines.append("Tap the chest to store this box.")
+		elif str(carried.get("kind")) == "stock" and session.view_area == "meadow":
+			lines.append("%d/12 in the box. Keep going, or take it back through the door and stock a shelf." % int(carried.get("qty", 0)))
 		elif str(carried.get("kind")) == "stock":
 			lines.append("Tap a shelf, then a number to stock it. Use (E) sets the box down.")
 		else:
@@ -2943,7 +2966,7 @@ func _page_stock() -> void:
 			var id := str(piece["id"])
 			var current := str(piece["display"].get("item", ""))
 			var pick := OptionButton.new()
-			var goods: Array = session.stock_kinds()
+			var goods: Array = session.shelf_goods()
 			if current != "" and not goods.has(current):
 				goods.append(current)
 			for i in goods.size():
@@ -3807,7 +3830,7 @@ func _page_prices() -> void:
 	var note := _caption("Prices follow ingredients, quality, and your markup. The floor is half of fair. Customers walk away above triple.")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page_box.add_child(note)
-	for item_id in session.stock_kinds():
+	for item_id in session.shelf_goods():
 		if not session.content["items"].has(item_id):
 			continue
 		var iid: String = str(item_id)
@@ -3839,7 +3862,7 @@ func _refresh_map() -> void:
 	map_panel.add_child(box)
 	box.add_child(_caption("Regions"))
 	box.add_child(_small("Shop", func() -> void: toast_text(session.travel_to("shop"))))
-	box.add_child(_small("Meadow door", func() -> void: toast_text(session.travel_to("meadow"))))
+	box.add_child(_small("Spirit world door", func() -> void: toast_text(session.travel_to("meadow"))))
 	for id in ["meadow", "forest", "crystal", "ember", "grove"]:
 		var reg: Dictionary = session.content["regions"][id]
 		var open := bool(session.regions_state.get(id, {}).get("unlocked", false))
@@ -3966,7 +3989,7 @@ func _paint_catalog_tabs() -> void:
 	elif catalog_tab == "shelves":
 		catalog_blurb.text = "Display. These hold goods, and stock sits on the boards."
 	elif catalog_tab == "farming":
-		catalog_blurb.text = "Farming. Carry the box through the otherworld door and set it down in the meadow."
+		catalog_blurb.text = "Farming. Carry the box through the otherworld door and set it down in the spirit world."
 	elif catalog_tab == "seeds":
 		catalog_blurb.text = "Seeds go in the seed tin, one per plot square. Tend crops daily." + _next_unlock_text("seeds")
 	else:
@@ -4247,7 +4270,7 @@ func _pick_spirit(sid: String) -> void:
 	elif second:
 		toast("%s joins the shop and restocks the displays." % name)
 	else:
-		toast("%s joins you in the meadow." % name)
+		toast("%s joins you in the spirit world." % name)
 	spirit_sig = ""
 	_refresh_spirit_picker()
 

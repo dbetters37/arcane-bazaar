@@ -25,13 +25,15 @@
     "wood": {
       "name": "Meadow Wood",
       "cat": "resource",
-      "value": 1,
+      "value": 5,
       "xp": 0,
       "tags": [
         "wood",
         "resource",
         "forage"
-      ]
+      ],
+      "sell": true,
+      "level": 1
     },
     "stone": {
       "name": "Field Stone",
@@ -57,12 +59,14 @@
     "iron_ore": {
       "name": "Iron Ore",
       "cat": "resource",
-      "value": 3,
+      "value": 9,
       "xp": 0,
       "tags": [
         "metal",
         "resource"
-      ]
+      ],
+      "sell": true,
+      "level": 1
     },
     "gold_ore": {
       "name": "Gold Ore",
@@ -948,7 +952,7 @@
   },
   "regions": {
     "meadow": {
-      "name": "Mystical Meadow",
+      "name": "Spirit World",
       "blurb": "Rolling grass, warm light, and the first sigils.",
       "unlocked": true,
       "bonus": "Balanced growth for wood, stone, and herbs.",
@@ -2172,7 +2176,8 @@
         "wood",
         "herb",
         "merchandise",
-        "food"
+        "food",
+        "metal"
       ],
       "patience": 28,
       "hours": [
@@ -2191,7 +2196,8 @@
         "weapon",
         "potion",
         "staff",
-        "food"
+        "food",
+        "metal"
       ],
       "patience": 22,
       "hours": [
@@ -2285,7 +2291,7 @@
     "piece:bench"
   ],
   "economy": {
-    "start_gold": 1000,
+    "start_gold": 0,
     "start_reputation": 12,
     "xp_base": 30,
     "xp_per_level": 18,

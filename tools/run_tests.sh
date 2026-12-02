@@ -6,3 +6,4 @@ python3 tools/test_meshy_pipeline.py
 "$GODOT" --headless --path . --import --quit
 "$GODOT" --headless --path . -s res://tests/run_tests.gd
 "$GODOT" --headless --path . -s res://tests/smoke_view.gd
+"$GODOT" --headless --path . -s res://tests/spirit_world_view.gd

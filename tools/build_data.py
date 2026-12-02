@@ -1582,7 +1582,7 @@ CONTENT = {
         "piece:bench",
     ],
     "economy": {
-        "start_gold": 220,
+        "start_gold": 0,
         "start_reputation": 12,
         "xp_base": 30,
         "xp_per_level": 18,

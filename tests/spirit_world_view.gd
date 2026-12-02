@@ -1,0 +1,110 @@
+extends SceneTree
+
+# The spirit world on screen: built a chunk at a time around the shaman, with
+# trees and ore only in the chunks that exist, and chopping by Use.
+# Run: godot --headless --path . -s res://tests/spirit_world_view.gd
+
+func _init() -> void:
+	call_deferred("_go")
+
+func _fail(msg: String) -> void:
+	print("WORLD_FAIL ", msg)
+	quit(1)
+
+func _go() -> void:
+	root.size = Vector2i(1280, 720)
+	var game = root.get_node("Game")
+	var s = game.session
+	var f := FileAccess.open("res://tools/spirit_worlds/candidates.json", FileAccess.READ)
+	s.spirit_worlds = JSON.parse_string(f.get_as_text())
+	if s.new_game("hoo") != "ok":
+		return _fail("new game")
+	var w = load("res://scripts/presentation/world.gd").new()
+	root.add_child(w)
+	for _i in 5:
+		await process_frame
+	s.travel_to("meadow")
+	# Stand deep in one corner chunk of home: only that chunk is built.
+	s.player_pos = Vector3(24, 0, 24)
+	w._teleport_player()
+	await create_timer(0.6).timeout
+	var keys: Array = w.spirit_chunks.keys()
+	keys.sort()
+	if keys != ["0,0,1,1", "0,1,1,0", "1,0,0,1"]:
+		return _fail("in a corner only that chunk and the two across the seams are built, not %s" % str(keys))
+	for plant in s.plants:
+		var here: bool = s.plant_world(plant) == s.spirit_world_id and s.spirit_chunk_of(plant["pos"]) == Vector2i(1, 1)
+		if w.plant_nodes.has(str(plant["id"])) != here:
+			return _fail("%s is %s" % [plant["id"], "built" if w.plant_nodes.has(str(plant["id"])) else "missing"])
+	if w.areas["meadow"].get_node_or_null("chunk_0_0_1_1/ground_body") == null:
+		return _fail("the chunk has no ground to stand on")
+	# Near the east edge the next world's chunk is built beside it.
+	s.player_pos = Vector3(30, 0, 18)
+	w._teleport_player()
+	await create_timer(0.6).timeout
+	if not w.spirit_chunks.has("1,0,0,1"):
+		return _fail("near the east edge the next world's chunk is built: %s" % str(w.spirit_chunks.keys()))
+	var seam_a: float = w._spirit_height_g(36.0, 18.0)
+	var next_chunk: Node3D = w.spirit_chunks["1,0,0,1"]
+	if absf(next_chunk.position.x - 72.0) > 0.01:
+		return _fail("the next world's chunk sits one world over, at %s" % str(next_chunk.position))
+	# Walk across: the tile changes, the shaman lands on the west edge.
+	var furniture: int = 0
+	for child in w.areas["meadow"].get_children():
+		if str(child.name).begins_with("piece_"):
+			furniture += 1
+	if furniture == 0:
+		return _fail("home has its door and chest")
+	w.player.global_position = Vector3(36.4, w._spirit_height(36.4, 18.0) + 0.05, 18.0)
+	w._cross_edges(w.player.global_position)
+	await create_timer(0.6).timeout
+	if s.world_tile != Vector2i(1, 0) or absf(w.player.global_position.x + 35.6) > 0.05:
+		return _fail("crossing east enters the next world: tile %s at %s" % [str(s.world_tile), str(w.player.global_position)])
+	if absf(next_chunk.position.x) > 0.01 or absf(w._spirit_height(-36.0, 18.0) - seam_a) > 0.001:
+		return _fail("after crossing the ground and chunks line up (%s)" % str(next_chunk.position))
+	for _i in 4:
+		await process_frame
+	for child in w.areas["meadow"].get_children():
+		if str(child.name).begins_with("piece_"):
+			return _fail("home's %s shows up in another world" % child.name)
+	if not w.hud.leave_button.visible:
+		return _fail("the Leave button shows in the spirit world")
+	w.leave_spirit_world()
+	await process_frame
+	if s.view_area != "shop" or s.world_tile != Vector2i.ZERO:
+		return _fail("Leave goes back to the shop")
+	w.hud.refresh()
+	if w.hud.leave_button.visible:
+		return _fail("Leave hides in the shop")
+	s.travel_to("meadow")
+	s.player_pos = Vector3(1, 0, 1)
+	w._teleport_player()
+	await create_timer(0.6).timeout
+	# Chop a tree with Use.
+	var tree: Dictionary = {}
+	for plant in s.plants:
+		if str(plant["kind"]) == "timber":
+			tree = plant
+			break
+	s.player_pos = (tree["pos"] as Vector3) + Vector3(1.2, 0, 0)
+	w._teleport_player()
+	for _i in 8:
+		await process_frame
+	w._use_interact()
+	await process_frame
+	var box: Dictionary = s.get_delivery(s.carried_box)
+	if str(box.get("item", "")) != "wood" or int(box.get("qty", 0)) != 1:
+		return _fail("Use beside a tree chops one wood into your hands: %s / %s" % [str(box), w.hud.toast_label.text])
+	for _i in 8:
+		w._use_interact()
+		await process_frame
+	if s.carried_box == "":
+		return _fail("Use at a bare tree dropped the box of wood")
+	if not w.hud.toast_label.text.contains("bare"):
+		return _fail("Use at a bare tree should say so: %s" % w.hud.toast_label.text)
+	var y: float = w.player.global_position.y
+	var ground: float = w._spirit_height(w.player.global_position.x, w.player.global_position.z)
+	if absf(y - ground) > 0.4:
+		return _fail("the shaman floats or sinks: %.2f over ground %.2f" % [y, ground])
+	print("WORLD_OK world=%s chunks=%d plants=%d" % [s.spirit_world_id, w.spirit_chunks.size(), w.plant_nodes.size()])
+	quit(0)
