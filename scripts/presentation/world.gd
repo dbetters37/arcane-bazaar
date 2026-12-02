@@ -54,6 +54,8 @@ var box_icons = BoxIconsScript.new()
 var cardboard_tex: Texture2D
 var hud
 var piece_sig := ""
+var piece_looks: Dictionary = {}
+var fit_cache: Dictionary = {}
 var ghost: MeshInstance3D
 var actors := {}
 var plant_nodes := {}
@@ -660,23 +662,58 @@ func _sync_area() -> void:
 	env.fog_light_color = fog
 
 func _sync_pieces() -> void:
-	var sig: String = str(session.view_area)
+	# The layout (which pieces exist, where they stand) changes rarely, in Edit
+	# or when something is built. What sits on a piece (shelf stock, a plot's
+	# growth, the prep counter, a door swinging, the selection) changes often:
+	# every item a spirit puts on a shelf. Those only rebuild their own piece.
+	# Rebuilding every piece, with every good on every shelf, for each item
+	# stocked is what made stocking crawl.
+	var layout: String = str(session.view_area)
+	var looks: Dictionary = {}
 	for piece in session.pieces:
-		sig += "|" + str(piece["id"]) + ":" + str(piece["pos"]) + ":" + str(piece["rot"]) + ":" + str(piece.get("open", false)) + ":" + str(piece.get("blocks", false)) + ":" + str(piece.get("district", ""))
+		var id := str(piece["id"])
+		layout += "|" + id + ":" + str(piece["pos"]) + ":" + str(piece["rot"]) + ":" + str(piece.get("blocks", false)) + ":" + str(piece.get("district", ""))
+		var look := str(piece.get("open", false)) + ":" + str(session.selection.has(piece["id"]))
 		if piece.has("display"):
-			sig += ":" + _stock_bits("loc:" + str(piece["id"]))
-			sig += ":" + session.shelf_face(piece)
+			look += ":" + _stock_bits("loc:" + id) + ":" + _board_bits(piece)
+			look += ":" + session.shelf_face(piece)
 		if piece.has("plot"):
-			sig += ":%s%d%s%d" % [str(piece["plot"].get("planted", "")), floori(session.plot_progress(piece) * 4.0), str(piece["plot"].get("fert", false)), int(piece["plot"].get("dry", 0)) * 2 + int(bool(piece["plot"].get("tended", false)))]
+			look += ":%s%d%s%d" % [str(piece["plot"].get("planted", "")), floori(session.plot_progress(piece) * 4.0), str(piece["plot"].get("fert", false)), int(piece["plot"].get("dry", 0)) * 2 + int(bool(piece["plot"].get("tended", false)))]
 		if piece.has("compost"):
-			sig += ":%d" % floori(_compost_fill(piece) * 4.0)
+			look += ":%d" % floori(_compost_fill(piece) * 4.0)
 		if piece.has("prep"):
-			sig += ":" + _stock_bits("loc:" + str(piece["id"]))
-	sig += "|" + str(session.selection)
-	if sig == piece_sig:
+			look += ":" + _stock_bits("loc:" + id)
+		looks[id] = look
+	if layout != piece_sig:
+		piece_sig = layout
+		piece_looks = looks
+		_rebuild_all_pieces()
 		_pulse_door()
 		return
-	piece_sig = sig
+	for piece in session.pieces:
+		var id := str(piece["id"])
+		if str(piece_looks.get(id, "")) == str(looks[id]):
+			continue
+		piece_looks[id] = looks[id]
+		var parent: Node3D = areas.get(str(piece["area"]), null)
+		if parent == null:
+			continue
+		var old_node := parent.get_node_or_null("piece_%s" % id)
+		if old_node != null:
+			parent.remove_child(old_node)
+			old_node.queue_free()
+		stove_glow.erase(id)
+		parent.add_child(_piece_node(piece))
+	_pulse_door()
+
+# What is on each board, including goods a spirit is still placing.
+func _board_bits(piece: Dictionary) -> String:
+	var bits: PackedStringArray = []
+	for board in piece["display"].get("boards", []):
+		bits.append("%s=%d/%d" % [str(board.get("item", "")), int(board.get("qty", 0)), int(board.get("pending", 0))])
+	return ",".join(bits)
+
+func _rebuild_all_pieces() -> void:
 	stove_glow.clear()
 	dressing.reset_flames()
 	for key in areas.keys():
@@ -692,7 +729,6 @@ func _sync_pieces() -> void:
 			continue
 		parent.add_child(_piece_node(piece))
 	dressing.dress_pieces(areas["shop"])
-	_pulse_door()
 
 func _piece_node(piece: Dictionary) -> Node3D:
 	if str(piece["kind"]) == "door":
@@ -2746,7 +2782,14 @@ func _attach_glb(root: Node3D, path: String, height: float, clip: String, center
 	var inst := packed.instantiate()
 	inst.name = "model"
 	root.add_child(inst)
-	var measured: Dictionary = _fit_box(inst)
+	# Measuring walks every mesh in the model. Shelves show dozens of copies of
+	# the same few goods, so measure each model once.
+	var measured: Dictionary
+	if fit_cache.has(path):
+		measured = fit_cache[path]
+	else:
+		measured = _fit_box(inst)
+		fit_cache[path] = measured
 	if bool(measured["found"]):
 		var box: AABB = measured["box"]
 		if box.size.y > 0.01:
@@ -3574,6 +3617,11 @@ func stock_chosen_board(shelf_id: String, board_i: int) -> void:
 	stock_board = board_i
 	stock_gap = 0.0
 
+# A full board of 12 takes about a second: one good leaves the box every
+# STOCK_GAP seconds and lands STOCK_FLIGHT seconds later. It used to take 2.6.
+const STOCK_GAP := 0.06
+const STOCK_FLIGHT := 0.35
+
 func _tick_stocking(delta: float) -> void:
 	if stock_shelf != "" and stock_board >= 0 and session.carried_box != "":
 		stock_gap -= delta
@@ -3581,7 +3629,7 @@ func _tick_stocking(delta: float) -> void:
 			var launched: Dictionary = session.stock_board(session.carried_box, stock_shelf, stock_board)
 			if bool(launched.get("ok", false)):
 				_launch_stock(launched)
-				stock_gap = 0.176
+				stock_gap = STOCK_GAP
 			else:
 				var err := str(launched.get("error", ""))
 				if err != "" and err != "empty":
@@ -3594,7 +3642,7 @@ func _tick_stocking(delta: float) -> void:
 	for i in range(stock_flights.size() - 1, -1, -1):
 		var flight: Dictionary = stock_flights[i]
 		flight["t"] = float(flight["t"]) + delta
-		var u := clampf(float(flight["t"]) / 0.495, 0.0, 1.0)
+		var u := clampf(float(flight["t"]) / STOCK_FLIGHT, 0.0, 1.0)
 		var hop := sin(u * PI) * 0.85
 		var node := flight["node"] as Node3D
 		var origin: Vector3 = flight["from"]

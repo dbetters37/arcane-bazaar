@@ -611,6 +611,9 @@ func _go() -> void:
 	if not await _board_scroll(world, game):
 		quit(1)
 		return
+	if not await _stock_quickly(world, game):
+		quit(1)
+		return
 	if not await _touch_use(world, game):
 		quit(1)
 		return
@@ -757,6 +760,47 @@ func _settle(world, game) -> void:
 		world.hud.show_pause(false)
 	if game.session.carried_box != "":
 		game.session.drop_carried(game.session.player_pos)
+
+# Stocking a board used to rebuild every piece in every area for each good
+# placed, and took 2.6 seconds for twelve. Now only that shelf is rebuilt and
+# a board fills in about a second.
+func _stock_quickly(world, game) -> bool:
+	var session = game.session
+	_settle(world, game)
+	session.travel_to("shop")
+	var shelf: Dictionary = session.get_piece(session.shelf_id)
+	session.ledger.locations.erase("loc:" + str(shelf["id"]))
+	session._ensure_boards(shelf)
+	for board in shelf["display"]["boards"]:
+		board["item"] = ""
+		board["qty"] = 0
+	for _i in 3:
+		await process_frame
+	var other: Node = null
+	for child in world.areas["shop"].get_children():
+		if str(child.name).begins_with("piece_") and str(child.name) != "piece_" + str(shelf["id"]) and str(child.name) != "piece_dressing":
+			other = child
+			break
+	var box: Dictionary = session._stock_box_from("healing_potion", 12, session.player_pos)
+	box["carried"] = true
+	session.deliveries.append(box)
+	session.carried_box = str(box["id"])
+	session.player_pos = (shelf["pos"] as Vector3) + Vector3(1.5, 0, 0)
+	world._teleport_player()
+	await process_frame
+	world.stock_chosen_board(str(shelf["id"]), 0)
+	var waited := 0.0
+	while (session.carried_box != "" or not world.stock_flights.is_empty()) and waited < 5.0:
+		await process_frame
+		waited += root.get_process_delta_time()
+	var qty := int(session.get_piece(session.shelf_id)["display"]["boards"][0].get("qty", 0))
+	if qty != 12 or waited > 1.6:
+		print("SMOKE_FAIL stocking twelve goods took %.2f s and placed %d (carried %s left %s, flights %d, paused %s)" % [waited, qty, session.carried_box, str(session.get_delivery(session.carried_box).get("qty", "?")), world.stock_flights.size(), world.paused])
+		return false
+	if other == null or not is_instance_valid(other) or other.is_queued_for_deletion():
+		print("SMOKE_FAIL stocking a shelf rebuilt other furniture too")
+		return false
+	return true
 
 # One press of an on-screen hold button, the way a finger lands and lifts.
 func _use(button: Button) -> void:
