@@ -10,6 +10,12 @@ func _go() -> void:
 		print("SMOKE_FAIL new game ", result)
 		quit(1)
 		return
+	if int(game.session.ledger.gold) != 0:
+		print("SMOKE_FAIL a new game should start with no gold, not ", game.session.ledger.gold)
+		quit(1)
+		return
+	# The checks below buy things with the 1000 gold the game used to hand out.
+	game.session.ledger.gold = 1000
 	var world = load("res://scripts/presentation/world.gd").new()
 	root.add_child(world)
 	for i in 8:

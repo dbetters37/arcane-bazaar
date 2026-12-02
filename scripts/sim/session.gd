@@ -75,6 +75,9 @@ var day_earned := 0
 var day_spent := 0
 var day_walkouts := 0
 var day_sold_out: Array = []
+# Items that have been on a shelf at least once. Until then nobody complains
+# that the shop is out of them.
+var ever_stocked: Array = []
 var day_low: Array = []
 var shop_mood := 64
 var shop_mess := 0
@@ -358,6 +361,7 @@ func _reset() -> void:
 	day_spent = 0
 	day_walkouts = 0
 	day_sold_out.clear()
+	ever_stocked.clear()
 	day_low.clear()
 	shop_mood = 64
 	shop_mess = 0
@@ -5968,6 +5972,7 @@ func set_display(piece_id: String, item: String, target: int) -> String:
 		return "not a display"
 	_ensure_boards(piece)
 	piece["display"]["item"] = item
+	_mark_stocked(item)
 	piece["display"]["target"] = maxi(0, target)
 	return "ok"
 
@@ -6644,6 +6649,7 @@ func restock_shelf(box_id: String, shelf_id: String) -> Dictionary:
 		return {"ok": false, "error": _shelf_full_reason(shelf, item), "moved": 0}
 	if str(shelf["display"].get("item", "")) == "":
 		shelf["display"]["item"] = item
+		_mark_stocked(item)
 		shelf["display"]["target"] = mini(BOARD_LIMIT, moved)
 	var left := int(box["qty"])
 	if left <= 0:
@@ -6673,6 +6679,7 @@ func stock_one(box_id: String, shelf_id: String) -> Dictionary:
 	board.erase("held")
 	if str(board.get("item", "")) == "":
 		board["item"] = item
+		_mark_stocked(item)
 	board["pending"] = int(board.get("pending", 0)) + 1
 	var token := _nid("air")
 	air_stock.append({
@@ -6712,6 +6719,7 @@ func stock_board(box_id: String, shelf_id: String, board_i: int) -> Dictionary:
 	# An empty board may still name the last good. Placing something else replaces it.
 	if listed == "" or (listed != item and used <= 0):
 		board["item"] = item
+		_mark_stocked(item)
 	board["pending"] = int(board.get("pending", 0)) + 1
 	var token := _nid("air")
 	air_stock.append({
@@ -6904,9 +6912,11 @@ func land_stock(token: String) -> void:
 	if added > 0:
 		if str(board.get("item", "")) == "":
 			board["item"] = item
+			_mark_stocked(item)
 		board["qty"] = int(board.get("qty", 0)) + added
 		if str(piece["display"].get("item", "")) == "":
 			piece["display"]["item"] = item
+			_mark_stocked(item)
 			piece["display"]["target"] = mini(BOARD_LIMIT, int(board["qty"]))
 	_finish_box_if_done(str(row.get("box_id", "")))
 
@@ -7022,6 +7032,7 @@ func _match_board_stock(piece: Dictionary, fresh: Array, item: String, owned: in
 			break
 		if str(board.get("item", "")) == "":
 			board["item"] = item
+			_mark_stocked(item)
 		board["qty"] = int(board.get("qty", 0)) + take
 		extra -= take
 
@@ -7063,6 +7074,7 @@ func _commit_shelf_item(piece: Dictionary, item: String, skip_held: bool = false
 	board.erase("held")
 	if str(board.get("item", "")) == "":
 		board["item"] = item
+		_mark_stocked(item)
 	board["qty"] = int(board.get("qty", 0)) + added
 	return true
 
@@ -7083,8 +7095,13 @@ func on_display(item: String) -> int:
 				n += int(board.get("qty", 0)) + int(board.get("pending", 0))
 	return n
 
+func _mark_stocked(item: String) -> void:
+	var id := _base(item)
+	if id != "" and not ever_stocked.has(id):
+		ever_stocked.append(id)
+
 func _check_sold_out(item: String) -> void:
-	if not day_running or day_sold_out.has(item) or on_display(item) > 0:
+	if not day_running or day_sold_out.has(item) or on_display(item) > 0 or not ever_stocked.has(_base(item)):
 		return
 	day_sold_out.append(item)
 	var name := str(content["items"].get(_base(item), {}).get("name", item))
@@ -7616,7 +7633,7 @@ const SAY_SECONDS := 4.0
 func _leave_disappointed(c: Dictionary) -> void:
 	var want := _wanted_item(c)
 	_walk_out(c)
-	if want == "":
+	if want == "" or not ever_stocked.has(_base(want)):
 		return
 	c["wanted"] = want
 	c["say"] = "Aww, I came here for %s" % str(content["items"][want]["name"])
@@ -12058,6 +12075,7 @@ func to_dict() -> Dictionary:
 		"day_spent": day_spent,
 		"day_walkouts": day_walkouts,
 		"day_sold_out": day_sold_out.duplicate(),
+		"ever_stocked": ever_stocked.duplicate(),
 		"day_low": day_low.duplicate(),
 		"shop_mood": shop_mood,
 		"shop_mess": shop_mess,
@@ -12295,6 +12313,12 @@ func _apply_save(data: Dictionary) -> void:
 	day_spent = int(data.get("day_spent", 0))
 	day_walkouts = int(data.get("day_walkouts", 0))
 	day_sold_out = (data.get("day_sold_out", []) as Array).duplicate()
+	ever_stocked = (data.get("ever_stocked", []) as Array).duplicate()
+	for piece in pieces:
+		if piece.has("display"):
+			for board in piece["display"].get("boards", []):
+				if int(board.get("qty", 0)) > 0:
+					_mark_stocked(str(board.get("item", "")))
 	day_low = (data.get("day_low", []) as Array).duplicate()
 	shop_mood = int(data.get("shop_mood", 64))
 	shop_mess = int(data.get("shop_mess", 0))
