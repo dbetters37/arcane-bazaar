@@ -61,6 +61,8 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_company(session_script)
 	_storefront_outside(session_script)
 	_spirit_jobs(session_script)
+	_spirit_world(session_script)
+	_harvest_to_sale(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
 		print("FAIL ", row)
@@ -1701,6 +1703,99 @@ func _spirit_jobs(session_script) -> void:
 	expect(back.job_of(back.get_worker(str(fox["id"]))) == "none" and back.job_of(back.get_worker(str(oni["id"]))) == "restock", "jobs survive a save")
 	expect(bool(back.set_spirit_job(str(fox["id"]), "shopkeep").get("ok", false)) and back.job_of(back.get_worker(str(fox["id"]))) == "shopkeep", "a spirit can be put back on the counter")
 
+func _candidate_worlds() -> Dictionary:
+	var f := FileAccess.open("res://tools/spirit_worlds/candidates.json", FileAccess.READ)
+	return JSON.parse_string(f.get_as_text()) if f != null else {}
+
+# The spirit world comes from an approved generated world: its trees, ore and
+# plants, two by two chunks, with the door, chest and circle kept clear.
+func _spirit_world(session_script) -> void:
+	var shop = session_script.new()
+	shop.spirit_worlds = _candidate_worlds()
+	expect(shop.approved_worlds().size() >= 4, "candidate worlds load (%d)" % shop.approved_worlds().size())
+	shop.new_game("kitsune")
+	var world: Dictionary = shop.spirit_world()
+	expect(not world.is_empty(), "a new game picks one of the approved worlds")
+	expect(shop.plants.size() == world["nodes"].size(), "every harvest spot in the world becomes a plant (%d of %d)" % [shop.plants.size(), world["nodes"].size()])
+	var timber := 0
+	var iron := 0
+	var near_gate := 99.0
+	for plant in shop.plants:
+		timber += int(str(plant["kind"]) == "timber")
+		iron += int(str(plant["kind"]) == "iron_vein")
+		near_gate = minf(near_gate, Vector2(plant["pos"].x, plant["pos"].z).length())
+		var c: Vector2i = shop.spirit_chunk_of(plant["pos"])
+		expect(c.x >= 0 and c.x < 2 and c.y >= 0 and c.y < 2, "%s sits in one of the 2x2 chunks" % plant["id"])
+	expect(timber >= 8 and iron >= 5, "there are trees to chop and iron to mine (%d trees, %d veins)" % [timber, iron])
+	expect(near_gate > 5.0, "the plaza at the shop door stays clear (%.1f m)" % near_gate)
+	var saved: Dictionary = shop.to_dict()
+	var again = session_script.new()
+	again.spirit_worlds = shop.spirit_worlds
+	again._apply_save(JSON.parse_string(JSON.stringify(saved)))
+	expect(again.spirit_world_id == shop.spirit_world_id and again.plants.size() == shop.plants.size(), "a save keeps its spirit world")
+	var bare = session_script.new()
+	bare.spirit_worlds = {}
+	bare.new_game("kitsune")
+	expect(bare.spirit_world_id == "" and bare.plants.size() > 0, "with no approved worlds the old meadow is used")
+
+# The opening of the game: no gold, so chop wood in the spirit world, carry it
+# back, stock a shelf, and sell it.
+func _harvest_to_sale(session_script) -> void:
+	var shop = session_script.new()
+	shop.spirit_worlds = _candidate_worlds()
+	shop.new_game("kitsune")
+	expect(shop.ledger.gold == 0, "the harvest loop starts with no gold")
+	expect(shop.shelf_goods().has("wood") and shop.shelf_goods().has("iron_ore") and not shop.stock_kinds().has("wood"), "wood and iron ore can go on a shelf, but are not ordered in boxes")
+	shop.travel_to("meadow")
+	var tree: Dictionary = {}
+	for plant in shop.plants:
+		if str(plant["kind"]) == "timber":
+			tree = plant
+			break
+	shop.player_pos = (tree["pos"] as Vector3) + Vector3(5, 0, 0)
+	expect(not bool(shop.player_harvest(str(tree["id"])).get("ok", false)), "a tree out of reach cannot be chopped")
+	shop.player_pos = (tree["pos"] as Vector3) + Vector3(1.2, 0, 0)
+	var got := 0
+	for _i in int(tree["max"]) + 1:
+		if bool(shop.player_harvest(str(tree["id"])).get("ok", false)):
+			got += 1
+	var box: Dictionary = shop.get_delivery(shop.carried_box)
+	expect(got == int(tree["max"]) and str(box.get("item", "")) == "wood" and int(box.get("qty", 0)) == got, "chopping fills a box of wood in your hands (%d)" % got)
+	expect(int(tree["amount"]) == 0 and str(shop.player_harvest(str(tree["id"])).get("error", "")).contains("bare"), "a chopped-out tree says it is bare")
+	var vein: Dictionary = {}
+	for plant in shop.plants:
+		if str(plant["kind"]) == "iron_vein":
+			vein = plant
+			break
+	shop.player_pos = (vein["pos"] as Vector3) + Vector3(1.0, 0, 0)
+	expect(str(shop.player_harvest(str(vein["id"])).get("error", "")).contains("hands are full"), "you cannot mix ore into a box of wood")
+	for _i in 600:
+		shop.tick(0.5)
+	expect(int(tree["amount"]) > 0, "the tree grows back")
+	shop.travel_to("shop")
+	var shelf: Dictionary = shop.get_piece(shop.shelf_id)
+	shop.ledger.locations.erase("loc:" + str(shelf["id"]))
+	shop._ensure_boards(shelf)
+	for board in shelf["display"]["boards"]:
+		board["item"] = ""
+		board["qty"] = 0
+	for _i in 20:
+		var launched: Dictionary = shop.stock_board(shop.carried_box, str(shelf["id"]), 0)
+		if not bool(launched.get("ok", false)):
+			break
+		shop.land_stock(str(launched["token"]))
+	expect(shop.on_display("wood") == got, "the wood goes on the shelf (%d)" % shop.on_display("wood"))
+	shop.start_day()
+	for _i in 4000:
+		shop.tick(0.5)
+		if shop.customers.size() > 0:
+			for c in shop.customers:
+				if str(c.get("phase", "")) == "wait_checkout" or str(c.get("phase", "")) == "checkout":
+					shop.take_payment() if shop.has_method("take_payment") else null
+		if int(shop.stats["sold"].get("wood", 0)) > 0:
+			break
+	expect(int(shop.stats["sold"].get("wood", 0)) > 0 and shop.ledger.gold > 0, "a customer buys the wood, and the shop has gold (%d sold, %d gold)" % [int(shop.stats["sold"].get("wood", 0)), shop.ledger.gold])
+
 func _storefront_outside(session_script) -> void:
 	var shop = session_script.new()
 	shop.new_game("kitsune")
@@ -2396,7 +2491,7 @@ func _disappointed(session_script) -> void:
 			break
 	expect(str(early["phase"]) != "sulk" and not str(early.get("say", "")).begins_with("Aww"), "nobody complains about goods the shop has never stocked")
 	shop.customers.clear()
-	for kind in shop.stock_kinds():
+	for kind in shop.shelf_goods():
 		shop._mark_stocked(str(kind))
 	shop.spawn_test_customer()
 	var c: Dictionary = shop.customers.back()

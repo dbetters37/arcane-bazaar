@@ -2943,7 +2943,7 @@ func _page_stock() -> void:
 			var id := str(piece["id"])
 			var current := str(piece["display"].get("item", ""))
 			var pick := OptionButton.new()
-			var goods: Array = session.stock_kinds()
+			var goods: Array = session.shelf_goods()
 			if current != "" and not goods.has(current):
 				goods.append(current)
 			for i in goods.size():
@@ -3807,7 +3807,7 @@ func _page_prices() -> void:
 	var note := _caption("Prices follow ingredients, quality, and your markup. The floor is half of fair. Customers walk away above triple.")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page_box.add_child(note)
-	for item_id in session.stock_kinds():
+	for item_id in session.shelf_goods():
 		if not session.content["items"].has(item_id):
 			continue
 		var iid: String = str(item_id)

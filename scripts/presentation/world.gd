@@ -61,6 +61,12 @@ var actors := {}
 var plant_nodes := {}
 var plant_sig := ""
 var greenery_done := false
+# Spirit world chunks that exist right now, keyed "cx,cz". Only the chunk you
+# stand in and any within CHUNK_LOAD meters are built; the rest are freed.
+var spirit_chunks := {}
+var chunk_check_t := 0.0
+const CHUNK_LOAD := 14.0
+const CHUNK_DROP := 22.0
 var stove_glow := {}
 var walk_rates := {}
 
@@ -270,6 +276,7 @@ func _process(delta: float) -> void:
 	_sync_deliveries()
 	_sync_actors(delta)
 	_sync_exhibits()
+	_update_spirit_chunks(delta)
 	_sync_vegetation()
 	_pulse_stoves()
 	_sync_circle_goods()
@@ -522,6 +529,9 @@ func _teleport_player() -> void:
 	focus = player.global_position
 
 func _dress(area: String) -> void:
+	if area == "meadow" and not session.spirit_world().is_empty():
+		# Built a chunk at a time around the shaman by _update_spirit_chunks.
+		return
 	var size := 40.0
 	if area == "shop":
 		size = session.SHOP_FLOOR_HALF
@@ -597,6 +607,8 @@ func _tri(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 func _height(area: String, x: float, z: float) -> float:
 	if area == "shop" or area == "expedition":
 		return 0.0
+	if area == "meadow" and not session.spirit_world().is_empty():
+		return _spirit_height(x, z)
 	var h := sin(x * 0.09) * cos(z * 0.07) * 1.3
 	if area == "ember":
 		h = absf(sin(x * 0.15)) * 2.0
@@ -1346,6 +1358,12 @@ func _add_good(root: Node3D, piece: Dictionary, item: String, at: Vector3, index
 	if not look.is_empty():
 		holder.add_child(_look_good(str(look.get("shape", "")), look.get("color", [0.7, 0.5, 0.3]), fit))
 		return
+	if str(session.content["items"].get(item, {}).get("cat", "")) != "product":
+		# Raw wood and ore from the spirit world sit on the shelf as they were cut.
+		var raw := _ingredient_art(item)
+		raw.scale = Vector3.ONE * clampf(fit / 0.3, 0.8, 1.6)
+		holder.add_child(raw)
+		return
 	var mesh := MeshInstance3D.new()
 	mesh.name = "fallback"
 	var mat := StandardMaterial3D.new()
@@ -1857,18 +1875,30 @@ func _sync_vegetation() -> void:
 	var meadow: Node3D = areas.get("meadow", null)
 	if meadow == null:
 		return
+	var chunked: bool = not session.spirit_world().is_empty()
 	var ids: Array = []
 	for plant in session.plants:
 		ids.append(str(plant["id"]))
 	var sig := ",".join(ids)
+	if chunked:
+		var keys := spirit_chunks.keys()
+		keys.sort()
+		sig += "|" + ",".join(keys)
 	if sig != plant_sig:
 		plant_sig = sig
 		for node in plant_nodes.values():
-			(node as Node3D).queue_free()
+			if is_instance_valid(node):
+				(node as Node3D).queue_free()
 		plant_nodes.clear()
 		for plant in session.plants:
-			plant_nodes[str(plant["id"])] = _make_plant(meadow, plant)
-		if not greenery_done:
+			var parent: Node3D = meadow
+			if chunked:
+				var c: Vector2i = session.spirit_chunk_of(plant["pos"])
+				parent = spirit_chunks.get("%d,%d" % [c.x, c.y], null)
+				if parent == null:
+					continue
+			plant_nodes[str(plant["id"])] = _make_plant(parent, plant)
+		if not greenery_done and not chunked:
 			greenery_done = true
 			_scatter_greenery(meadow)
 	if shown_area != "meadow":
@@ -1904,6 +1934,146 @@ const TIMBER := [
 	"res://assets/impact/trees/swamp_willow.glb",
 ]
 const GREENERY := ["grass", "grass", "fern", "flowerbed", "grass", "ivy", "hedge", "roots", "bramble", "marsh"]
+
+# The spirit world's ground: the world's hill waves, level in the middle and
+# rising toward the square rim, the same sum on both sides of a chunk edge.
+func _spirit_height(x: float, z: float) -> float:
+	var world: Dictionary = session.spirit_world()
+	var h := 0.0
+	for wave in world.get("hills", []):
+		h += float(wave["amp"]) * sin(x * float(wave["fx"]) + float(wave["phase"])) * cos(z * float(wave["fz"]) - float(wave["phase"]) * 0.5)
+	var flat := float(session.spirit_worlds.get("flat", 26.0))
+	var edge := float(session.spirit_worlds.get("edge", 33.0))
+	var t := clampf((maxf(absf(x), absf(z)) - flat) / maxf(0.1, edge - flat), 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t) * (2.2 + h * 0.6)
+
+func _chunk_rect(cx: int, cz: int) -> Rect2:
+	var size := float(session.spirit_worlds.get("chunk_size", 36.0))
+	var half := float(session.spirit_worlds.get("half", 36.0))
+	return Rect2(-half + float(cx) * size, -half + float(cz) * size, size, size)
+
+func _chunk_tint(x: float, z: float) -> Color:
+	# Blend the four chunk colors so the ground has no hard seam between biomes.
+	var world: Dictionary = session.spirit_world()
+	var size := float(session.spirit_worlds.get("chunk_size", 36.0))
+	var half := float(session.spirit_worlds.get("half", 36.0))
+	var fx := clampf((x + half) / size - 0.5, 0.0, 1.0)
+	var fz := clampf((z + half) / size - 0.5, 0.0, 1.0)
+	var tints := {}
+	for c in world.get("chunks", []):
+		var t: Array = c.get("tint", [0.5, 0.6, 0.4])
+		tints["%d,%d" % [int(c["cx"]), int(c["cz"])]] = Color(float(t[0]), float(t[1]), float(t[2]))
+	var a: Color = tints.get("0,0", Color(0.5, 0.6, 0.4)).lerp(tints.get("1,0", Color(0.5, 0.6, 0.4)), fx)
+	var b: Color = tints.get("0,1", Color(0.5, 0.6, 0.4)).lerp(tints.get("1,1", Color(0.5, 0.6, 0.4)), fx)
+	return a.lerp(b, fz)
+
+func _update_spirit_chunks(delta: float) -> void:
+	if session.spirit_world().is_empty() or not areas.has("meadow"):
+		return
+	chunk_check_t -= delta
+	if chunk_check_t > 0.0 and not spirit_chunks.is_empty():
+		return
+	chunk_check_t = 0.25
+	var here: Vector3 = player.global_position if player != null and str(session.view_area) == "meadow" else session.meadow_gate
+	var p := Vector2(here.x, here.z)
+	var nx := int(session.spirit_worlds.get("chunks_x", 2))
+	var nz := int(session.spirit_worlds.get("chunks_z", 2))
+	for cz in nz:
+		for cx in nx:
+			var key := "%d,%d" % [cx, cz]
+			var rect := _chunk_rect(cx, cz)
+			var nearest := Vector2(clampf(p.x, rect.position.x, rect.end.x), clampf(p.y, rect.position.y, rect.end.y))
+			var gap := p.distance_to(nearest)
+			if gap <= CHUNK_LOAD and not spirit_chunks.has(key):
+				spirit_chunks[key] = _build_spirit_chunk(cx, cz)
+			elif gap > CHUNK_DROP and spirit_chunks.has(key):
+				var node: Node3D = spirit_chunks[key]
+				spirit_chunks.erase(key)
+				areas["meadow"].remove_child(node)
+				node.queue_free()
+
+func _build_spirit_chunk(cx: int, cz: int) -> Node3D:
+	var world: Dictionary = session.spirit_world()
+	var rect := _chunk_rect(cx, cz)
+	var root := Node3D.new()
+	root.name = "chunk_%d_%d" % [cx, cz]
+	areas["meadow"].add_child(root)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 18
+	var step := rect.size.x / float(n)
+	for zi in n:
+		for xi in n:
+			var x0 := rect.position.x + float(xi) * step
+			var z0 := rect.position.y + float(zi) * step
+			var pts := []
+			for off in [Vector2(0, 0), Vector2(step, 0), Vector2(0, step), Vector2(step, step)]:
+				var x: float = x0 + off.x
+				var z: float = z0 + off.y
+				pts.append(Vector3(x, _spirit_height(x, z), z))
+			for tri in [[0, 1, 2], [1, 3, 2]]:
+				var a: Vector3 = pts[tri[0]]
+				var b: Vector3 = pts[tri[1]]
+				var c: Vector3 = pts[tri[2]]
+				var nrm := (b - a).cross(c - a)
+				if nrm.y < 0.0:
+					nrm = -nrm
+				nrm = nrm.normalized() if nrm.length_squared() > 0.000001 else Vector3.UP
+				for v in [a, b, c]:
+					tool.set_normal(nrm)
+					tool.set_color(_chunk_tint(v.x, v.z))
+					tool.set_uv(Vector2(v.x, v.z) * 0.55)
+					tool.add_vertex(v)
+	var ground := MeshInstance3D.new()
+	ground.name = "ground"
+	ground.mesh = tool.commit()
+	var mat := _mat_tex(_ground_texture("meadow"), Vector3.ONE, Color.WHITE).duplicate() as StandardMaterial3D
+	mat.vertex_color_use_as_albedo = true
+	ground.material_override = mat
+	root.add_child(ground)
+	var body := StaticBody3D.new()
+	body.name = "ground_body"
+	var col := CollisionShape3D.new()
+	var terrain := ground.mesh.create_trimesh_shape() as ConcavePolygonShape3D
+	terrain.backface_collision = true
+	col.shape = terrain
+	body.add_child(col)
+	root.add_child(body)
+	var i := 0
+	for d in world.get("decor", []):
+		var x := float(d["x"])
+		var z := float(d["z"])
+		if not rect.has_point(Vector2(x, z)):
+			continue
+		i += 1
+		if d.has("tree"):
+			var tree := Node3D.new()
+			tree.name = "rim_tree_%d" % i
+			tree.position = Vector3(x, _spirit_height(x, z), z)
+			tree.rotation.y = float(i) * 1.7
+			root.add_child(tree)
+			_attach_glb(tree, str(TIMBER[int(d["tree"]) % TIMBER.size()]), float(d.get("h", 6.5)), "")
+			_fill_missing_textures(tree, _tex("bark"))
+			continue
+		var tex: Texture2D = _plant_sprite(str(d.get("art", "grass")))
+		if tex == null:
+			continue
+		var spr := Sprite3D.new()
+		spr.name = "greenery_%d" % i
+		spr.texture = tex
+		spr.pixel_size = float(d.get("h", 0.9)) / float(tex.get_height())
+		spr.offset = Vector2(0, float(tex.get_height()) * 0.5)
+		spr.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		spr.shaded = false
+		spr.double_sided = true
+		spr.flip_h = i % 2 == 0
+		spr.modulate = Color(0.9, 0.93, 0.88)
+		spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spr.position = Vector3(x, _spirit_height(x, z), z)
+		root.add_child(spr)
+	return root
 
 func _scatter_greenery(meadow: Node3D) -> void:
 	for i in 72:
@@ -2472,7 +2642,7 @@ func _offer_visual(item: String) -> Node3D:
 		mesh.material_override = mat
 		glow.add_child(mesh)
 		return glow
-	if cat == "product":
+	if cat == "product" or session.sells_on_shelf(item):
 		var holder := Node3D.new()
 		_add_good(holder, {"kind": "display"}, item, Vector3.ZERO, 0)
 		return holder
@@ -3432,6 +3602,10 @@ func _use_interact() -> void:
 		if rack.is_empty() or here.distance_to(chest["pos"]) < here.distance_to(rack["pos"]):
 			use_storage(chest)
 			return
+	var crop: Dictionary = _harvestable_near(here)
+	if not crop.is_empty():
+		_harvest(crop)
+		return
 	if session.carried_box != "":
 		var carried: Dictionary = session.get_delivery(session.carried_box)
 		if str(carried.get("kind")) == "stock":
@@ -3687,6 +3861,10 @@ func _launch_stock(launched: Dictionary) -> void:
 
 func _attack_button() -> void:
 	var here: Vector3 = player.global_position
+	var crop: Dictionary = _harvestable_near(here)
+	if not crop.is_empty():
+		_harvest(crop)
+		return
 	if session.carried_box != "":
 		var carried: Dictionary = session.get_delivery(session.carried_box)
 		if str(carried.get("kind")) == "stock":
@@ -3864,6 +4042,9 @@ func _pointer_use(screen: Vector2) -> void:
 func _resolve_pick(pick: Dictionary, ground: Vector3) -> void:
 	var kind := str(pick.get("kind", ""))
 	var here: Vector3 = player.global_position
+	if kind == "plant":
+		_harvest(pick["plant"])
+		return
 	if kind == "shelf":
 		var shelf_piece: Dictionary = pick["piece"]
 		var holding_stock := false
@@ -3977,7 +4158,52 @@ func _pick_along(origin: Vector3, dir: Vector3) -> Dictionary:
 		var t3 := _ray_aabb(origin, dir, session.switch_pos + Vector3(0, 1.25, -0.35), Vector3(0.35, 0.5, 0.35))
 		if t3 >= 0.0 and t3 < best_t:
 			best = {"kind": "switch"}
+	for plant in session.plants:
+		if str(plant.get("area", "meadow")) != session.view_area or not plant_nodes.has(str(plant["id"])):
+			continue
+		var spec: Dictionary = session.content["plants"].get(str(plant["kind"]), {})
+		var tall := clampf(float(spec.get("height", 1.0)), 0.8, 3.0)
+		var at: Vector3 = plant["pos"]
+		var base_y := _height("meadow", at.x, at.z)
+		var t4 := _ray_aabb(origin, dir, Vector3(at.x, base_y + tall * 0.5, at.z), Vector3(0.7, tall * 0.5, 0.7))
+		if t4 >= 0.0 and t4 < best_t:
+			best_t = t4
+			best = {"kind": "plant", "plant": plant}
 	return best
+
+# The nearest tree, ore vein or plant in reach that the shaman could take
+# from: with empty hands, or holding a box of the same thing.
+func _harvestable_near(here: Vector3) -> Dictionary:
+	if session.view_area != "meadow" or edit_mode:
+		return {}
+	var held: Dictionary = session.get_delivery(session.carried_box) if session.carried_box != "" else {}
+	var best: Dictionary = {}
+	var best_d: float = session.HAND_REACH
+	for plant in session.plants:
+		if str(plant.get("area", "meadow")) != "meadow":
+			continue
+		# A bare plant or a full box still answers, so E says why instead of
+		# dropping the box the shaman is filling.
+		if not held.is_empty() and str(held.get("item", "")) != str(plant["item"]):
+			continue
+		var at: Vector3 = plant["pos"]
+		var d := Vector2(here.x, here.z).distance_to(Vector2(at.x, at.z))
+		if d < best_d:
+			best_d = d
+			best = plant
+	return best
+
+func _harvest(plant: Dictionary) -> void:
+	session.player_pos = player.global_position
+	var got: Dictionary = session.player_harvest(str(plant["id"]))
+	hud.toast(str(got.get("text", "")) if bool(got.get("ok", false)) else str(got.get("error", "")))
+	if bool(got.get("ok", false)):
+		var node: Node3D = plant_nodes.get(str(plant["id"]), null)
+		if node != null:
+			var tw := create_tween()
+			tw.tween_property(node, "rotation:z", 0.06, 0.06)
+			tw.tween_property(node, "rotation:z", -0.04, 0.08)
+			tw.tween_property(node, "rotation:z", 0.0, 0.08)
 
 func _ray_piece(origin: Vector3, dir: Vector3, piece: Dictionary) -> float:
 	var yaw := float(piece["rot"]) * PI * 0.5

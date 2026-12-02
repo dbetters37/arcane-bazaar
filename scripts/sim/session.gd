@@ -23,6 +23,11 @@ var rng := RandomNumberGenerator.new()
 var pieces: Array = []
 var sigils: Array = []
 var plants: Array = []
+# The spirit world behind the otherworld door is one of the approved worlds in
+# data/spirit_worlds.json, picked at new game and kept with the save. With no
+# approved worlds the old fixed meadow layout is used.
+var spirit_world_id := ""
+var spirit_worlds: Dictionary = {}
 var kitchen_built := false
 var craft_built := false
 var craft_hints := {}
@@ -207,6 +212,8 @@ var chute_t: float = 0.0
 func _init() -> void:
 	rng.seed = 14021
 	_load_content()
+	if FileAccess.file_exists("res://data/spirit_worlds.json"):
+		spirit_worlds = _read_json("res://data/spirit_worlds.json")
 
 func _load_content() -> void:
 	content = _read_json("res://data/content.json")
@@ -248,6 +255,7 @@ func new_game(spirit_id: String) -> String:
 		regions_state[str(key)] = {"unlocked": bool(reg.get("unlocked", false))}
 	ledger.gold = int(content["economy"]["start_gold"])
 	reputation = int(content["economy"]["start_reputation"])
+	spirit_world_id = _pick_spirit_world()
 	game_seconds = DAY_OPEN_HOUR * 3600.0
 	clock_bank = 0.0
 	day_running = false
@@ -285,6 +293,7 @@ func _reset() -> void:
 	pieces.clear()
 	sigils.clear()
 	plants.clear()
+	spirit_world_id = ""
 	kitchen_built = false
 	craft_built = false
 	cook_hints.clear()
@@ -5314,8 +5323,42 @@ func _do_farm(w: Dictionary, dt: float) -> void:
 
 # --- foraging in the otherworld --------------------------------------------
 
+func approved_worlds() -> Array:
+	return spirit_worlds.get("worlds", [])
+
+func _pick_spirit_world() -> String:
+	var worlds := approved_worlds()
+	if worlds.is_empty():
+		return ""
+	var pick: Dictionary = worlds[randi() % worlds.size()]
+	return str(pick.get("id", ""))
+
+# The world this save plays in, or {} for the old fixed meadow.
+func spirit_world() -> Dictionary:
+	if spirit_world_id == "":
+		return {}
+	for w in approved_worlds():
+		if str(w.get("id", "")) == spirit_world_id:
+			return w
+	return {}
+
+# Which chunk of the spirit world a spot is in, as Vector2i(cx, cz).
+func spirit_chunk_of(at: Vector3) -> Vector2i:
+	var size := float(spirit_worlds.get("chunk_size", 36.0))
+	var half := float(spirit_worlds.get("half", 36.0))
+	var nx := int(spirit_worlds.get("chunks_x", 2))
+	var nz := int(spirit_worlds.get("chunks_z", 2))
+	return Vector2i(clampi(int(floor((at.x + half) / size)), 0, nx - 1), clampi(int(floor((at.z + half) / size)), 0, nz - 1))
+
 func _seed_plants() -> void:
 	plants.clear()
+	var world := spirit_world()
+	if not world.is_empty():
+		for node in world.get("nodes", []):
+			var kind := str(node.get("kind", ""))
+			if content.get("plants", {}).has(kind):
+				_add_plant(kind, int(node.get("v", 0)), Vector3(float(node["x"]), 0, float(node["z"])))
+		return
 	var specs: Dictionary = content.get("plants", {})
 	var small: Array = []
 	var tall: Array = []
@@ -5389,6 +5432,40 @@ func _grow_new_plants() -> void:
 		if not was.is_empty():
 			plant["amount"] = mini(int(was["amount"]), int(plant["max"]))
 			plant["regen_t"] = float(was.get("regen_t", 0.0))
+
+const HAND_REACH := 2.8
+
+# The shaman chops, mines or picks one unit from a plant in the spirit world.
+# It goes into the box in their hands, which starts a new box when the hands
+# are empty, so a trip ends with a box to stock on a shelf or put in a chest.
+func player_harvest(plant_id: String) -> Dictionary:
+	var plant := get_plant(plant_id)
+	if plant.is_empty() or view_area != str(plant.get("area", "meadow")):
+		return {"ok": false, "error": "Nothing to harvest there."}
+	var at: Vector3 = plant["pos"]
+	if Vector2(player_pos.x, player_pos.z).distance_to(Vector2(at.x, at.z)) > HAND_REACH:
+		return {"ok": false, "error": "Walk up to the %s." % str(plant["name"]).to_lower()}
+	if int(plant["amount"]) <= 0:
+		return {"ok": false, "error": "The %s is bare. It grows back." % str(plant["name"]).to_lower()}
+	var item := str(plant["item"])
+	var name := str(content["items"].get(item, {}).get("name", item))
+	var box: Dictionary = {}
+	if carried_box != "":
+		box = get_delivery(carried_box)
+		if str(box.get("kind", "")) != "stock" or str(box.get("item", "")) != item:
+			return {"ok": false, "error": "Your hands are full. Put the box down first."}
+		if int(box.get("qty", 0)) >= BOX_LIMIT:
+			return {"ok": false, "error": "This box of %s is full." % name}
+		box["qty"] = int(box["qty"]) + 1
+	else:
+		box = _stock_box_from(item, 1, player_pos + Vector3(0.55, 0.9, 0.15))
+		box["carried"] = true
+		deliveries.append(box)
+		carried_box = str(box["id"])
+	plant["amount"] = int(plant["amount"]) - 1
+	stats["harvested"][item] = int(stats["harvested"].get(item, 0)) + 1
+	var verb: String = {"chopping": "Chopped", "mining": "Mined", "digging": "Dug up"}.get(str(content["plants"].get(str(plant["kind"]), {}).get("skill", "")), "Picked")
+	return {"ok": true, "item": item, "qty": int(box["qty"]), "box": str(box["id"]), "text": "%s 1 %s. %d/%d in the box." % [verb, name, int(box["qty"]), BOX_LIMIT], "error": ""}
 
 func get_plant(id: String) -> Dictionary:
 	for plant in plants:
@@ -5946,7 +6023,13 @@ func _plan() -> void:
 	planner_problems = found
 
 func _bought_in_boxes(item: String) -> bool:
-	return str(content["items"].get(item, {}).get("cat", "")) == "product"
+	return sells_on_shelf(item)
+
+# Goods a shelf can hold: everything made to sell, plus raw materials marked
+# "sell" in content.json, such as wood and iron ore from the spirit world.
+func sells_on_shelf(item: String) -> bool:
+	var spec: Dictionary = content["items"].get(_base(item), {})
+	return str(spec.get("cat", "")) == "product" or bool(spec.get("sell", false))
 
 func _demand_map() -> Dictionary:
 	var demand: Dictionary = {}
@@ -6465,6 +6548,17 @@ func order_box(kind: String, qty: int = 1) -> Dictionary:
 	else:
 		_post("%s arrived in a box by the front door." % str(spec["name"]))
 	return {"ok": true, "id": first_id, "stacked": stacked, "qty": qty, "error": ""}
+
+# Everything a shelf can hold and a customer can come in for: the goods made
+# to sell, plus raw materials such as wood and iron ore.
+func shelf_goods() -> Array:
+	var out := stock_kinds()
+	for item_id in content["items"].keys():
+		var spec: Dictionary = content["items"][item_id]
+		if bool(spec.get("sell", false)) and goods_unlocked(str(item_id)) and not out.has(str(item_id)):
+			out.append(str(item_id))
+	out.sort()
+	return out
 
 func stock_kinds() -> Array:
 	var out: Array = []
@@ -7648,7 +7742,7 @@ func _wanted_item(c: Dictionary) -> String:
 	var tags: Array = c.get("tags", [])
 	var best: Array = []
 	var best_score := -1
-	for item in stock_kinds():
+	for item in shelf_goods():
 		var id := str(item)
 		if on_display(id) > 0:
 			continue
@@ -9528,7 +9622,7 @@ func _tick_chute(dt: float) -> void:
 		for stack in ledger.locations[loc].keys():
 			var spec: Dictionary = content["items"].get(_base(str(stack)), {})
 			var tags: Array = spec.get("tags", [])
-			if str(spec.get("cat", "")) != "product" and not tags.has("merchandise"):
+			if not sells_on_shelf(str(stack)) and not tags.has("merchandise"):
 				continue
 			if ledger.transfer(loc, "loc:" + str(shop_store["id"]), str(stack), 1) > 0:
 				return
@@ -12119,6 +12213,7 @@ func to_dict() -> Dictionary:
 		"rng": rng.seed,
 		"shop_gate": _v3_to(shop_gate),
 		"meadow_gate": _v3_to(meadow_gate),
+		"spirit_world": spirit_world_id,
 	}
 
 func _extra_items() -> Dictionary:
@@ -12255,6 +12350,14 @@ func _apply_save(data: Dictionary) -> void:
 			nodes.append(n)
 		sigil["nodes"] = nodes
 		sigils.append(sigil)
+	spirit_world_id = str(data.get("spirit_world", ""))
+	if spirit_world_id != "" and spirit_world().is_empty():
+		# That world is no longer approved: move the save to one that is.
+		spirit_world_id = ""
+	var moved_world := false
+	if spirit_world_id == "" and not approved_worlds().is_empty():
+		spirit_world_id = _pick_spirit_world()
+		moved_world = true
 	for row in data.get("plants", []):
 		var plant: Dictionary = row.duplicate(true)
 		plant["pos"] = _v3(row["pos"])
@@ -12262,6 +12365,18 @@ func _apply_save(data: Dictionary) -> void:
 		plants.append(plant)
 	if plants.is_empty():
 		_seed_plants()
+	elif moved_world:
+		# An older save gets the generated world's layout, and keeps how much
+		# of each plant is left where the same plant still exists.
+		var old := {}
+		for plant in plants:
+			old[str(plant["id"])] = plant
+		_seed_plants()
+		for plant in plants:
+			var was: Dictionary = old.get(str(plant["id"]), {})
+			if not was.is_empty():
+				plant["amount"] = mini(int(was["amount"]), int(plant["max"]))
+				plant["regen_t"] = float(was.get("regen_t", 0.0))
 	else:
 		_grow_new_plants()
 	for row in data.get("workers", []):

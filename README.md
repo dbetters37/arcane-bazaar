@@ -16,7 +16,7 @@ Or `tools/run_game.sh` if Godot is at `/tmp/godot/Godot_v4.7.2-stable_linux.x86_
 
 ### Play
 
-1. New game, and choose the first spirit. You start with no gold. That spirit stands behind the counter, using their Shaman Impact model, and checks customers out. The other twenty-three stay locked until the shop levels up. A spirit you hire later appears at the sanctuary.
+1. New game, and choose the first spirit. You start with no gold, so the first money comes from the spirit world behind the glowing door: chop trees for wood and mine iron veins for ore. Tap a tree or a vein, or stand beside it and press E, Use or Attack, and each swing puts one into a box in your hands, up to 12. A chopped-out tree or vein grows back. Carry the box back and stock a shelf with it; villagers and adventurers buy wood and iron ore. Wood and ore also go into a chest, and the stove and the workshop turn them, with herbs and flowers, into potions, blades, charms and the other goods. That spirit stands behind the counter, using their Shaman Impact model, and checks customers out. The other twenty-three stay locked until the shop levels up. A spirit you hire later appears at the sanctuary.
 2. The Door button opens the nearest door. The front door swings. The glowing door, set into the back wall of the shop, and the matching door in the meadow take you through. Press E when you are standing at one.
 3. Press B, pick Wood sigil, Sawmill, and Woodworking bench, and place them in the meadow. V switches between third-person and isometric. G toggles grid snap. R rotates the ghost. Click to place.
 4. The spirit harvests, the sawmill turns wood into planks, the bench turns planks into wooden charms, and restock carries charms to the shelf.
@@ -78,6 +78,12 @@ godot --headless --path . -s res://tests/playtest_days.gd
 All 24 spirits, the shaman, the villagers, the trees, the crates, and the barrels are the Shaman Impact meshes. Black Dog is the corrected high mesh from 0.9.9.76. The other spirits are the genuine Meshy bodies from 0.9.9.77. `tools/meshy_pipeline.py` is a development-time downloader for props. It does not run when the game starts. With no flags it only prints the pending list. A real run needs `MESHY_API_KEY` or `~/.config/shaman-shop/meshy.key` (never a key inside this repo), plus `--execute --max-credits N`. The current Meshy account does not still hold the Shaman Impact spirit tasks.
 
 See `docs/ASSET_REPORT.md` for what was and was not imported from Shaman Impact.
+
+## Spirit world
+
+The area behind the shop's glowing door is a generated spirit world of 2 x 2 chunks, each 36 m square. The shop door, the chest, the sanctuary with its summoning circle and the research desk always stand in the middle. The hills, ground colors, trees, ore, stone, herbs, flowers and greenery come from a seed. Only the chunk you stand in, and any within 14 m, are built; a chunk more than 22 m away is freed.
+
+`tools/spirit_worlds.py generate --count 12` writes candidate worlds to `tools/spirit_worlds/candidates.json`. Each one is checked: every plant kind is present, with at least 8 trees and 5 iron veins, and nothing grows on the plaza or up in the hills. The approval page shows each candidate as a map with Approve and Reject. `tools/spirit_worlds.py approve 3 7 11` copies those seeds into `data/spirit_worlds.json`, which is what the game loads. A new game picks one approved world and keeps it in the save. An older save moves into an approved world when it loads, keeping what is left on any plant that still exists. With no approved worlds, the old fixed meadow is used. `tests/spirit_world_view.gd` checks the chunk loading and chopping.
 
 ## Data
 
