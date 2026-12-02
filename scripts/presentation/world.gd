@@ -837,7 +837,7 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		mesh.visible = false
 		showed_holder = true
 	# The Meshy display.glb came back as a floor-height slab with no pedestal, so the plinth is built here.
-	elif kind != "display" and _attach_glb(root, _meshy_path(kind), float(piece["h"]), "", true, Vector3(float(piece["w"]), float(piece["h"]), float(piece["d"]))):
+	elif kind != "display" and _attach_glb(root, _meshy_path(str(PIECE_MODELS.get(kind, kind))), float(piece["h"]), "", true, Vector3(float(piece["w"]), float(piece["h"]), float(piece["d"]))):
 		mesh.visible = false
 		_show_albedo(root.get_node("model"))
 		showed_holder = true
@@ -1061,6 +1061,11 @@ func _prop_for(kind: String) -> String:
 	if kind in ["counter", "storage", "furniture", "sawmill", "bench", "workshop", "register", "research_desk"]:
 		return "res://assets/impact/props/crate.glb"
 	return ""
+
+# Pieces whose Meshy model has another name.
+const PIECE_MODELS := {"alchemy": "alchemy_table", "bench": "workbench", "workshop": "workbench"}
+# Harvest spots drawn with a Meshy model when one has been downloaded.
+const PLANT_MODELS := {"stone": "rock_stone", "iron": "ore_iron", "crystal": "crystal_cluster", "ember": "ember_rock", "herbs": "herb_meadow", "flowerbed": "flower_meadow", "mushroom": "mushroom"}
 
 func _meshy_path(asset_id: String) -> String:
 	return "res://assets/meshy/downloads/%s.glb" % asset_id
@@ -1980,6 +1985,14 @@ func _sync_vegetation() -> void:
 				var item_name := str(session.content["items"].get(str(plant["item"]), {}).get("name", plant["item"]))
 				tag.text = "%s\n%s %d/%d" % [plant["name"], item_name, int(plant["amount"]), int(plant["max"])]
 
+# The built-in trees plus any Meshy trees that have been downloaded.
+func _timber_models() -> Array:
+	var list: Array = TIMBER.duplicate()
+	for id in ["tree_meadow", "tree_forest"]:
+		if ResourceLoader.exists(_meshy_path(id)):
+			list.append(_meshy_path(id))
+	return list
+
 const TIMBER := [
 	"res://assets/impact/trees/tree-broadleaf.glb",
 	"res://assets/impact/trees/tree-birch.glb",
@@ -2216,14 +2229,24 @@ func _make_plant(meadow: Node3D, plant: Dictionary) -> Node3D:
 	root.position = Vector3(at.x, _height("meadow", at.x, at.z), at.z)
 	meadow.add_child(root)
 	var variant := int(plant.get("variant", 0))
-	if str(spec.get("art", "")) == "rock":
+	var art := str(spec.get("art", ""))
+	var model_id := str(PLANT_MODELS.get(str(spec.get("rock", "stone")) if art == "rock" else art, ""))
+	if model_id != "" and ResourceLoader.exists(_meshy_path(model_id)):
+		var shaped := Node3D.new()
+		shaped.name = "art"
+		shaped.rotation.y = float(absi(str(plant["id"]).hash()) % 628) / 100.0
+		root.add_child(shaped)
+		var tall := height if art != "rock" else maxf(height, 0.9)
+		_attach_glb(shaped, _meshy_path(model_id), tall * (0.9 + float(variant % 3) * 0.1), "")
+	elif art == "rock":
 		root.add_child(_rock_outcrop(str(spec.get("rock", "stone")), variant))
-	elif str(spec.get("art", "")) == "tree":
+	elif art == "tree":
 		var holder := Node3D.new()
 		holder.name = "art"
 		holder.rotation.y = float(absi(str(plant["id"]).hash()) % 628) / 100.0
 		root.add_child(holder)
-		_attach_glb(holder, str(TIMBER[variant % TIMBER.size()]), height, "")
+		var trees := _timber_models()
+		_attach_glb(holder, str(trees[variant % trees.size()]), height, "")
 		_fill_missing_textures(holder, _tex("bark"))
 	else:
 		var spr := Sprite3D.new()

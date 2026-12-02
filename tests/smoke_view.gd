@@ -430,10 +430,16 @@ func _go() -> void:
 			continue
 		grown += 1
 		var art: Node = node.get_node_or_null("art")
-		if art is Sprite3D and (art as Sprite3D).texture != null:
+		var spec: Dictionary = game.session.content["plants"].get(str(plant["kind"]), {})
+		if str(spec.get("art", "")) == "rock" and art != null and art.get_node_or_null("model") != null:
+			rocky += 1
+		elif art is Sprite3D and (art as Sprite3D).texture != null:
 			painted += 1
 		elif art != null and art.get_node_or_null("model") != null:
-			timbered += 1
+			if str(spec.get("art", "")) == "tree":
+				timbered += 1
+			else:
+				painted += 1
 		elif art != null and art.get_child_count() >= 4:
 			rocky += 1
 	if home_plants < 30 or grown != home_plants or painted + timbered + rocky != grown or timbered < 4 or rocky < 6:
