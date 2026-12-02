@@ -2233,6 +2233,8 @@ func _build_shelf_rows(boards: Array, carrying: bool, box_item: String = "") -> 
 		shelf_rows.append({"board": i, "number": number, "back": back, "note": note})
 
 func _short_refusal(box_item: String, board: Dictionary) -> String:
+	if not session._bought_in_boxes(box_item):
+		return "Not for shelves"
 	var listed := str(board.get("item", ""))
 	var used := int(board.get("qty", 0)) + int(board.get("pending", 0))
 	if listed != "" and listed != box_item and used > 0:
@@ -2813,7 +2815,12 @@ func refresh() -> void:
 		elif str(carried.get("kind")) == "stock" and world.near_chest:
 			lines.append("Tap the chest to store this box.")
 		elif str(carried.get("kind")) == "stock" and session.view_area == "meadow":
-			lines.append("%d/12 in the box. Keep going, or take it back through the door and stock a shelf." % int(carried.get("qty", 0)))
+			if session._bought_in_boxes(str(carried.get("item", ""))):
+				lines.append("%d/12 in the box. Keep going, or take it back through the door and stock a shelf." % int(carried.get("qty", 0)))
+			else:
+				lines.append("%d/12 in the box. The shop does not sell this; store it in a chest for crafting." % int(carried.get("qty", 0)))
+		elif str(carried.get("kind")) == "stock" and not session._bought_in_boxes(str(carried.get("item", ""))):
+			lines.append("The shop does not sell this. Tap a chest to store it for crafting.")
 		elif str(carried.get("kind")) == "stock":
 			lines.append("Tap a shelf, then a number to stock it. Use (E) sets the box down.")
 		else:

@@ -183,6 +183,13 @@ var element_color := {
 }
 
 var thumbs := {}
+# Work done a little at a time after the game loads, so the first tap on Order
+# or the first new spirit does not stall: every card picture is drawn and every
+# spirit model is loaded and drawn once off screen.
+var warm_queue: Array = []
+var warm_wait := 30
+var warm_scenes: Array = []
+var warm_loading: Array = []
 var bubbles := {}
 var thumb_root: Node
 
@@ -224,6 +231,7 @@ func _ready() -> void:
 	_sync_area()
 
 func _process(delta: float) -> void:
+	_warm_step()
 	if Game.just("pause"):
 		if edit_mode:
 			toggle_edit()
@@ -3581,6 +3589,60 @@ func _preview_good(item: String) -> Node3D:
 	var root := Node3D.new()
 	_add_good(root, {"kind": "display"}, item, Vector3.ZERO, 0)
 	return root
+
+func _plan_warmup() -> void:
+	warm_queue.clear()
+	# Models load on background threads first; the drawing waits for them.
+	# Only what Order and new spirits show, so unused models stay out of memory.
+	var paths: Array = []
+	for item in session.catalog_goods():
+		paths.append(_meshy_path(str(item)))
+	for kind in session.furniture_kinds() + session.shelves_kinds() + session.farm_kinds():
+		paths.append(_meshy_path(str(PIECE_MODELS.get(str(kind), str(kind)))))
+	for id in session.spirits.keys():
+		paths.append("res://assets/spirits/%s.glb" % id)
+	for path in paths:
+		if not warm_loading.has(path) and ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
+			warm_loading.append(path)
+	for item in session.catalog_goods():
+		warm_queue.append(good_thumb.bind(str(item)))
+	for kind in session.furniture_kinds() + session.shelves_kinds() + session.farm_kinds():
+		warm_queue.append(piece_thumb.bind(str(kind)))
+	for crop in session.catalog_seeds():
+		warm_queue.append(crop_thumb.bind(str(crop)))
+	for id in session.spirits.keys():
+		warm_queue.append(_warm_spirit.bind(str(id)))
+
+# One piece of warm-up every other frame, starting a moment after the game loads.
+func _warm_step() -> void:
+	if warm_wait > 0:
+		warm_wait -= 1
+		if warm_wait == 0:
+			_plan_warmup()
+		return
+	while not warm_loading.is_empty():
+		var path: String = warm_loading[0]
+		var state := ResourceLoader.load_threaded_get_status(path)
+		if state == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+		if state == ResourceLoader.THREAD_LOAD_LOADED:
+			warm_scenes.append(ResourceLoader.load_threaded_get(path))
+		warm_loading.pop_front()
+	if warm_queue.is_empty() or Engine.get_process_frames() % 2 == 1:
+		return
+	var job: Callable = warm_queue.pop_front()
+	job.call()
+
+func _warm_spirit(id: String) -> void:
+	var path := "res://assets/spirits/%s.glb" % id
+	if thumbs.has("spirit:" + id) or not ResourceLoader.exists(path):
+		return
+	var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
+	if packed == null:
+		return
+	# Kept loaded so the spirit appears at once when it joins.
+	warm_scenes.append(packed)
+	_thumb("spirit:" + id, func() -> Node3D: return packed.instantiate() as Node3D)
 
 func _thumb(key: String, build: Callable) -> Texture2D:
 	if thumbs.has(key):
