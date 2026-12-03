@@ -63,6 +63,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_spirit_jobs(session_script)
 	_spirit_world(session_script)
 	_all_goods_sell(session_script)
+	_spirits_collide(session_script)
 	_harvest_to_sale(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
@@ -1805,6 +1806,26 @@ func _all_goods_sell(session_script) -> void:
 	shop.ledger.add("loc:" + str(chest["id"]), "wildflower", 20)
 	var took: Dictionary = shop.take_from_storage(str(chest["id"]), "wildflower")
 	expect(bool(took.get("ok", false)) and int(took.get("qty", 0)) == shop.BOX_LIMIT, "Take a box takes %d wildflowers, not one (%s)" % [shop.BOX_LIMIT, str(took)])
+
+# Spirits on the same floor do not stand inside each other.
+func _spirits_collide(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.gold = TEST_GOLD
+	shop.grants_pending = 2
+	for id in shop.spirits.keys():
+		if not shop.owned.has(id) and shop.grants_pending > 0:
+			shop.choose_spirit(str(id))
+	var a: Dictionary = shop.workers[0]
+	var b: Dictionary = shop.workers[1]
+	b["area"] = a["area"]
+	b["floor"] = a.get("floor", 0)
+	b["pos"] = a["pos"]
+	for _i in 40:
+		shop._space_spirits(0.05)
+	var pa: Vector3 = a["pos"]
+	var pb: Vector3 = b["pos"]
+	expect(Vector2(pa.x - pb.x, pa.z - pb.z).length() >= shop.SPIRIT_GAP - 0.01, "two spirits on one spot are eased apart (%.2f m)" % Vector2(pa.x - pb.x, pa.z - pb.z).length())
 
 func _harvest_to_sale(session_script) -> void:
 	var shop = session_script.new()
