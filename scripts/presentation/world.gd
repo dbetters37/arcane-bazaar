@@ -3974,10 +3974,11 @@ func stock_chosen_board(shelf_id: String, board_i: int) -> void:
 	stock_board = board_i
 	stock_gap = 0.0
 
-# A full board of 12 takes about a second: one good leaves the box every
-# STOCK_GAP seconds and lands STOCK_FLIGHT seconds later. It used to take 2.6.
-const STOCK_GAP := 0.06
-const STOCK_FLIGHT := 0.35
+# A full board of 12 takes about a second: every STOCK_GAP seconds the next
+# good grows into its own spot on the shelf over STOCK_FLIGHT seconds, so the
+# shelf visibly fills up with the item itself.
+const STOCK_GAP := 0.07
+const STOCK_FLIGHT := 0.2
 
 func _tick_stocking(delta: float) -> void:
 	if stock_shelf != "" and stock_board >= 0 and session.carried_box != "":
@@ -4000,12 +4001,10 @@ func _tick_stocking(delta: float) -> void:
 		var flight: Dictionary = stock_flights[i]
 		flight["t"] = float(flight["t"]) + delta
 		var u := clampf(float(flight["t"]) / STOCK_FLIGHT, 0.0, 1.0)
-		var hop := sin(u * PI) * 0.85
 		var node := flight["node"] as Node3D
-		var origin: Vector3 = flight["from"]
-		var dest: Vector3 = flight["to"]
-		node.position = origin.lerp(dest, u) + Vector3(0, hop, 0)
-		node.rotation.y += delta * 4.5
+		# Grows from nothing with a small overshoot, then settles.
+		var grow := 1.0 + sin(u * PI) * 0.18 if u > 0.55 else u / 0.55 * 1.12
+		node.scale = Vector3.ONE * maxf(0.01, grow)
 		if u >= 1.0:
 			session.land_stock(str(flight["token"]))
 			node.queue_free()
@@ -4016,31 +4015,18 @@ func _launch_stock(launched: Dictionary) -> void:
 	if shelf.is_empty():
 		session.land_stock(str(launched.get("token", "")))
 		return
-	var from := player.global_position + Vector3(0.45, 1.15, 0.1)
-	var box: Dictionary = session.get_delivery(session.carried_box)
-	if not box.is_empty():
-		from = (box["pos"] as Vector3) + Vector3(0, 0.45, 0)
 	var local := _board_slot_local(shelf, int(launched.get("board", 0)), int(launched.get("slot", 0)))
 	var dest := _slot_world(shelf, local)
 	var node := Node3D.new()
 	node.name = "stock_fly"
-	var shop: Node3D = areas["shop"]
+	var shop: Node3D = areas[str(shelf.get("area", "shop"))] if areas.has(str(shelf.get("area", "shop"))) else areas["shop"]
 	shop.add_child(node)
-	var item := str(launched.get("item", ""))
-	if _attach_glb(node, _meshy_path(item), _good_height(shelf), "", true):
-		_show_albedo(node)
-	else:
-		var mesh := MeshInstance3D.new()
-		var cube := BoxMesh.new()
-		cube.size = Vector3(0.16, 0.16, 0.16)
-		mesh.mesh = cube
-		mesh.position = Vector3(0, 0.08, 0)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.85, 0.62, 0.28)
-		mesh.material_override = mat
-		node.add_child(mesh)
-	node.position = from
-	stock_flights.append({"node": node, "from": from, "to": dest, "t": 0.0, "token": str(launched.get("token", ""))})
+	# The same look the good has once it is on the shelf, in its own spot.
+	_add_good(node, shelf, str(launched.get("item", "")), Vector3.ZERO, 0)
+	node.global_position = dest
+	node.rotation.y = float(shelf.get("rot", 0)) * PI * 0.5
+	node.scale = Vector3.ONE * 0.01
+	stock_flights.append({"node": node, "to": dest, "t": 0.0, "token": str(launched.get("token", ""))})
 
 func _attack_button() -> void:
 	var here: Vector3 = player.global_position
@@ -4306,7 +4292,7 @@ func _pick_along(origin: Vector3, dir: Vector3) -> Dictionary:
 	var best_t := 80.0
 	var best: Dictionary = {}
 	for box in session.deliveries:
-		if bool(box["carried"]) or session.view_area != "shop":
+		if bool(box["carried"]) or str(box.get("area", "shop")) != str(session.view_area):
 			continue
 		var half := Vector3(0.30, session.CARTON_H * 0.5, 0.24)
 		var center: Vector3 = box["pos"] + Vector3(0, session.CARTON_H * 0.5, 0)
@@ -4517,24 +4503,35 @@ func _sync_switch() -> void:
 				mat.emission_energy_multiplier = 1.8 if on else 0.05
 
 func _sync_deliveries() -> void:
-	var shop: Node3D = areas["shop"]
 	var keep := {}
 	for box in session.deliveries:
 		var id := str(box["id"])
 		keep[id] = true
+		# A carried box goes where the shaman goes, the spirit world included;
+		# a box set down stays in the area it was set down in.
+		var where := str(session.view_area) if bool(box["carried"]) else str(box.get("area", "shop"))
+		var home: Node3D = areas.get(where, areas["shop"])
 		var node: Node3D = delivery_nodes.get(id, null)
 		if node == null:
 			node = _delivery_node(box)
-			shop.add_child(node)
+			home.add_child(node)
 			delivery_nodes[id] = node
+		elif node.get_parent() != home:
+			node.get_parent().remove_child(node)
+			home.add_child(node)
 		node.position = box["pos"]
+		node.rotation.y = 0.0
+		if bool(box["carried"]) and player != null:
+			# Held in both hands in front of the shaman, on hills too.
+			node.global_position = player.global_position + player.global_basis * Vector3(0, 0.78, 0.42)
+			node.rotation.y = player.rotation.y
 		node.scale = Vector3.ONE
 		var ship := float(box.get("ship", -1.0))
 		if ship >= 0.0:
 			var u := clampf((ship - float(session.SHIP_HOLD)) / float(session.SHIP_LIFT), 0.0, 1.0)
 			node.position.y += u * 1.6
 			node.scale = Vector3.ONE * (1.0 - u * 0.85)
-		node.visible = not bool(box["carried"]) or session.view_area == "shop"
+		node.visible = true
 		var stack: Node = node.get_node_or_null("stack")
 		if stack != null:
 			_paint_stack(stack, box)

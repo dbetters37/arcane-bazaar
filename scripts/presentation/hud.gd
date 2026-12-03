@@ -40,6 +40,11 @@ var camera_button: Button
 var shelf_numbers: Control
 var shelf_number_id := ""
 var shelf_number_sig := ""
+# The card that opens when you tap a shelf's number with empty hands: what is
+# on that shelf, what it costs to order and sells for, and its price to change.
+var shelf_info: PanelContainer
+var shelf_info_board := -1
+var shelf_info_sig := ""
 var shelf_rows: Array = []
 var counter_card: PanelContainer
 var counter_label: Label
@@ -2082,6 +2087,21 @@ func _shelf_numbers() -> void:
 	shelf_numbers.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shelf_numbers.visible = false
 	add_child(shelf_numbers)
+	shelf_info = PanelContainer.new()
+	shelf_info.name = "ShelfInfo"
+	shelf_info.visible = false
+	shelf_info.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.11, 0.09, 0.08, 0.95)
+	style.border_color = Color(0.93, 0.76, 0.38)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	shelf_info.add_theme_stylebox_override("panel", style)
+	add_child(shelf_info)
 
 func open_shelf_numbers(piece_id: String) -> void:
 	shelf_number_id = piece_id
@@ -2090,6 +2110,7 @@ func open_shelf_numbers(piece_id: String) -> void:
 		shelf_numbers.visible = true
 
 func close_shelf_numbers() -> void:
+	_close_shelf_info()
 	shelf_number_id = ""
 	shelf_number_sig = ""
 	if shelf_numbers != null:
@@ -2100,6 +2121,8 @@ func _layout_shelf_numbers() -> void:
 		return
 	if shelf_number_id == "" or world.edit_mode or world.cam == null:
 		shelf_numbers.visible = false
+		if shelf_info != null:
+			shelf_info.visible = false
 		return
 	var piece: Dictionary = session.get_piece(shelf_number_id)
 	if piece.is_empty() or not piece.has("display") or str(piece.get("area", "")) != str(session.view_area):
@@ -2166,6 +2189,9 @@ func _layout_shelf_numbers() -> void:
 			note.position = number.position + Vector2(60, 9)
 		else:
 			note.position = number.position + Vector2(0, -28)
+		if i == shelf_info_board:
+			number.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+			_layout_shelf_info(number.position + Vector2(0, 26))
 
 func _build_shelf_rows(boards: Array, carrying: bool, box_item: String = "") -> void:
 	var old: Array = shelf_numbers.get_children()
@@ -2243,12 +2269,162 @@ func _short_refusal(box_item: String, board: Dictionary) -> String:
 	return "Full"
 
 func _press_shelf_number(board_i: int) -> void:
-	if shelf_number_id == "" or session.carried_box == "":
+	if shelf_number_id == "":
+		return
+	if session.carried_box == "":
+		if shelf_info_board == board_i and shelf_info.visible:
+			_close_shelf_info()
+		else:
+			shelf_info_board = board_i
+			shelf_info_sig = ""
 		return
 	var box: Dictionary = session.get_delivery(session.carried_box)
 	if str(box.get("kind", "")) != "stock":
 		return
 	world.stock_chosen_board(shelf_number_id, board_i)
+
+func _close_shelf_info() -> void:
+	shelf_info_board = -1
+	shelf_info_sig = ""
+	if shelf_info != null:
+		shelf_info.visible = false
+
+func _shelf_info_board() -> Dictionary:
+	var piece: Dictionary = session.get_piece(shelf_number_id)
+	if piece.is_empty() or not piece.has("display"):
+		return {}
+	var boards: Array = piece["display"].get("boards", [])
+	if shelf_info_board < 0 or shelf_info_board >= boards.size():
+		return {}
+	return boards[shelf_info_board]
+
+# Rebuilt only when what it shows changes, and placed beside the number column.
+func _layout_shelf_info(anchor: Vector2) -> void:
+	if shelf_info == null:
+		return
+	if shelf_info_board < 0 or session.carried_box != "" or shelf_number_id == "":
+		shelf_info.visible = false
+		return
+	var board := _shelf_info_board()
+	if board.is_empty():
+		_close_shelf_info()
+		return
+	var item := str(board.get("item", ""))
+	var qty := int(board.get("qty", 0))
+	if qty <= 0:
+		item = ""
+	var sig := "%s|%d|%s|%d|%d" % [shelf_number_id, shelf_info_board, item, qty, session.price_of(item) if item != "" else 0]
+	if sig != shelf_info_sig:
+		shelf_info_sig = sig
+		_build_shelf_info(item, qty)
+	shelf_info.visible = true
+	var view := get_viewport().get_visible_rect().size
+	shelf_info.reset_size()
+	var size := shelf_info.get_combined_minimum_size()
+	var x := anchor.x - size.x - 14.0
+	if x < 8.0:
+		x = anchor.x + 170.0
+	shelf_info.position = Vector2(clampf(x, 8.0, view.x - size.x - 8.0), clampf(anchor.y - size.y * 0.5, 8.0, view.y - size.y - 8.0))
+
+func _build_shelf_info(item: String, qty: int) -> void:
+	for child in shelf_info.get_children():
+		shelf_info.remove_child(child)
+		child.queue_free()
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.custom_minimum_size = Vector2(300, 0)
+	shelf_info.add_child(box)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	box.add_child(head)
+	var title := Label.new()
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var shut := _small("✕", _close_shelf_info)
+	shut.custom_minimum_size = Vector2(44, 40)
+	if item == "":
+		title.text = "Shelf %d is empty" % (shelf_info_board + 1)
+		head.add_child(title)
+		head.add_child(shut)
+		var hint := Label.new()
+		hint.text = "Carry a box here and tap this number to stock it."
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.add_theme_color_override("font_color", Color(0.85, 0.82, 0.78))
+		box.add_child(hint)
+		return
+	var spec: Dictionary = session.content["items"].get(session._base(item), {})
+	var frame := _thumb_frame(world.good_thumb(session._base(item)))
+	frame.custom_minimum_size = Vector2(96, 60)
+	(frame.get_child(0) as Control).custom_minimum_size = Vector2(96, 60)
+	head.add_child(frame)
+	title.text = str(spec.get("name", item))
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(title)
+	head.add_child(shut)
+	var cost: int = session.wholesale_price(item)
+	var fair: int = session.fair_price(item)
+	var price: int = session.price_of(item)
+	var facts := [
+		"On shelf %d: %d/%d" % [shelf_info_board + 1, qty, session.BOARD_LIMIT],
+		"Costs %dg each to order (%dg a box)" % [cost, session.box_price(session._base(item))],
+		"Fair price %dg" % fair,
+		"Profit %dg each at your price" % (price - cost),
+	]
+	for line in facts:
+		var l := Label.new()
+		l.text = line
+		l.add_theme_font_size_override("font_size", 16)
+		l.add_theme_color_override("font_color", Color(0.85, 0.82, 0.78))
+		box.add_child(l)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	box.add_child(row)
+	var label := Label.new()
+	label.text = "Price"
+	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	row.add_child(label)
+	var field := LineEdit.new()
+	field.name = "PriceField"
+	field.text = str(price)
+	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	field.custom_minimum_size = Vector2(84, 48)
+	field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	field.add_theme_font_size_override("font_size", 20)
+	var down := _small("◀", _nudge_shelf_price.bind(item, -1))
+	down.name = "PriceDown"
+	down.custom_minimum_size = Vector2(52, 48)
+	var up := _small("▶", _nudge_shelf_price.bind(item, 1))
+	up.name = "PriceUp"
+	up.custom_minimum_size = Vector2(52, 48)
+	field.text_submitted.connect(func(text: String) -> void: _type_shelf_price(item, text))
+	field.focus_exited.connect(func() -> void: _type_shelf_price(item, field.text))
+	row.add_child(down)
+	row.add_child(field)
+	row.add_child(up)
+	var gold := Label.new()
+	gold.text = "g"
+	gold.add_theme_font_size_override("font_size", 18)
+	gold.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	row.add_child(gold)
+
+func _nudge_shelf_price(item: String, step: int) -> void:
+	_set_shelf_price(item, session.price_of(item) + step)
+
+func _type_shelf_price(item: String, text: String) -> void:
+	var digits := text.strip_edges()
+	if not digits.is_valid_int():
+		shelf_info_sig = ""
+		return
+	if int(digits) != session.price_of(item):
+		_set_shelf_price(item, int(digits))
+
+func _set_shelf_price(item: String, price: int) -> void:
+	var res: String = session.set_price(item, maxi(1, price))
+	if res == "below cost":
+		toast("That is too far below what %s is worth." % str(session.content["items"].get(session._base(item), {}).get("name", item)))
+	shelf_info_sig = ""
 
 func _press_shelf_return(board_i: int) -> void:
 	var res: Dictionary = session.return_board(shelf_number_id, board_i)

@@ -62,6 +62,7 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_storefront_outside(session_script)
 	_spirit_jobs(session_script)
 	_spirit_world(session_script)
+	_all_goods_sell(session_script)
 	_harvest_to_sale(session_script)
 	print("CHECKS %d  FAILS %d" % [checks, fails.size()])
 	for row in fails:
@@ -1550,7 +1551,6 @@ func _storage_chest(session_script) -> void:
 	expect(not bool(shop.take_from_storage(chest, "wooden_charm").get("ok", false)), "you cannot take a second box with full hands")
 	shop.store_carried(chest)
 	shop.ledger.add(loc, "dried_herb", 3)
-	expect(not bool(shop.take_from_storage(chest, "dried_herb").get("ok", false)), "a dried herb does not leave as a shelf box")
 	var single: Dictionary = shop.take_one_from_storage(chest, "dried_herb")
 	expect(bool(single.get("ok", false)) and int(single["qty"]) == 1, "one dried herb comes out of the chest")
 	var herb_box: Dictionary = shop.get_delivery(shop.carried_box)
@@ -1622,7 +1622,7 @@ func _foraging(session_script) -> void:
 	var rows: Array = shop.storage_rows(chest)
 	var listed := false
 	for row in rows:
-		if str(row["item"]) == "wildflower" and not bool(row["boxable"]):
+		if str(row["item"]) == "wildflower" and bool(row["boxable"]):
 			listed = true
 	expect(listed, "the chest lists the gathered wildflowers")
 	for _i in 300:
@@ -1776,6 +1776,27 @@ func _spirit_world(session_script) -> void:
 
 # The opening of the game: no gold, so chop wood in the spirit world, carry it
 # back, stock a shelf, and sell it.
+# Every item can be sold from a shelf, and the chest hands over a full box.
+func _all_goods_sell(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	var refused: Array = []
+	for item in shop.content["items"].keys():
+		if not shop.sells_on_shelf(str(item)):
+			refused.append(item)
+	expect(refused.is_empty(), "every item can go on a shelf (refused: %s)" % str(refused))
+	var shelf: Dictionary = shop.get_piece(shop.shelf_id)
+	shop._ensure_boards(shelf)
+	expect(shop.board_refusal("wildflower", shelf["display"]["boards"][0]) == "", "wildflowers go on an empty shelf")
+	var chest: Dictionary = {}
+	for piece in shop.pieces:
+		if piece.has("storage"):
+			chest = piece
+			break
+	shop.ledger.add("loc:" + str(chest["id"]), "wildflower", 20)
+	var took: Dictionary = shop.take_from_storage(str(chest["id"]), "wildflower")
+	expect(bool(took.get("ok", false)) and int(took.get("qty", 0)) == shop.BOX_LIMIT, "Take a box takes %d wildflowers, not one (%s)" % [shop.BOX_LIMIT, str(took)])
+
 func _harvest_to_sale(session_script) -> void:
 	var shop = session_script.new()
 	shop.spirit_worlds = _candidate_worlds()
@@ -3059,7 +3080,7 @@ func _board_refusal(session_script) -> void:
 	shop.new_game("kitsune")
 	shop.ledger.gold = TEST_GOLD
 	expect(shop.board_refusal("healing_potion", {"item": "", "qty": 0, "pending": 0}) == "", "an empty shelf takes any box")
-	expect(shop.board_refusal("dried_herb", {"item": "", "qty": 0, "pending": 0}) == "That does not go on a shelf.", "an ingredient does not stock a shelf")
+	expect(shop.board_refusal("dried_herb", {"item": "", "qty": 0, "pending": 0}) == "", "ingredients can be sold from a shelf too")
 	expect(shop.board_refusal("healing_potion", {"item": "healing_potion", "qty": 5, "pending": 1}) == "", "a shelf of the same good can be topped up")
 	expect(shop.board_refusal("healing_potion", {"item": "wooden_charm", "qty": 3, "pending": 0}) == "That shelf holds Wooden Charm.", "a shelf holding another good refuses the box")
 	expect(shop.board_refusal("healing_potion", {"item": "wooden_charm", "qty": 0, "pending": 0}) == "", "an empty shelf that remembers another good takes the new item")

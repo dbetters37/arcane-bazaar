@@ -95,6 +95,11 @@ func _go() -> void:
 	var box: Dictionary = s.get_delivery(s.carried_box)
 	if str(box.get("item", "")) != "wood" or int(box.get("qty", 0)) != 1:
 		return _fail("Use beside a tree chops one wood into your hands: %s / %s" % [str(box), w.hud.toast_label.text])
+	for _i in 2:
+		await process_frame
+	var held: Node3D = w.delivery_nodes.get(s.carried_box)
+	if held == null or not held.visible or held.get_parent() != w.areas["meadow"] or held.global_position.distance_to(w.player.global_position) > 1.2:
+		return _fail("the shaman holds the box being filled in the spirit world")
 	for _i in 8:
 		w._use_interact()
 		await process_frame
