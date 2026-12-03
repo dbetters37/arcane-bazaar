@@ -6114,11 +6114,10 @@ func _plan() -> void:
 func _bought_in_boxes(item: String) -> bool:
 	return sells_on_shelf(item)
 
-# Goods a shelf can hold: everything made to sell, plus raw materials marked
-# "sell" in content.json, such as wood and iron ore from the spirit world.
+# Every item can go on a shelf and be sold: products, and everything gathered
+# or made along the way, from wood and wildflowers to planks and ingots.
 func sells_on_shelf(item: String) -> bool:
-	var spec: Dictionary = content["items"].get(_base(item), {})
-	return str(spec.get("cat", "")) == "product" or bool(spec.get("sell", false))
+	return content["items"].has(_base(item))
 
 func _demand_map() -> Dictionary:
 	var demand: Dictionary = {}
@@ -6644,7 +6643,7 @@ func shelf_goods() -> Array:
 	var out := stock_kinds()
 	for item_id in content["items"].keys():
 		var spec: Dictionary = content["items"][item_id]
-		if bool(spec.get("sell", false)) and goods_unlocked(str(item_id)) and not out.has(str(item_id)):
+		if goods_unlocked(str(item_id)) and not out.has(str(item_id)):
 			out.append(str(item_id))
 	out.sort()
 	return out
@@ -7502,6 +7501,7 @@ func drop_carried(at: Vector3) -> void:
 	if box.is_empty():
 		return
 	box["carried"] = false
+	box["area"] = view_area
 	var land := _land_at(at.x, at.z, id)
 	var pos: Vector3 = box["pos"]
 	box["rest"] = land

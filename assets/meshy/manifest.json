@@ -95,6 +95,120 @@
       "refine_task": "01a18505-4eb0-7233-87f0-77474106abc3",
       "glb": "assets/meshy/downloads/sign.glb",
       "prompt": "A hanging wooden shop sign on an iron bracket, carved border, blank warm oak face with strong wood grain, highly detailed PBR wood texture, no letters, no symbols, no ground, game asset, single object, no text"
+    },
+    "tree_meadow": {
+      "preview_task": "01a237da-c586-722a-a0d8-4f95a1acf10e",
+      "refine_task": "01a237db-b16d-75f0-ac6a-e7e0c5c44d41",
+      "glb": "assets/meshy/downloads/tree_meadow.glb",
+      "prompt": "Stylized low-poly magical meadow tree, game asset, single object, no base plate"
+    },
+    "tree_forest": {
+      "preview_task": "01a237de-02d6-7796-a016-e1bfdcbe80c2",
+      "refine_task": "01a237df-b4bb-711a-a8ce-f1054b8df47f",
+      "glb": "assets/meshy/downloads/tree_forest.glb",
+      "prompt": "Stylized low-poly ancient forest tree with hanging moss, game asset, single object"
+    },
+    "rock_stone": {
+      "preview_task": "01a237e0-19a2-7242-ac5f-43720ef0186a",
+      "refine_task": "01a237e0-e7cd-712d-a132-f8bc10d1ffa9",
+      "glb": "assets/meshy/downloads/rock_stone.glb",
+      "prompt": "Stylized low-poly mineable boulder, game asset, single object"
+    },
+    "ore_iron": {
+      "preview_task": "01a237e1-6c5d-7372-8bcb-8553fea80cc4",
+      "refine_task": "01a237e2-780e-72fd-8012-86e29740139c",
+      "glb": "assets/meshy/downloads/ore_iron.glb",
+      "prompt": "Stylized low-poly iron ore outcrop with metal seams, game asset, single object"
+    },
+    "herb_meadow": {
+      "preview_task": "01a237e2-dd8d-71c8-8c00-8203abb7bbc8",
+      "refine_task": "01a237e3-a9a7-733c-b385-cd334f957622",
+      "glb": "assets/meshy/downloads/herb_meadow.glb",
+      "prompt": "Stylized low-poly magical herb cluster, game asset, single object"
+    },
+    "flower_meadow": {
+      "preview_task": "01a237e4-1dd3-7391-8e9e-2853166c9124",
+      "refine_task": "01a237e6-3f5b-7412-8dff-c2d0d1cd085e",
+      "glb": "assets/meshy/downloads/flower_meadow.glb",
+      "prompt": "Stylized low-poly glowing meadow flowers, game asset, single clump"
+    },
+    "mushroom": {
+      "preview_task": "01a237e6-b418-7644-91ef-bf9b02687556",
+      "refine_task": "01a237eb-c326-773a-80fd-f2188eacdbef",
+      "glb": "assets/meshy/downloads/mushroom.glb",
+      "prompt": "Stylized low-poly luminous mushroom cluster, game asset, single object"
+    },
+    "crystal_cluster": {
+      "preview_task": "01a237ec-4917-7000-ad9d-7cc477018486",
+      "refine_task": "01a237ed-b691-70e2-8bd7-11f63a99a6ce",
+      "glb": "assets/meshy/downloads/crystal_cluster.glb",
+      "prompt": "Stylized low-poly crystal cluster, pale blue, game asset, single object"
+    },
+    "ember_rock": {
+      "preview_task": "01a237ee-8cd1-772a-9d39-d89889d3933d",
+      "refine_task": "01a237ef-3790-71f6-b934-66fc8c3fab9c",
+      "glb": "assets/meshy/downloads/ember_rock.glb",
+      "prompt": "Stylized low-poly volcanic rock with ember cracks, game asset, single object"
+    },
+    "storage_chest": {
+      "preview_task": "01a237f0-4fed-7107-bcdd-cf788216b01f",
+      "refine_task": "01a237f1-8c84-7631-95e0-ef667ce9d455",
+      "glb": "assets/meshy/downloads/storage_chest.glb",
+      "prompt": "Stylized low-poly magical wooden storage chest, game asset, single object"
+    },
+    "sawmill": {
+      "preview_task": "01a237f2-530a-737a-b195-ec5700e813dc",
+      "refine_task": "01a237f3-3fdb-7750-a835-917c3df6acf6",
+      "glb": "assets/meshy/downloads/sawmill.glb",
+      "prompt": "Stylized low-poly fantasy sawmill machine, game asset, single object"
+    },
+    "workbench": {
+      "preview_task": "01a237f3-d4d7-77b1-b15b-a244c06c6eb5",
+      "refine_task": "01a237f4-a109-7039-b3bf-28f31c4b24e7",
+      "glb": "assets/meshy/downloads/workbench.glb",
+      "prompt": "Stylized low-poly woodworking bench with tools, game asset, single object"
+    },
+    "kiln": {
+      "preview_task": "01a237f5-25e7-76be-b8d7-3cc119ebece5",
+      "refine_task": "01a237f6-53c7-71cf-b487-a360f393cc04",
+      "glb": "assets/meshy/downloads/kiln.glb",
+      "prompt": "Stylized low-poly stone kiln, warm bricks, game asset, single object"
+    },
+    "forge": {
+      "preview_task": "01a237f6-fa65-71b6-8698-651e542c6c2e",
+      "refine_task": "01a237f7-d6c3-727b-bd76-1b965053c158",
+      "glb": "assets/meshy/downloads/forge.glb",
+      "prompt": "Stylized low-poly magical forge with anvil, game asset, single object"
+    },
+    "alchemy_table": {
+      "preview_task": "01a237f8-5c08-7708-b9c8-b622700c4718",
+      "refine_task": "01a237f9-7a41-75cb-b64e-b0bc6355cb4a",
+      "glb": "assets/meshy/downloads/alchemy_table.glb",
+      "prompt": "Stylized low-poly alchemy table with bottles, game asset, single object"
+    },
+    "impossible_door": {
+      "preview_task": "01a237fa-0f3c-70b9-9cd2-f27c22c31739",
+      "refine_task": "01a237fa-cb61-7382-9b65-7ed0aff41675",
+      "glb": "assets/meshy/downloads/impossible_door.glb",
+      "prompt": "Stylized low-poly ornate wooden door with a teal magical seam, game asset, single object"
+    },
+    "sigil_stone": {
+      "preview_task": "01a237fb-2fa7-75a7-99eb-038ed1c7d265",
+      "refine_task": "01a237fb-dc17-70c9-acb3-6e6969025878",
+      "glb": "assets/meshy/downloads/sigil_stone.glb",
+      "prompt": "Stylized low-poly circular stone sigil ring, glowing runes, game asset, single object"
+    },
+    "gateway": {
+      "preview_task": "01a237fc-5127-70e5-a95a-1a538dd3a438",
+      "refine_task": "01a237fd-1d11-7122-988f-dcc9a10c9bab",
+      "glb": "assets/meshy/downloads/gateway.glb",
+      "prompt": "Stylized low-poly stone arch gateway, magical, game asset, single object"
+    },
+    "shop_door": {
+      "preview_task": "01a237fd-9177-70fd-95df-07fee6f4715d",
+      "refine_task": "01a237fe-30ae-7678-b230-88b8df199ce2",
+      "glb": "assets/meshy/downloads/shop_door.glb",
+      "prompt": "A single heavy shop door leaf standing upright, dark stained oak, thick vertical planks with deep wood grain, raised panels, black iron strap hinges along the left edge, round iron ring handle on the right, iron studs, closed, highly detailed PBR dark wood and iron, no door frame, no wall, no ground, no text, game asset, single object"
     }
   },
   "note": "Filled by tools/meshy_pipeline.py after a real Meshy run. Empty means the game is using procedural stand-ins.",
@@ -103,6 +217,186 @@
       "task": "01a18f9e-2409-7055-8735-b8362f1f93e3",
       "png": "assets/meshy/textures/wood.png",
       "prompt": "Warm honey-brown oak floorboards running in one direction, visible grain and knots, slightly worn varnish, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "grass": {
+      "task": "01a237fe-9517-7027-a587-6e31b2bc5609",
+      "png": "assets/meshy/textures/grass.png",
+      "prompt": "Lush meadow grass ground, short green blades with small clover patches, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "roadPlank": {
+      "task": "01a237fe-cab7-7359-b7d7-61c3405414ec",
+      "png": "assets/meshy/textures/roadPlank.png",
+      "prompt": "Weathered grey-brown wooden deck planks with dark gaps and iron nail heads, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "roadStone": {
+      "task": "01a237fe-f330-711b-be50-5552a09af45c",
+      "png": "assets/meshy/textures/roadStone.png",
+      "prompt": "Rounded cobblestone road, grey and tan stones with mossy mortar, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "roadDirt": {
+      "task": "01a237ff-1c6d-729f-8d15-166249941327",
+      "png": "assets/meshy/textures/roadDirt.png",
+      "prompt": "Packed brown dirt path with small pebbles and dry cracks, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "soil": {
+      "task": "01a237ff-4b16-77ae-bc2f-b3d2015c74cb",
+      "png": "assets/meshy/textures/soil.png",
+      "prompt": "Dark tilled garden soil, rich brown earth with crumbly clods, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "bark": {
+      "task": "01a237ff-7878-71b9-8ed2-873689d29a80",
+      "png": "assets/meshy/textures/bark.png",
+      "prompt": "Rough brown tree bark with deep vertical ridges, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "moss": {
+      "task": "01a237ff-a6ba-73b2-95ef-b061667e2322",
+      "png": "assets/meshy/textures/moss.png",
+      "prompt": "Thick soft green moss carpet with tiny sprouts, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "forest": {
+      "task": "01a237ff-d514-75e5-baa0-f80e60671a96",
+      "png": "assets/meshy/textures/forest.png",
+      "prompt": "Forest floor of fallen brown leaves, pine needles and dark earth, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "meadow": {
+      "task": "01a23800-0299-77d6-bf59-9014ad5a0f2e",
+      "png": "assets/meshy/textures/meadow.png",
+      "prompt": "Meadow ground with green grass and tiny white and yellow wildflowers, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "grayStone": {
+      "task": "01a23800-30c8-759a-bae9-ccec8be95425",
+      "png": "assets/meshy/textures/grayStone.png",
+      "prompt": "Cut grey stone blocks, chiselled surface, thin mortar lines, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "paleStone": {
+      "task": "01a23800-6bed-7080-9047-91d4a832aa41",
+      "png": "assets/meshy/textures/paleStone.png",
+      "prompt": "Pale cream limestone with faint veins and soft speckles, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "marble": {
+      "task": "01a23800-99a4-71f5-935f-93140c1c0027",
+      "png": "assets/meshy/textures/marble.png",
+      "prompt": "Polished white marble slab with soft grey veins, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "volcanic": {
+      "task": "01a23800-c702-7198-89d8-191fb7f37745",
+      "png": "assets/meshy/textures/volcanic.png",
+      "prompt": "Black volcanic rock with glowing orange lava cracks, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "ash": {
+      "task": "01a23800-f485-7185-8cf2-df14908eab53",
+      "png": "assets/meshy/textures/ash.png",
+      "prompt": "Grey ash-covered ground with charcoal flecks and faint embers, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "wet": {
+      "task": "01a23801-3c6b-77a1-889c-505280a1b14b",
+      "png": "assets/meshy/textures/wet.png",
+      "prompt": "Wet dark slate with shallow puddles and a blue-grey sheen, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "shadowFloor": {
+      "task": "01a23801-7757-75d3-9779-77e26dd3329d",
+      "png": "assets/meshy/textures/shadowFloor.png",
+      "prompt": "Ancient dark violet stone floor tiles with faint glowing spirit runes, seamless tileable game texture, flat top-down orthographic view, even soft lighting, no shadows, no objects, no text, no border, fills the whole frame",
+      "model": "nano-banana"
+    },
+    "grass_tuft": {
+      "task": "01a23801-a514-7766-9bea-82540df8e1b4",
+      "png": "assets/meshy/sprites/grass.png",
+      "prompt": "Tall wild grass tuft, green blades with seed heads, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "fern": {
+      "task": "01a23801-f959-7347-b50d-aa803395fc77",
+      "png": "assets/meshy/sprites/fern.png",
+      "prompt": "Green fern with curling fronds, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "flowerbed": {
+      "task": "01a23802-268d-7759-89d8-96d706334796",
+      "png": "assets/meshy/sprites/flowerbed.png",
+      "prompt": "Clump of colourful wildflowers, pink, yellow and white blooms on green stems, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "ivy": {
+      "task": "01a23802-538b-7111-813b-7a675d3bb417",
+      "png": "assets/meshy/sprites/ivy.png",
+      "prompt": "Climbing ivy bush with heart-shaped green leaves, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "hedge": {
+      "task": "01a23802-81b2-7461-aaac-04025518a288",
+      "png": "assets/meshy/sprites/hedge.png",
+      "prompt": "Round leafy green hedge shrub, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "roots": {
+      "task": "01a23802-bc6a-720b-8d78-7b1fd37cbc64",
+      "png": "assets/meshy/sprites/roots.png",
+      "prompt": "Tangle of gnarled brown tree roots with a few leaves, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "bramble": {
+      "task": "01a23802-e94b-705a-94e8-24d91f0bca1d",
+      "png": "assets/meshy/sprites/bramble.png",
+      "prompt": "Bramble bush with thorny canes and dark purple berries, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "marsh": {
+      "task": "01a23803-1694-749d-9c38-35bb6dd260db",
+      "png": "assets/meshy/sprites/marsh.png",
+      "prompt": "Marsh reeds and cattails, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "herbs": {
+      "task": "01a23803-4460-753c-a433-557079e653d1",
+      "png": "assets/meshy/sprites/herbs.png",
+      "prompt": "Bushy clump of green healing herbs with small white flowers, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "mushroom": {
+      "task": "01a23803-8bba-711c-9821-0165c3dcbb9e",
+      "png": "assets/meshy/sprites/mushroom.png",
+      "prompt": "Cluster of pale glowing forest mushrooms with blue-white caps, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "orchard": {
+      "task": "01a23803-cde1-72c0-9bdf-09bbb6f3f296",
+      "png": "assets/meshy/sprites/orchard.png",
+      "prompt": "Small fruit bush with red apples among green leaves, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "willow": {
+      "task": "01a23804-0eed-70eb-92ba-db264f5736da",
+      "png": "assets/meshy/sprites/willow.png",
+      "prompt": "Young weeping willow sapling with drooping green leaves, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "moss_log": {
+      "task": "01a23804-43ea-70d5-bf27-aece99ddd27d",
+      "png": "assets/meshy/sprites/moss_log.png",
+      "prompt": "Short fallen log covered in green moss and tiny mushrooms, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
+      "model": "nano-banana"
+    },
+    "hanging_planter": {
+      "task": "01a23804-78c2-712e-8264-d0f1ddb92d2a",
+      "png": "assets/meshy/sprites/hanging_planter.png",
+      "prompt": "Trailing flowering vine with pink blossoms hanging down, stylized hand-painted game sprite, single plant clump seen from the side, whole plant visible, centered, plain white background, no ground, no pot, no text",
       "model": "nano-banana"
     }
   }

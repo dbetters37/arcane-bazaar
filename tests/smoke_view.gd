@@ -430,10 +430,16 @@ func _go() -> void:
 			continue
 		grown += 1
 		var art: Node = node.get_node_or_null("art")
-		if art is Sprite3D and (art as Sprite3D).texture != null:
+		var spec: Dictionary = game.session.content["plants"].get(str(plant["kind"]), {})
+		if str(spec.get("art", "")) == "rock" and art != null and art.get_node_or_null("model") != null:
+			rocky += 1
+		elif art is Sprite3D and (art as Sprite3D).texture != null:
 			painted += 1
 		elif art != null and art.get_node_or_null("model") != null:
-			timbered += 1
+			if str(spec.get("art", "")) == "tree":
+				timbered += 1
+			else:
+				painted += 1
 		elif art != null and art.get_child_count() >= 4:
 			rocky += 1
 	if home_plants < 30 or grown != home_plants or painted + timbered + rocky != grown or timbered < 4 or rocky < 6:
@@ -795,9 +801,16 @@ func _stock_quickly(world, game) -> bool:
 	await process_frame
 	world.stock_chosen_board(str(shelf["id"]), 0)
 	var waited := 0.0
+	var grew_in_place := true
 	while (session.carried_box != "" or not world.stock_flights.is_empty()) and waited < 5.0:
 		await process_frame
 		waited += root.get_process_delta_time()
+		for flight in world.stock_flights:
+			if (flight["node"] as Node3D).global_position.distance_to(flight["to"]) > 0.01:
+				grew_in_place = false
+	if not grew_in_place:
+		print("SMOKE_FAIL stocked goods should grow in their spot on the shelf, not fly there")
+		return false
 	var qty := int(session.get_piece(session.shelf_id)["display"]["boards"][0].get("qty", 0))
 	if qty != 12 or waited > 1.6:
 		print("SMOKE_FAIL stocking twelve goods took %.2f s and placed %d (carried %s left %s, flights %d, paused %s)" % [waited, qty, session.carried_box, str(session.get_delivery(session.carried_box).get("qty", "?")), world.stock_flights.size(), world.paused])
@@ -805,6 +818,34 @@ func _stock_quickly(world, game) -> bool:
 	if other == null or not is_instance_valid(other) or other.is_queued_for_deletion():
 		print("SMOKE_FAIL stocking a shelf rebuilt other furniture too")
 		return false
+	# With empty hands, a shelf's number opens what is on it and its price.
+	world.hud.open_shelf_numbers(str(shelf["id"]))
+	for _i in 3:
+		await process_frame
+	world.hud._press_shelf_number(0)
+	for _i in 3:
+		await process_frame
+	var info: PanelContainer = world.hud.shelf_info
+	if not info.visible:
+		print("SMOKE_FAIL tapping shelf 1 did not show its item")
+		return false
+	var field := info.find_child("PriceField", true, false) as LineEdit
+	var before: int = session.price_of("healing_potion")
+	if field == null or field.text != str(before):
+		print("SMOKE_FAIL the shelf card does not show the price")
+		return false
+	(info.find_child("PriceUp", true, false) as Button).pressed.emit()
+	for _i in 2:
+		await process_frame
+	field = info.find_child("PriceField", true, false) as LineEdit
+	if session.price_of("healing_potion") != before + 1 or field.text != str(before + 1):
+		print("SMOKE_FAIL the price arrow did not raise the price: %d -> %d" % [before, session.price_of("healing_potion")])
+		return false
+	world.hud._type_shelf_price("healing_potion", str(before))
+	if session.price_of("healing_potion") != before:
+		print("SMOKE_FAIL typing a price did not set it")
+		return false
+	world.hud.close_shelf_numbers()
 	return true
 
 # One press of an on-screen hold button, the way a finger lands and lifts.
