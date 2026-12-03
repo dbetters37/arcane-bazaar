@@ -3112,6 +3112,7 @@ func _try_research_task(w: Dictionary) -> bool:
 	w["job"] = "research"
 	w["phase"] = "goto"
 	w["task"] = {"kind": "research"}
+	w["label"] = "researching"
 	if desk.is_empty():
 		w["dest"] = meadow_gate
 		w["dest_area"] = "meadow"
@@ -7283,7 +7284,7 @@ func _mark_stocked(item: String) -> void:
 		ever_stocked.append(id)
 
 func _check_sold_out(item: String) -> void:
-	if not day_running or day_sold_out.has(item) or on_display(item) > 0 or not ever_stocked.has(_base(item)):
+	if not day_running or day_sold_out.has(item) or on_display(item) > 0 or not ever_stocked.has(_base(item)) or not sold_in_order_tab(item):
 		return
 	day_sold_out.append(item)
 	var name := str(content["items"].get(_base(item), {}).get("name", item))
@@ -7809,6 +7810,9 @@ func _walk_out(c: Dictionary, impatient: bool = false) -> void:
 		if reputation > floor_rep:
 			reputation -= 1
 
+# XP for completing a checkout, on top of what the goods themselves earn.
+const SALE_XP := 5
+
 const SULK_SECONDS := 1.5
 const SAY_SECONDS := 4.0
 
@@ -7816,13 +7820,19 @@ const SAY_SECONDS := 4.0
 func _leave_disappointed(c: Dictionary) -> void:
 	var want := _wanted_item(c)
 	_walk_out(c)
-	if want == "" or not ever_stocked.has(_base(want)):
+	if want == "" or not ever_stocked.has(_base(want)) or not sold_in_order_tab(want):
 		return
 	c["wanted"] = want
 	c["say"] = "Aww, I came here for %s" % str(content["items"][want]["name"])
 	c["say_t"] = SAY_SECONDS
 	c["phase"] = "sulk"
 	c["sulk_t"] = SULK_SECONDS
+
+# Customers only miss shop goods you can order from the Order tab. Stone,
+# wildflowers, iron and the rest of what you gather can sell, but nobody comes
+# in upset that they are gone.
+func sold_in_order_tab(item: String) -> bool:
+	return str(content["items"].get(_base(item), {}).get("cat", "")) == "product"
 
 func _wanted_item(c: Dictionary) -> String:
 	var heading := _base(str(c.get("item", "")))
@@ -7831,7 +7841,7 @@ func _wanted_item(c: Dictionary) -> String:
 	var tags: Array = c.get("tags", [])
 	var best: Array = []
 	var best_score := -1
-	for item in shelf_goods():
+	for item in stock_kinds():
 		var id := str(item)
 		if on_display(id) > 0:
 			continue
@@ -8647,9 +8657,6 @@ func _notice_goods(c: Dictionary) -> void:
 			c["say"] = "Which %s should I take?" % name
 			c["say_t"] = 3.5
 			return
-	if float(c.get("say_t", 0.0)) <= 0.0:
-		c["say"] = "Looking at the %s." % name
-		c["say_t"] = 2.2
 
 func _mutter(c: Dictionary) -> void:
 	if bool(c.get("muttered", false)):
@@ -9371,7 +9378,8 @@ func _complete_sale(c: Dictionary) -> void:
 		var price := int(line["price"])
 		total += price * removed
 		var spec: Dictionary = content["items"].get(_base(item), {})
-		xp += int(spec.get("xp", 8)) * removed
+		# Every item sold earns something, gathered goods included.
+		xp += maxi(1, int(spec.get("xp", 8))) * removed
 		stats["sold"][item] = int(stats["sold"].get(item, 0)) + removed
 		names.append("%d %s" % [removed, str(spec.get("name", item))])
 		sales.append({"item": item, "price": price * removed, "qty": removed, "type": str(c["type"]), "time": sim_time})
@@ -9389,6 +9397,8 @@ func _complete_sale(c: Dictionary) -> void:
 		_leave_disappointed(c)
 		c["gone"] = false
 		return
+	# Each completed checkout earns XP on its own, however small the basket.
+	xp += SALE_XP
 	var tip := 0
 	if mood >= 78:
 		tip = int(round(float(total) * 0.15))

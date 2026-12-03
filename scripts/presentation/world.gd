@@ -6,6 +6,7 @@ const SHELF_BAYS := {"shelf": 2, "short_shelf": 1}
 const BoxIconsScript = preload("res://scripts/presentation/box_icons.gd")
 const ShopDressingScript = preload("res://scripts/presentation/shop_dressing.gd")
 
+const SpiritPose = preload("res://scripts/presentation/spirit_pose.gd")
 var session
 var areas := {}
 var player: CharacterBody3D
@@ -190,6 +191,11 @@ var warm_queue: Array = []
 var warm_wait := 30
 var warm_scenes: Array = []
 var warm_loading: Array = []
+# Covers the first step into the spirit world while its models finish loading.
+var area_loading: CanvasLayer
+var area_loading_bar: ProgressBar
+var area_loading_total := 0
+var meadow_paths: Array = []
 var bubbles := {}
 var thumb_root: Node
 
@@ -301,6 +307,8 @@ func _process(delta: float) -> void:
 	hud.refresh()
 
 func _play(delta: float) -> void:
+	if _tick_area_loading():
+		return
 	_look(delta)
 	if build_mode and session.camera_mode == "iso":
 		var pan := Vector3.ZERO
@@ -1734,7 +1742,7 @@ func _sync_actors(delta: float) -> void:
 				node.position.y = 0.0
 			else:
 				node.position.y = _height(area, node.position.x, node.position.z)
-			_pose_actor(node, delta)
+			_pose_spirit(node, w, delta)
 			var stocking: Variant = _stock_look(w)
 			if stocking is Vector3 and node.position.distance_to(stocking) < 1.8:
 				_face_toward(node, delta, stocking)
@@ -1869,7 +1877,16 @@ func _actor(id: String, color: Color, height: float, spirit_id: String = "", mod
 	# In the tree before the mesh, so the walk cycle can be measured in meters.
 	add_child(root)
 	actors[id] = root
-	if not _attach_glb(root, model_path, height, "Idle", false, Vector3.ZERO, villager_head(model_path)):
+	var attached := _attach_glb(root, model_path, height, "Idle", false, Vector3.ZERO, villager_head(model_path))
+	if attached and spirit_id != "":
+		var skel := _find_skeleton(root.get_node_or_null("model"))
+		if skel != null:
+			var pose := SpiritPose.new()
+			pose.name = "pose"
+			skel.add_child(pose)
+			pose.setup(skel)
+			root.set_meta("pose", pose)
+	if not attached:
 		var mesh := MeshInstance3D.new()
 		var cap := CapsuleMesh.new()
 		cap.radius = 0.28
@@ -2067,6 +2084,13 @@ func _tile_offset(tile: Vector2i) -> Vector3:
 
 func _update_spirit_chunks(delta: float) -> void:
 	if session.spirit_world().is_empty() or not areas.has("meadow"):
+		return
+	# The first chunks wait for the plant models, behind the loading screen.
+	if spirit_chunks.is_empty() and _meadow_models_loading() > 0:
+		return
+	# Nothing of the spirit world is built until the shaman goes there, so a new
+	# game opens on the shop alone.
+	if str(session.view_area) != "meadow":
 		return
 	chunk_check_t -= delta
 	if chunk_check_t > 0.0 and not spirit_chunks.is_empty():
@@ -3255,6 +3279,223 @@ func _warm_coin(node: Node) -> void:
 	for child in node.get_children():
 		_warm_coin(child)
 
+# What a spirit is doing, for its pose: carrying a box, or working where it stands.
+func spirit_activity(w: Dictionary) -> String:
+	for box in session.deliveries:
+		if bool(box.get("carried", false)) and str(box.get("carrier", "")) == str(w["id"]):
+			return "carry"
+	var task: Dictionary = w.get("task", {})
+	var kind := str(task.get("kind", ""))
+	var job := str(w.get("job", ""))
+	var phase := str(w.get("phase", ""))
+	if phase == "goto":
+		return ""
+	match kind:
+		"cook_at":
+			return "cook"
+		"make_at", "operate", "commission_make":
+			return "craft"
+		"research":
+			return "research"
+		"mind", "shop":
+			return "checkout"
+		"harvest", "forage":
+			return "gather"
+	if job == "shopkeep":
+		return "checkout"
+	return ""
+
+const SPIRIT_RUN_MPS := 2.2
+
+# Walk or run by how fast the spirit actually moves, playback matched to it,
+# then the work or carry pose on top, with a prop in paw for the work.
+func _pose_spirit(root: Node3D, w: Dictionary, delta: float) -> void:
+	var model := root.get_node_or_null("model")
+	var anim: AnimationPlayer = _find_anim(model) if model != null else null
+	var flat := Vector3.ZERO
+	if root.has_meta("prev"):
+		flat = root.position - (root.get_meta("prev") as Vector3)
+		flat.y = 0.0
+	root.set_meta("prev", root.position)
+	var speed := flat.length() / delta if delta > 0.0 else 0.0
+	var smooth := lerpf(float(root.get_meta("speed", 0.0)), speed, clampf(delta * 8.0, 0.0, 1.0))
+	root.set_meta("speed", smooth)
+	var moving := smooth > 0.15
+	var activity := spirit_activity(w)
+	var working := activity if activity == "carry" or not moving else ""
+	if anim != null:
+		var clip := ""
+		if moving:
+			if smooth > SPIRIT_RUN_MPS:
+				for name in ["Run", "Gallop", "Fast_Flying", "Walk"]:
+					if anim.has_animation(name):
+						clip = name
+						break
+				anim.speed_scale = clampf(smooth / 3.4, 0.8, 1.6)
+			else:
+				for name in ["Walk", "Fast_Flying", "Run"]:
+					if anim.has_animation(name):
+						clip = name
+						break
+				anim.speed_scale = clampf(smooth / 1.3, 0.6, 1.5)
+		else:
+			clip = _best_clip(anim, false)
+			anim.speed_scale = 1.0
+		if clip != "" and anim.current_animation != clip:
+			anim.play(clip, 0.2)
+	var pose: Variant = root.get_meta("pose", null)
+	if pose != null and is_instance_valid(pose):
+		pose.set_mode(working)
+		_spirit_prop(root, pose, working)
+
+const WORK_PROPS := {"cook": "ladle", "craft": "hammer", "research": "book", "checkout": "coin"}
+
+func _spirit_prop(root: Node3D, pose: Node, activity: String) -> void:
+	var want := str(WORK_PROPS.get(activity, ""))
+	var holder := root.get_node_or_null("prop") as BoneAttachment3D
+	if holder != null and str(holder.get_meta("kind", "")) == want:
+		return
+	if holder != null:
+		holder.queue_free()
+	if want == "":
+		return
+	var skel := pose.get_parent() as Skeleton3D
+	var bone: int = pose.prop_bone()
+	if skel == null or bone < 0:
+		return
+	# Some rigs' "limbs" are tendrils or robes that reach the floor; a prop held
+	# down there reads as dropped, so it goes by the head instead.
+	if int(pose.head) >= 0 and bone != int(pose.head):
+		var tip_y := skel.to_global(skel.get_bone_global_pose(bone).origin).y - root.global_position.y
+		var head_y := skel.to_global(skel.get_bone_global_pose(int(pose.head)).origin).y - root.global_position.y
+		if tip_y < head_y * 0.35:
+			bone = int(pose.head)
+	holder = BoneAttachment3D.new()
+	holder.name = "prop"
+	holder.set_meta("kind", want)
+	skel.add_child(holder)
+	holder.bone_idx = bone
+	var item := _work_prop(want)
+	# Props are made in meters; undo the rig's scale so they stay that size.
+	var rig := (skel.global_basis * skel.get_bone_global_pose(bone).basis).get_scale()
+	if rig.y > 0.0001:
+		item.scale = Vector3.ONE / rig.y
+	holder.add_child(item)
+
+func _work_prop(kind: String) -> Node3D:
+	var out := Node3D.new()
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.55, 0.36, 0.2)
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.62, 0.64, 0.68)
+	metal.metallic = 0.7
+	metal.roughness = 0.35
+	match kind:
+		"hammer":
+			var handle := MeshInstance3D.new()
+			var stick := CylinderMesh.new()
+			stick.top_radius = 0.018
+			stick.bottom_radius = 0.018
+			stick.height = 0.28
+			handle.mesh = stick
+			handle.material_override = wood
+			out.add_child(handle)
+			var head_mesh := MeshInstance3D.new()
+			var block := BoxMesh.new()
+			block.size = Vector3(0.14, 0.07, 0.07)
+			head_mesh.mesh = block
+			head_mesh.position = Vector3(0, 0.15, 0)
+			head_mesh.material_override = metal
+			out.add_child(head_mesh)
+		"ladle":
+			var handle2 := MeshInstance3D.new()
+			var stick2 := CylinderMesh.new()
+			stick2.top_radius = 0.012
+			stick2.bottom_radius = 0.012
+			stick2.height = 0.32
+			handle2.mesh = stick2
+			handle2.material_override = wood
+			out.add_child(handle2)
+			var bowl := MeshInstance3D.new()
+			var cup := SphereMesh.new()
+			cup.radius = 0.05
+			cup.height = 0.06
+			bowl.mesh = cup
+			bowl.position = Vector3(0, -0.17, 0)
+			bowl.material_override = metal
+			out.add_child(bowl)
+		"book":
+			var cover := StandardMaterial3D.new()
+			cover.albedo_color = Color(0.45, 0.16, 0.14)
+			var paper := StandardMaterial3D.new()
+			paper.albedo_color = Color(0.94, 0.9, 0.8)
+			for side in [-1.0, 1.0]:
+				var leaf := MeshInstance3D.new()
+				var page := BoxMesh.new()
+				page.size = Vector3(0.12, 0.012, 0.16)
+				leaf.mesh = page
+				leaf.position = Vector3(side * 0.06, 0, 0.0)
+				leaf.rotation.z = side * -0.25
+				leaf.material_override = paper
+				out.add_child(leaf)
+			var back := MeshInstance3D.new()
+			var spine := BoxMesh.new()
+			spine.size = Vector3(0.25, 0.008, 0.17)
+			back.mesh = spine
+			back.position = Vector3(0, -0.012, 0)
+			back.material_override = cover
+			out.add_child(back)
+		"coin":
+			var gold := StandardMaterial3D.new()
+			gold.albedo_color = Color(0.95, 0.78, 0.3)
+			gold.metallic = 0.85
+			gold.roughness = 0.3
+			gold.emission_enabled = true
+			gold.emission = Color(0.6, 0.45, 0.12)
+			var coin := MeshInstance3D.new()
+			var disc := CylinderMesh.new()
+			disc.top_radius = 0.05
+			disc.bottom_radius = 0.05
+			disc.height = 0.012
+			coin.mesh = disc
+			coin.rotation.x = PI * 0.5
+			coin.material_override = gold
+			out.add_child(coin)
+	return out
+
+# Where a spirit holds a box it carries: in its arms, on its back, below its
+# wings, or on its head, read off its own bones each frame.
+func spirit_carry_point(root: Node3D) -> Vector3:
+	var pose: Variant = root.get_meta("pose", null)
+	var top := root.global_position + Vector3(0, 1.2, 0)
+	if pose == null or not is_instance_valid(pose):
+		return top
+	var skel := (pose as Node).get_parent() as Skeleton3D
+	var forward := root.global_basis.z.normalized()
+	match str(pose.body):
+		"biped":
+			if not pose.tips.is_empty():
+				var hands := Vector3.ZERO
+				for tip in pose.tips:
+					hands += skel.to_global(skel.get_bone_global_pose(int(tip)).origin)
+				hands /= float(pose.tips.size())
+				return hands + forward * 0.12
+		"quadruped":
+			var back := skel.find_bone("Back")
+			if back < 0:
+				back = skel.find_bone("Torso")
+			if back < 0 and pose.neck >= 0:
+				back = skel.get_bone_parent(int(pose.neck))
+			if back >= 0:
+				return skel.to_global(skel.get_bone_global_pose(back).origin) + Vector3(0, 0.22, 0)
+		"flier":
+			var torso := skel.find_bone("Torso")
+			if torso >= 0:
+				return skel.to_global(skel.get_bone_global_pose(torso).origin) - Vector3(0, 0.35, 0)
+	if int(pose.head) >= 0:
+		return skel.to_global(skel.get_bone_global_pose(int(pose.head)).origin) + Vector3(0, 0.3, 0)
+	return top
+
 func _pose_actor(root: Node3D, delta: float, match_speed: bool = false, match_gait: bool = false) -> void:
 	var model := root.get_node_or_null("model")
 	if model == null:
@@ -3590,11 +3831,94 @@ func _preview_good(item: String) -> Node3D:
 	_add_good(root, {"kind": "display"}, item, Vector3.ZERO, 0)
 	return root
 
+# Models the shop needs the moment it opens, for the loading screen to read on
+# background threads before the world is built.
+# True while the loading screen is up for the spirit world. The shaman stays
+# put until the ground and plants are built.
+func _tick_area_loading() -> bool:
+	var meadow_waits: bool = str(session.view_area) == "meadow" and not session.spirit_world().is_empty() and spirit_chunks.is_empty()
+	if not meadow_waits:
+		if area_loading != null and area_loading.visible:
+			area_loading.visible = false
+		return false
+	if warm_wait > 0:
+		warm_wait = 1
+	if area_loading == null:
+		area_loading = CanvasLayer.new()
+		area_loading.layer = 90
+		add_child(area_loading)
+		var bg := ColorRect.new()
+		bg.color = Color(0.06, 0.08, 0.1)
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg.mouse_filter = Control.MOUSE_FILTER_STOP
+		area_loading.add_child(bg)
+		var box := VBoxContainer.new()
+		box.set_anchors_preset(Control.PRESET_CENTER)
+		box.offset_left = -260
+		box.offset_right = 260
+		box.offset_top = -50
+		box.offset_bottom = 50
+		box.add_theme_constant_override("separation", 14)
+		area_loading.add_child(box)
+		var text := Label.new()
+		text.text = "Crossing into the spirit world…"
+		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		text.add_theme_font_size_override("font_size", 26)
+		text.add_theme_color_override("font_color", Color(0.7, 0.9, 0.85))
+		box.add_child(text)
+		area_loading_bar = ProgressBar.new()
+		area_loading_bar.custom_minimum_size = Vector2(520, 26)
+		area_loading_bar.show_percentage = false
+		box.add_child(area_loading_bar)
+	area_loading.visible = true
+	var left := _meadow_models_loading()
+	area_loading_total = maxi(area_loading_total, left)
+	if area_loading_total > 0:
+		area_loading_bar.value = 100.0 * float(area_loading_total - left) / float(area_loading_total)
+	_teleport_player()
+	return true
+
+func _meadow_models_loading() -> int:
+	if warm_wait > 0:
+		return 1
+	var n := 0
+	for path in warm_loading:
+		if meadow_paths.has(path):
+			n += 1
+	return n
+
+func preload_paths() -> Array:
+	if session == null:
+		session = Game.session
+	var out: Array = ["res://assets/impact/characters/shaman.glb"]
+	for piece in session.pieces:
+		var kind := str(piece.get("kind", ""))
+		out.append(_meshy_path(str(PIECE_MODELS.get(kind, kind))))
+		if piece.has("display"):
+			for board in piece["display"].get("boards", []):
+				if str(board.get("item", "")) != "":
+					out.append(_meshy_path(session._base(str(board["item"]))))
+	for w in session.workers:
+		out.append("res://assets/spirits/%s.glb" % str(w.get("spirit_id", "")))
+	var keep: Array = []
+	for path in out:
+		if not keep.has(path) and ResourceLoader.exists(str(path)):
+			keep.append(path)
+	return keep
+
 func _plan_warmup() -> void:
 	warm_queue.clear()
 	# Models load on background threads first; the drawing waits for them.
 	# Only what Order and new spirits show, so unused models stay out of memory.
-	var paths: Array = []
+	# The spirit world's plants and trees go first, so an early first trip
+	# through the door only waits for them.
+	meadow_paths.clear()
+	for id in PLANT_MODELS.values():
+		meadow_paths.append(_meshy_path(str(id)))
+	meadow_paths.append(_meshy_path("tree_meadow"))
+	meadow_paths.append(_meshy_path("tree_forest"))
+	meadow_paths.append_array(TIMBER)
+	var paths: Array = meadow_paths.duplicate()
 	for item in session.catalog_goods():
 		paths.append(_meshy_path(str(item)))
 	for kind in session.furniture_kinds() + session.shelves_kinds() + session.farm_kinds():
@@ -3620,14 +3944,15 @@ func _warm_step() -> void:
 		if warm_wait == 0:
 			_plan_warmup()
 		return
-	while not warm_loading.is_empty():
-		var path: String = warm_loading[0]
+	for path in warm_loading.duplicate():
 		var state := ResourceLoader.load_threaded_get_status(path)
 		if state == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return
+			continue
 		if state == ResourceLoader.THREAD_LOAD_LOADED:
 			warm_scenes.append(ResourceLoader.load_threaded_get(path))
-		warm_loading.pop_front()
+		warm_loading.erase(path)
+	if not warm_loading.is_empty():
+		return
 	if warm_queue.is_empty() or Engine.get_process_frames() % 2 == 1:
 		return
 	var job: Callable = warm_queue.pop_front()
@@ -4509,7 +4834,12 @@ func _sync_deliveries() -> void:
 		keep[id] = true
 		# A carried box goes where the shaman goes, the spirit world included;
 		# a box set down stays in the area it was set down in.
-		var where := str(session.view_area) if bool(box["carried"]) else str(box.get("area", "shop"))
+		var carrier := str(box.get("carrier", ""))
+		var by_player := id == str(session.carried_box)
+		var by_spirit: Node3D = actors.get(carrier) if bool(box["carried"]) and not by_player and carrier != "" else null
+		var where := str(session.view_area) if by_player else str(box.get("area", "shop"))
+		if by_spirit != null:
+			where = shown_area
 		var home: Node3D = areas.get(where, areas["shop"])
 		var node: Node3D = delivery_nodes.get(id, null)
 		if node == null:
@@ -4521,17 +4851,20 @@ func _sync_deliveries() -> void:
 			home.add_child(node)
 		node.position = box["pos"]
 		node.rotation.y = 0.0
-		if bool(box["carried"]) and player != null:
+		if by_player and player != null:
 			# Held in both hands in front of the shaman, on hills too.
 			node.global_position = player.global_position + player.global_basis * Vector3(0, 0.78, 0.42)
 			node.rotation.y = player.rotation.y
+		elif by_spirit != null and is_instance_valid(by_spirit):
+			node.global_position = spirit_carry_point(by_spirit) - Vector3(0, session.CARTON_H * 0.5, 0)
+			node.rotation.y = by_spirit.rotation.y
 		node.scale = Vector3.ONE
 		var ship := float(box.get("ship", -1.0))
 		if ship >= 0.0:
 			var u := clampf((ship - float(session.SHIP_HOLD)) / float(session.SHIP_LIFT), 0.0, 1.0)
 			node.position.y += u * 1.6
 			node.scale = Vector3.ONE * (1.0 - u * 0.85)
-		node.visible = true
+		node.visible = not bool(box["carried"]) or by_player or (by_spirit != null and by_spirit.visible)
 		var stack: Node = node.get_node_or_null("stack")
 		if stack != null:
 			_paint_stack(stack, box)

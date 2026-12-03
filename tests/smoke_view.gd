@@ -415,6 +415,16 @@ func _go() -> void:
 		print("SMOKE_FAIL Later did not leave a Choose spirit button")
 		quit(1)
 		return
+	# The spirit world is built when the shaman first goes there.
+	var came_from := str(game.session.view_area)
+	game.session.travel_to("meadow")
+	world._teleport_player()
+	var wait_frames := 0
+	while world.spirit_chunks.is_empty() and wait_frames < 3000:
+		await process_frame
+		wait_frames += 1
+	for _i in 4:
+		await process_frame
 	var grown := 0
 	var painted := 0
 	var timbered := 0
@@ -446,6 +456,10 @@ func _go() -> void:
 		print("SMOKE_FAIL otherworld vegetation ", grown, "/", home_plants, " sprites ", painted, " trees ", timbered, " rocks ", rocky)
 		quit(1)
 		return
+	game.session.travel_to(came_from)
+	world._teleport_player()
+	for _i in 3:
+		await process_frame
 	game.session.shop_level = 30
 	if not await _press(world, "Gather") or not world.hud.gather_panel.visible:
 		print("SMOKE_FAIL Gather button")

@@ -33,7 +33,7 @@ func _build_menu() -> void:
 	title.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(title)
 	var sub := Label.new()
-	sub.text = "The meadow behind the counter is larger than the shop."
+	sub.text = "The spirit world behind the door is larger than the shop."
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
@@ -161,11 +161,80 @@ func _start(spirit_id: String) -> void:
 		return
 	_enter_world()
 
+# A loading screen covers starting or continuing a game. The shop's models
+# load on background threads behind it with a progress bar, then the world is
+# built while it is still up, and it lifts once the first frames have drawn.
+var loading: CanvasLayer
+var loading_bar: ProgressBar
+var loading_text: Label
+
+func _show_loading(text: String) -> void:
+	if loading == null:
+		loading = CanvasLayer.new()
+		loading.layer = 100
+		add_child(loading)
+		var bg := ColorRect.new()
+		bg.color = Color(0.08, 0.07, 0.06)
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg.mouse_filter = Control.MOUSE_FILTER_STOP
+		loading.add_child(bg)
+		var box := VBoxContainer.new()
+		box.set_anchors_preset(Control.PRESET_CENTER)
+		box.offset_left = -260
+		box.offset_right = 260
+		box.offset_top = -60
+		box.offset_bottom = 60
+		box.add_theme_constant_override("separation", 14)
+		loading.add_child(box)
+		loading_text = Label.new()
+		loading_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		loading_text.add_theme_font_size_override("font_size", 26)
+		loading_text.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+		box.add_child(loading_text)
+		loading_bar = ProgressBar.new()
+		loading_bar.custom_minimum_size = Vector2(520, 26)
+		loading_bar.show_percentage = false
+		box.add_child(loading_bar)
+	loading_text.text = text
+	loading_bar.value = 0.0
+	loading.visible = true
+
 func _enter_world() -> void:
 	if world != null:
 		world.queue_free()
+	_show_loading("Opening the shop…")
 	menu.hide()
-	world = WorldScript.new()
+	var next = WorldScript.new()
+	var paths: Array = next.preload_paths()
+	var pending: Array = []
+	for path in paths:
+		if ResourceLoader.load_threaded_request(str(path), "PackedScene") == OK:
+			pending.append(str(path))
+	# Held until the world is built, so the loaded models stay cached.
+	var held: Array = []
+	var total := maxi(1, pending.size())
+	while not pending.is_empty():
+		for path in pending.duplicate():
+			var state := ResourceLoader.load_threaded_get_status(path)
+			if state != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				if state == ResourceLoader.THREAD_LOAD_LOADED:
+					held.append(ResourceLoader.load_threaded_get(path))
+				pending.erase(path)
+		loading_bar.value = 85.0 * float(total - pending.size()) / float(total)
+		await get_tree().process_frame
+	loading_text.text = "Setting out the shelves…"
+	loading_bar.value = 90.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_add_world(next)
+	for _i in 4:
+		await get_tree().process_frame
+	loading_bar.value = 100.0
+	held.clear()
+	loading.visible = false
+
+func _add_world(next: Node) -> void:
+	world = next
 	world.tree_exited.connect(func() -> void:
 		world = null
 		menu.show()
