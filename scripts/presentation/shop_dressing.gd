@@ -332,7 +332,8 @@ func update_windows(force: bool = false) -> void:
 func _rain(root: Node3D) -> void:
 	rain = CPUParticles3D.new()
 	rain.name = "rain"
-	rain.amount = 1500
+	# Each drop is worked out on the processor every frame; phones get fewer.
+	rain.amount = 500 if OS.has_feature("mobile") else 1500
 	rain.lifetime = 0.75
 	rain.preprocess = 1.0
 	rain.position = Vector3(0, 9.5, (SHOP_ROOM.position.y - 0.4 + -STREET_X) * 0.5)

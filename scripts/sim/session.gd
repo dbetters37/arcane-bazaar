@@ -462,9 +462,12 @@ func tick(dt: float) -> void:
 
 func _substep(dt: float) -> void:
 	sim_time += dt
-	_rebuild_nav()
+	_rebuild_nav(dt)
 	_advance_clock(dt)
-	_regen(dt)
+	regen_acc += dt
+	if regen_acc >= REGEN_EVERY:
+		_regen(regen_acc)
+		regen_acc = 0.0
 	_tick_workers(dt)
 	_tick_company(dt)
 	_tick_stations(dt)
@@ -1114,8 +1117,39 @@ func _restore_piece(snap: Dictionary) -> void:
 	if piece.has("sigil_id"):
 		pass
 
-func _rebuild_nav() -> void:
+# The walking grid only changes when furniture or shelf stock moves, so it is
+# rebuilt when that layout changes instead of on every simulation step.
+var nav_sig := ""
+var nav_check_t := 0.0
+const NAV_CHECK_EVERY := 0.25
+# Plants regrow on a slow clock, so they are stepped a few times a second.
+var regen_acc := 0.0
+const REGEN_EVERY := 0.5
+
+func _nav_signature() -> String:
+	var parts := PackedStringArray()
+	for piece in pieces:
+		var bit := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [piece["id"], piece["area"], piece["kind"], piece["pos"], piece.get("rot", 0), piece.get("floor", 0), piece.get("w", 0), piece.get("d", 0), piece.get("blocks", false), piece.get("open", false), piece.get("passage", true)]
+		if piece.has("display"):
+			for board in piece["display"].get("boards", []):
+				bit += "|%s%d" % [str(board.get("item", "")), int(board.get("qty", 0))]
+		parts.append(bit)
+	parts.append(str(extra_blocked))
+	return "#".join(parts)
+
+# Called with no time after an edit, to check at once; the simulation step
+# passes its time and only checks NAV_CHECK_EVERY seconds.
+func _rebuild_nav(dt: float = -1.0) -> void:
+	if dt >= 0.0:
+		nav_check_t -= dt
+		if nav_check_t > 0.0 and not navs.is_empty():
+			return
+	nav_check_t = NAV_CHECK_EVERY
 	_perch_registers()
+	var sig := _nav_signature()
+	if sig == nav_sig and not navs.is_empty():
+		return
+	nav_sig = sig
 	navs.clear()
 	var areas: Dictionary = {}
 	for piece in pieces:

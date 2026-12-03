@@ -548,6 +548,9 @@ func _world_env() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-46, 32, 0)
 	sun.shadow_enabled = true
+	# Shadows only as far as the eye cares, in two bands rather than four.
+	sun.directional_shadow_max_distance = 40.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	cam = Camera3D.new()
 	cam.current = true
@@ -685,6 +688,9 @@ func _sync_area() -> void:
 	var fog := Color(0.72, 0.8, 0.74)
 	sun.light_energy = 1.0
 	sun.light_color = Color.WHITE
+	# Indoors the grey evening light barely casts a shadow, and drawing every
+	# mesh a second time for it was half the shop's draw calls.
+	sun.shadow_enabled = area != "shop"
 	if area == "shop":
 		# A wet grey evening over the street; the torches and hearth warm the room.
 		sky = dressing.sky_rest
@@ -717,7 +723,15 @@ func _sync_area() -> void:
 	env.background_color = sky
 	env.fog_light_color = fog
 
+# Checked every third frame unless something was just placed on a shelf: the
+# check walks every piece and its stock, and ran every frame.
+var piece_wait := 0
+
 func _sync_pieces() -> void:
+	if piece_wait > 0 and stock_flights.is_empty() and not edit_mode:
+		piece_wait -= 1
+		return
+	piece_wait = 2
 	# The layout (which pieces exist, where they stand) changes rarely, in Edit
 	# or when something is built. What sits on a piece (shelf stock, a plot's
 	# growth, the prep counter, a door swinging, the selection) changes often:
@@ -746,6 +760,7 @@ func _sync_pieces() -> void:
 		_rebuild_all_pieces()
 		_pulse_door()
 		return
+	var remerge := false
 	for piece in session.pieces:
 		var id := str(piece["id"])
 		if str(piece_looks.get(id, "")) == str(looks[id]):
@@ -760,6 +775,10 @@ func _sync_pieces() -> void:
 			old_node.queue_free()
 		stove_glow.erase(id)
 		parent.add_child(_piece_node(piece))
+		if MERGE_KINDS.has(str(piece["kind"])) and str(piece["area"]) == "shop":
+			remerge = true
+	if remerge:
+		_merge_shop_statics()
 	_pulse_door()
 
 # What is on each board, including goods a spirit is still placing.
@@ -785,6 +804,109 @@ func _rebuild_all_pieces() -> void:
 			continue
 		parent.add_child(_piece_node(piece))
 	dressing.dress_pieces(areas["shop"])
+	_merge_shop_statics()
+
+# Walls, floors, the joined wall trim and the street outside never move, but
+# they were hundreds of separate meshes, each its own draw call (twice, with
+# the shadow pass). They are combined into one mesh per material; the
+# originals stay in place, hidden, for picking and rebuilding. Flames and
+# windows, which change, are left alone.
+const MERGE_KINDS := ["wall", "floor"]
+
+func _merge_shop_statics() -> void:
+	var shop: Node3D = areas.get("shop", null)
+	if shop == null:
+		return
+	var old := shop.get_node_or_null("piece_merged")
+	if old != null:
+		shop.remove_child(old)
+		old.queue_free()
+	var skip := {}
+	for f in dressing.flames:
+		if is_instance_valid(f):
+			skip[f] = true
+	for row in dressing.windows:
+		if is_instance_valid(row["mesh"]):
+			skip[row["mesh"]] = true
+	var sources: Array = []
+	for piece in session.pieces:
+		if str(piece["area"]) == "shop" and MERGE_KINDS.has(str(piece["kind"])):
+			var node := shop.get_node_or_null("piece_%s" % piece["id"])
+			if node != null:
+				sources.append(node)
+	for name in ["piece_dressing", "dressing"]:
+		var node2 := shop.get_node_or_null(name)
+		if node2 != null:
+			sources.append(node2)
+	var merged := _merge_meshes(shop, sources, skip)
+	merged.name = "piece_merged"
+	shop.add_child(merged)
+
+func _merge_meshes(base: Node3D, sources: Array, skip: Dictionary) -> Node3D:
+	var out := Node3D.new()
+	var tools := {}
+	var mats := {}
+	var used: Array = []
+	for src in sources:
+		for found in (src as Node).find_children("*", "MeshInstance3D", true, false):
+			var mi := found as MeshInstance3D
+			if skip.has(mi) or mi.mesh == null or mi.skin != null or not str(mi.skeleton) in ["", ".."]:
+				continue
+			if not mi.visible and not mi.has_meta("merged"):
+				continue
+			if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).get_blend_shape_count() > 0:
+				continue
+			var xf := _relative_xf(base, mi)
+			var ok := true
+			if mi.mesh is ArrayMesh:
+				for si in mi.mesh.get_surface_count():
+					if (mi.mesh as ArrayMesh).surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+						ok = false
+			if not ok:
+				continue
+			for si in mi.mesh.get_surface_count():
+				var mat: Material = mi.get_active_material(si)
+				var key := _mat_key(mat)
+				if not tools.has(key):
+					var st := SurfaceTool.new()
+					st.begin(Mesh.PRIMITIVE_TRIANGLES)
+					tools[key] = st
+					mats[key] = mat
+				(tools[key] as SurfaceTool).append_from(mi.mesh, si, xf)
+			used.append(mi)
+	for key in tools.keys():
+		var st: SurfaceTool = tools[key]
+		var mesh := st.commit()
+		if mesh == null or mesh.get_surface_count() == 0:
+			continue
+		var holder := MeshInstance3D.new()
+		holder.mesh = mesh
+		if mats[key] != null:
+			holder.material_override = mats[key]
+		out.add_child(holder)
+	for mi in used:
+		(mi as MeshInstance3D).visible = false
+		(mi as MeshInstance3D).set_meta("merged", true)
+	return out
+
+# Materials that look the same share one merged mesh, even when the dressing
+# made a separate copy of them for every window frame and roof.
+func _mat_key(mat: Material) -> String:
+	if mat == null:
+		return "none"
+	if not (mat is StandardMaterial3D):
+		return str(mat.get_instance_id())
+	var m := mat as StandardMaterial3D
+	return "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [m.albedo_color, m.albedo_texture.get_instance_id() if m.albedo_texture else 0, m.normal_texture.get_instance_id() if m.normal_texture else 0, m.emission_enabled, m.emission, m.emission_energy_multiplier, m.roughness, m.metallic, m.uv1_triplanar, m.uv1_world_triplanar, m.uv1_scale, m.shading_mode, m.transparency, m.cull_mode]
+
+func _relative_xf(base: Node3D, node: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var n: Node = node
+	while n != null and n != base:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf
 
 # The door, chest, sanctuary and anything built in the spirit world stand in
 # the home world. Out in another world they are not there.
@@ -1941,10 +2063,15 @@ func _sync_vegetation() -> void:
 	if meadow == null:
 		return
 	var chunked: bool = not session.spirit_world().is_empty()
-	var ids: Array = []
-	for plant in session.plants:
-		ids.append(str(plant["id"]))
-	var sig := ",".join(ids)
+	var sig := ""
+	if chunked:
+		# Plants are only ever added; the count and the last id say when.
+		sig = "%d:%s" % [session.plants.size(), str(session.plants[-1]["id"]) if not session.plants.is_empty() else ""]
+	else:
+		var ids: Array = []
+		for plant in session.plants:
+			ids.append(str(plant["id"]))
+		sig = ",".join(ids)
 	if chunked:
 		var keys := spirit_chunks.keys()
 		keys.sort()
@@ -2270,6 +2397,11 @@ func _make_plant(meadow: Node3D, plant: Dictionary) -> Node3D:
 		root.add_child(shaped)
 		var tall := height if art != "rock" else maxf(height, 0.9)
 		_attach_glb(shaped, _meshy_path(model_id), tall * (0.9 + float(variant % 3) * 0.1), "")
+		# Herbs, flowers and mushrooms are too small for their shadow to matter,
+		# and each is a detailed model: drawing it again for the sun cost a lot.
+		if art != "rock":
+			for found in shaped.find_children("*", "GeometryInstance3D", true, false):
+				(found as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	elif art == "rock":
 		root.add_child(_rock_outcrop(str(spec.get("rock", "stone")), variant))
 	elif art == "tree":
@@ -3717,11 +3849,25 @@ func _plant_trees(area: String, size: float) -> void:
 		_attach_glb(root, path, tall, "")
 		_fill_missing_textures(root, _tex("bark"))
 
+# Found once per model and kept on it: searching the model every frame for every
+# actor cost several milliseconds a frame on its own.
 func _find_anim(node: Node) -> AnimationPlayer:
+	if node == null:
+		return null
+	if node.has_meta("anim_player"):
+		var known: Variant = node.get_meta("anim_player")
+		if known != null and is_instance_valid(known):
+			return known as AnimationPlayer
+	var found := _search_anim(node)
+	if found != null:
+		node.set_meta("anim_player", found)
+	return found
+
+func _search_anim(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
 		return node
 	for child in node.get_children():
-		var found: AnimationPlayer = _find_anim(child)
+		var found: AnimationPlayer = _search_anim(child)
 		if found != null:
 			return found
 	return null
@@ -3925,6 +4071,8 @@ func _plan_warmup() -> void:
 		paths.append(_meshy_path(str(PIECE_MODELS.get(str(kind), str(kind)))))
 	for id in session.spirits.keys():
 		paths.append("res://assets/spirits/%s.glb" % id)
+	# Customers, so one walking in does not stall the frame while it loads.
+	paths.append_array(VILLAGERS)
 	for path in paths:
 		if not warm_loading.has(path) and ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
 			warm_loading.append(path)
