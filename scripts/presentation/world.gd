@@ -207,6 +207,12 @@ var bubbles := {}
 var thumb_root: Node
 
 func _ready() -> void:
+	if OS.has_feature("mobile"):
+		# A phone screen has far more pixels than the 3D scene needs; start a
+		# step down and let _tune_resolution settle it.
+		res_scale = 0.8
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		get_viewport().scaling_3d_scale = res_scale
 	session = Game.session
 	focus = session.player_pos
 	dressing = ShopDressingScript.new(self)
@@ -4156,6 +4162,35 @@ func preload_paths() -> Array:
 			keep.append(path)
 	return keep
 
+# Phones draw the 3D view at a resolution they can hold steady: if frames run
+# long for a second, the 3D view drops a step (never below 60%), and it climbs
+# back when there is room. The menus stay sharp; only the 3D scene scales.
+var res_scale := 1.0
+var res_frames := 0
+var res_time := 0.0
+const RES_MIN := 0.6
+const RES_SLOW := 1.0 / 50.0
+const RES_FAST := 1.0 / 58.0
+
+func _tune_resolution() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	res_frames += 1
+	res_time += get_process_delta_time()
+	if res_time < 1.0:
+		return
+	var avg := res_time / float(res_frames)
+	res_frames = 0
+	res_time = 0.0
+	var next := res_scale
+	if avg > RES_SLOW:
+		next = maxf(RES_MIN, res_scale - 0.1)
+	elif avg < RES_FAST and res_scale < 1.0:
+		next = minf(1.0, res_scale + 0.05)
+	if not is_equal_approx(next, res_scale):
+		res_scale = next
+		get_viewport().scaling_3d_scale = res_scale
+
 func _plan_warmup() -> void:
 	warm_queue.clear()
 	# Models load on background threads first; the drawing waits for them.
@@ -4191,6 +4226,7 @@ func _plan_warmup() -> void:
 
 # One piece of warm-up every other frame, starting a moment after the game loads.
 func _warm_step() -> void:
+	_tune_resolution()
 	if warm_wait > 0:
 		warm_wait -= 1
 		if warm_wait == 0:
@@ -4205,7 +4241,11 @@ func _warm_step() -> void:
 		warm_loading.erase(path)
 	if not warm_loading.is_empty():
 		return
-	if warm_queue.is_empty() or Engine.get_process_frames() % 2 == 1:
+	# Drawing a picture is a burst of GPU work: only while the shaman stands
+	# still, so it never lands in the middle of walking.
+	if warm_queue.is_empty() or Engine.get_process_frames() % 3 != 0 or Game.stick.length() > 0.12:
+		return
+	if player != null and float(player.get_meta("speed_now", 0.0)) > 0.1:
 		return
 	var job: Callable = warm_queue.pop_front()
 	job.call()
