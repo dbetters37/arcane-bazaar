@@ -24,8 +24,12 @@ func set_touch(action: String, down: bool) -> void:
 	if down and not was:
 		touch_edge[action] = true
 
+# How far the on-screen stick is pushed, 0 to 1, in any direction: a light
+# push walks, a full push runs.
+var stick := Vector2.ZERO
+
 func set_stick(dir: Vector2) -> void:
-	var stick := dir
+	stick = dir
 	if stick.length() > 1.0:
 		stick = stick.normalized()
 	touch["move_forward"] = stick.y < -0.28

@@ -73,6 +73,13 @@ var walk_rates := {}
 
 # Full joystick speed. Was 5.4, then 3.78, and is now 10 percent faster.
 const SHAMAN_SPEED := 4.158
+# A light push on the stick walks at a pace the walk clip is made for (it is
+# authored at 0.8 m/s, so this plays it a little brisk); pushed past
+# STICK_RUN it eases up to the full run. Keys run unless Shift is held.
+const SHAMAN_WALK_SPEED := 1.25
+const STICK_RUN := 0.8
+# How fast the shaman turns to face where he is going, in radians a second.
+const SHAMAN_TURN := 14.0
 # Every person is sized by where their head sits, so the shaman and the villagers stand eye to eye.
 const HEAD_HEIGHT := 1.48
 # Villagers vary by up to this much either side, so a crowd does not look cloned.
@@ -433,19 +440,29 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _move_player(delta: float) -> void:
 	var wish := Vector3.ZERO
-	wish.x = float(Game.down("move_right")) - float(Game.down("move_left"))
-	wish.z = float(Game.down("move_back")) - float(Game.down("move_forward"))
+	var pace := 0.0
+	if Game.stick.length() > 0.12:
+		# The stick is analog: its direction exactly, its push sets the pace.
+		wish = Vector3(Game.stick.x, 0, Game.stick.y).normalized()
+		var push := clampf((Game.stick.length() - 0.12) / 0.88, 0.0, 1.0)
+		if push < STICK_RUN:
+			pace = lerpf(0.45, SHAMAN_WALK_SPEED, push / STICK_RUN)
+		else:
+			pace = lerpf(SHAMAN_WALK_SPEED, SHAMAN_SPEED, (push - STICK_RUN) / (1.0 - STICK_RUN))
+	else:
+		wish.x = float(Game.down("move_right")) - float(Game.down("move_left"))
+		wish.z = float(Game.down("move_back")) - float(Game.down("move_forward"))
+		if wish.length() > 0.0:
+			wish = wish.normalized()
+			pace = SHAMAN_WALK_SPEED if Input.is_key_pressed(KEY_SHIFT) else SHAMAN_SPEED
 	var facing := yaw if session.camera_mode == "third" else iso_yaw
 	var dir := Basis.from_euler(Vector3(0, facing, 0)) * wish
-	if dir.length() > 1.0:
-		dir = dir.normalized()
-	# The character mesh faces +Z. Match that to the camera when standing still
-	# so the textured front is what the third-person view looks at.
+	# The character mesh faces +Z. He turns toward where he is going over a
+	# moment rather than snapping; standing still he keeps his last heading.
 	if dir.length() > 0.15:
-		player.rotation.y = atan2(dir.x, dir.z)
-	else:
-		player.rotation.y = facing
-	var vel := dir * SHAMAN_SPEED
+		var want := atan2(dir.x, dir.z)
+		player.rotation.y = rotate_toward(player.rotation.y, want, SHAMAN_TURN * delta)
+	var vel := dir * pace
 	if player.is_on_floor():
 		velocity_y = 0.0
 		if Game.down("jump"):
@@ -480,6 +497,7 @@ func _cross_edges(pos: Vector3) -> Vector3:
 	pos -= shift
 	player.global_position = pos
 	cam.global_position -= shift
+	cam_look -= shift
 	focus -= shift
 	_place_spirit_chunks()
 	chunk_check_t = 0.0
@@ -504,8 +522,24 @@ func _camera() -> void:
 		desired = target + rot2 * Vector3(0, 0, iso_dist)
 		head = target + Vector3(0, 0.8, 0)
 	var placed: Vector3 = CameraMathScript.pull_in(head, desired, _camera_boxes())
+	# Eased, and the same at any frame rate: the camera used to jump to its new
+	# spot every frame and pop in and out at walls, which read as lag. It still
+	# pulls in quickly so a wall never comes between it and the shaman.
+	var dt := get_process_delta_time()
+	if cam_smoothed and not build_mode:
+		var closer := placed.distance_to(head) < cam.global_position.distance_to(head) - 0.05
+		var rate := 18.0 if closer else 7.0
+		placed = cam.global_position.lerp(placed, 1.0 - exp(-rate * dt))
+		cam_look = cam_look.lerp(head, 1.0 - exp(-20.0 * dt))
+	else:
+		cam_look = head
+	cam_smoothed = true
 	cam.global_position = placed
-	cam.look_at(head, Vector3.UP)
+	if placed.distance_to(cam_look) > 0.01:
+		cam.look_at(cam_look, Vector3.UP)
+
+var cam_smoothed := false
+var cam_look := Vector3.ZERO
 
 func _camera_boxes() -> Array:
 	var boxes: Array = []
@@ -574,6 +608,8 @@ func _teleport_player() -> void:
 	player.velocity = Vector3.ZERO
 	velocity_y = 0.0
 	focus = player.global_position
+	# A jump to somewhere new is not eased.
+	cam_smoothed = false
 
 func _dress(area: String) -> void:
 	if area == "meadow" and not session.spirit_world().is_empty():
@@ -1880,7 +1916,13 @@ func _sync_actors(delta: float) -> void:
 			keep[str(c["id"])] = true
 			var node2 := _actor(str(c["id"]), Color(0.72, 0.62, 0.48), 1.65, "", _pick(VILLAGERS, str(c["id"])))
 			node2.position = c["pos"] + Vector3(0, 0.06, 0)
-			_pose_actor(node2, delta, true)
+			if not _customer_mood(node2, c):
+				_pose_actor(node2, delta, true)
+			else:
+				# Still tracked, so the mood ends as soon as they walk on.
+				var was_at: Vector3 = node2.get_meta("prev", node2.position)
+				node2.set_meta("speed_now", (node2.position - was_at).length() / maxf(delta, 0.001))
+				node2.set_meta("prev", node2.position)
 			var face_at: Variant = null
 			if str(c["phase"]) == "checkout" or float(c.get("coin", 0.0)) > 0.0:
 				var reg: Dictionary = session._first_kind("register")
@@ -3438,6 +3480,35 @@ func spirit_activity(w: Dictionary) -> String:
 	return ""
 
 const SPIRIT_RUN_MPS := 2.2
+const JOB_CLIPS := {"carry": "Carry", "checkout": "Checkout", "cook": "Cook", "craft": "Craft", "research": "Research", "gather": "Gather"}
+
+# Customers browse at a shelf, hop when they have paid, and slump when they
+# leave without what they came for.
+func _customer_mood(root: Node3D, c: Dictionary) -> bool:
+	var anim := _find_anim(root.get_node_or_null("model"))
+	if anim == null:
+		return false
+	var phase := str(c["phase"])
+	var still := float(root.get_meta("speed_now", 0.0)) <= 0.15
+	var clip := ""
+	# A paid customer gives one happy hop on the way out, even mid-step.
+	if phase == "leave" and int(c.get("paid", 0)) > 0 and not bool(root.get_meta("cheered", false)):
+		root.set_meta("cheered", true)
+		root.set_meta("cheer_until", Time.get_ticks_msec() / 1000.0 + 0.9)
+	if Time.get_ticks_msec() / 1000.0 < float(root.get_meta("cheer_until", 0.0)):
+		clip = "Happy"
+	elif not still:
+		return false
+	elif phase == "sulk":
+		clip = "Sad"
+	elif phase == "to_shelf":
+		clip = "Browse"
+	if clip == "" or not anim.has_animation(clip):
+		return false
+	if anim.current_animation != clip:
+		anim.play(clip, 0.3)
+	anim.speed_scale = 1.0
+	return true
 
 # Walk or run by how fast the spirit actually moves, playback matched to it,
 # then the work or carry pose on top, with a prop in paw for the work.
@@ -3455,6 +3526,39 @@ func _pose_spirit(root: Node3D, w: Dictionary, delta: float) -> void:
 	var moving := smooth > 0.15
 	var activity := spirit_activity(w)
 	var working := activity if activity == "carry" or not moving else ""
+	var pose: Variant = root.get_meta("pose", null)
+	# Clips made in Blender (tools/blender/animate.py) play when the spirit is
+	# standing at its work, cross-fading in and out; a finished job gets a happy
+	# hop, and a spirit left idle looks around now and then.
+	var clip_for := ""
+	if anim != null and not moving:
+		clip_for = str(JOB_CLIPS.get(working, ""))
+		var was := str(root.get_meta("activity", ""))
+		var now := Time.get_ticks_msec() / 1000.0
+		if was != "" and was != "carry" and working == "" and anim.has_animation("Happy"):
+			root.set_meta("cheer_until", now + 0.9)
+		root.set_meta("activity", working)
+		if working == "" and now < float(root.get_meta("cheer_until", 0.0)):
+			clip_for = "Happy"
+		elif working == "" and anim.has_animation("LookAround"):
+			var next_look := float(root.get_meta("next_look", 0.0))
+			if next_look <= 0.0:
+				root.set_meta("next_look", now + randf_range(6.0, 14.0))
+			elif now > next_look:
+				root.set_meta("look_until", now + 3.2)
+				root.set_meta("next_look", now + 3.2 + randf_range(8.0, 16.0))
+			if now < float(root.get_meta("look_until", 0.0)):
+				clip_for = "LookAround"
+	else:
+		root.set_meta("activity", working)
+	if clip_for != "" and anim.has_animation(clip_for):
+		if anim.current_animation != clip_for:
+			anim.play(clip_for, 0.3)
+		anim.speed_scale = 1.0
+		if pose != null and is_instance_valid(pose):
+			pose.set_mode("")
+			_spirit_prop(root, pose, working)
+		return
 	if anim != null:
 		var clip := ""
 		if moving:
@@ -3474,8 +3578,7 @@ func _pose_spirit(root: Node3D, w: Dictionary, delta: float) -> void:
 			clip = _best_clip(anim, false)
 			anim.speed_scale = 1.0
 		if clip != "" and anim.current_animation != clip:
-			anim.play(clip, 0.2)
-	var pose: Variant = root.get_meta("pose", null)
+			anim.play(clip, 0.3)
 	if pose != null and is_instance_valid(pose):
 		pose.set_mode(working)
 		_spirit_prop(root, pose, working)
@@ -3644,6 +3747,7 @@ func _pose_actor(root: Node3D, delta: float, match_speed: bool = false, match_ga
 	root.set_meta("prev", root.position)
 	var moved := flat.length()
 	var speed := moved / delta if delta > 0.0 else 0.0
+	root.set_meta("speed_now", speed)
 	# A per-frame distance check misses a customer at 60fps, because one step
 	# of their walk is shorter than 3cm. Match the clip to meters per second.
 	var moving := speed > 0.12 if (match_speed or match_gait) else moved > 0.03

@@ -92,3 +92,12 @@ The area behind the shop's glowing door is the spirit world. Every approved worl
 ```bash
 python3 tools/build_data.py
 ```
+
+## Animations (Blender)
+
+`tools/blender/audit.py` lists every character's and spirit's rig and clips. `tools/blender/animate.py` opens each spirit and customer model in Blender (`pip install bpy`), finds its head, neck, front limbs (arms, sleeves, forelegs, wings, flippers, a spider's front pair) and root bone, and keyframes new clips on top of the model's own idle, then writes the .glb back with its original clips kept:
+
+- Spirits: Carry, Checkout, Cook, Craft, Research, Gather, Happy, LookAround, plus a gliding Walk for the birds, which only had a full-speed flap.
+- Customers: Browse, Happy, Sad.
+
+The game plays these with 0.3 s cross-fades. Spirits hop when they finish a job and look around now and then when idle. Customers browse at shelves, hop after paying and slump when they leave disappointed.
