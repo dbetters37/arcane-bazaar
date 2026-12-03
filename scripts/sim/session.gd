@@ -1642,6 +1642,44 @@ func _tick_workers(dt: float) -> void:
 			continue
 		_step_worker(w, dt)
 		_carry_box_along(w)
+	_space_spirits(dt)
+
+# Spirits bump into each other instead of walking through: any two closer than
+# SPIRIT_GAP on the same floor are eased apart, each by half the overlap, a
+# little per tick so the motion stays smooth. Displays still block the push.
+const SPIRIT_GAP := 0.75
+const SPIRIT_PUSH_SPEED := 2.5
+
+func _space_spirits(dt: float) -> void:
+	var limit := SPIRIT_PUSH_SPEED * dt
+	for i in workers.size():
+		var a: Dictionary = workers[i]
+		if bool(a["suspended"]) or str(a.get("phase", "")) == "portal":
+			continue
+		for j in range(i + 1, workers.size()):
+			var b: Dictionary = workers[j]
+			if bool(b["suspended"]) or str(b.get("phase", "")) == "portal":
+				continue
+			if str(a["area"]) != str(b["area"]) or int(a.get("floor", 0)) != int(b.get("floor", 0)):
+				continue
+			var pa: Vector3 = a["pos"]
+			var pb: Vector3 = b["pos"]
+			var gap := Vector2(pb.x - pa.x, pb.z - pa.z)
+			var d := gap.length()
+			if d >= SPIRIT_GAP:
+				continue
+			if d < 0.001:
+				# Standing on the same spot: split them on a fixed side.
+				var ang := float(absi(str(a["id"]).hash()) % 628) / 100.0
+				gap = Vector2(cos(ang), sin(ang))
+				d = 0.0
+			else:
+				gap /= d
+			var shove := minf((SPIRIT_GAP - d) * 0.5, limit)
+			var step := Vector3(gap.x, 0, gap.y) * shove
+			var area := str(a["area"])
+			a["pos"] = _slide_off_displays(area, pa, pa - step)
+			b["pos"] = _slide_off_displays(area, pb, pb + step)
 
 func _step_worker(w: Dictionary, dt: float) -> void:
 	_push_out_of_chest(w)
