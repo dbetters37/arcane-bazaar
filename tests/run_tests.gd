@@ -234,7 +234,16 @@ func _production(session_script) -> void:
 	var gained: int = int(s.shop_xp) - xp_mark
 	if s.shop_level != level_mark:
 		gained += 30
-	expect((gained > 0 and gained % 16 == 0) or s.shop_level > level_mark, "charm sale grants item xp (got level %d xp delta raw %d)" % [s.shop_level, s.shop_xp - xp_mark])
+	expect(gained >= 16 + s.SALE_XP or s.shop_level > level_mark, "a charm sale grants the charm's xp plus the checkout's (got level %d xp delta raw %d)" % [s.shop_level, s.shop_xp - xp_mark])
+	# Gathered goods earn xp too: the checkout's, plus at least 1 each.
+	var flower_mark: int = int(s.shop_xp) + int(s.shop_level) * 100000
+	for p in s.pieces:
+		if p.has("display"):
+			s.ledger.locations.erase("loc:" + str(p["id"]))
+	s.grant("loc:" + s.shelf_id, "wildflower", 3)
+	s.spawn_test_customer()
+	s.tick(64.0)
+	expect(int(s.shop_xp) + int(s.shop_level) * 100000 - flower_mark >= s.SALE_XP + 1, "selling wildflowers earns xp")
 	while s.grants_pending < 1 and s.shop_level < 2:
 		s.grant("loc:" + s.shelf_id, "wooden_charm", 1)
 		s.spawn_test_customer()

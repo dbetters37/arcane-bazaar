@@ -24,6 +24,13 @@ func _go() -> void:
 	for _i in 5:
 		await process_frame
 	s.travel_to("meadow")
+	# The first trip waits behind the loading screen for the plant models.
+	var waited := 0
+	while w.spirit_chunks.is_empty() and waited < 3000:
+		await process_frame
+		waited += 1
+	if w.area_loading == null:
+		return _fail("an early first trip through the door shows no loading screen")
 	# Stand deep in one corner chunk of home: only that chunk is built.
 	s.player_pos = Vector3(24, 0, 24)
 	w._teleport_player()
@@ -111,5 +118,29 @@ func _go() -> void:
 	var ground: float = w._spirit_height(w.player.global_position.x, w.player.global_position.z)
 	if absf(y - ground) > 0.4:
 		return _fail("the shaman floats or sinks: %.2f over ground %.2f" % [y, ground])
+	# Every spirit gets the pose layer, and work shows as a pose with a prop.
+	var helper: Dictionary = s.workers[0]
+	var actor: Node3D = w._actor("probe_work", Color.WHITE, 1.15, str(helper["spirit_id"]))
+	if actor == null or actor.get_meta("pose", null) == null:
+		return _fail("the spirit has no pose layer")
+	for pair in [["cook_at", "cook", "ladle"], ["make_at", "craft", "hammer"], ["research", "research", "book"], ["mind", "checkout", "coin"]]:
+		helper["task"] = {"kind": pair[0]}
+		helper["phase"] = "work"
+		if w.spirit_activity(helper) != pair[1]:
+			return _fail("%s should read as %s, not %s" % [pair[0], pair[1], w.spirit_activity(helper)])
+		# The world frees actors it did not draw this frame, so make it fresh each time.
+		actor = w._actor("probe_work_" + str(pair[1]), Color.WHITE, 1.15, str(helper["spirit_id"]))
+		w._pose_spirit(actor, helper, 0.016)
+		var prop: Node = actor.find_child("prop", true, false)
+		if prop == null or str(prop.get_meta("kind", "")) != pair[2]:
+			return _fail("%s should hold a %s" % [pair[1], pair[2]])
+		await process_frame
+	for spirit_id in s.spirits.keys():
+		var probe: Node3D = w._actor("probe_" + spirit_id, Color.WHITE, 1.15, spirit_id)
+		var pose = probe.get_meta("pose", null)
+		if pose == null or str(pose.body) == "" or int(pose.head) < 0:
+			return _fail("%s has no head or body type in its rig" % spirit_id)
+		probe.queue_free()
+		w.actors.erase("probe_" + spirit_id)
 	print("WORLD_OK world=%s chunks=%d plants=%d" % [s.spirit_world_id, w.spirit_chunks.size(), w.plant_nodes.size()])
 	quit(0)
