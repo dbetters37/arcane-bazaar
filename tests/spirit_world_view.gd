@@ -140,7 +140,22 @@ func _go() -> void:
 		var pose = probe.get_meta("pose", null)
 		if pose == null or str(pose.body) == "" or int(pose.head) < 0:
 			return _fail("%s has no head or body type in its rig" % spirit_id)
+		# Clips made in Blender by tools/blender/animate.py.
+		var clips: AnimationPlayer = w._find_anim(probe.get_node("model"))
+		for clip in ["Walk", "Carry", "Checkout", "Cook", "Craft", "Research", "Gather", "Happy", "LookAround"]:
+			if not clips.has_animation(clip):
+				return _fail("%s has no %s clip" % [spirit_id, clip])
+		if not (clips.has_animation("Idle") or clips.has_animation("Flying_Idle")):
+			return _fail("%s has no idle clip" % spirit_id)
 		probe.queue_free()
 		w.actors.erase("probe_" + spirit_id)
+	for path in w.VILLAGERS:
+		var guest: Node3D = w._actor("probe_guest", Color.WHITE, 1.65, "", str(path))
+		var guest_clips: AnimationPlayer = w._find_anim(guest.get_node("model"))
+		for clip in ["Idle", "Casual_Walk", "RunFast", "Browse", "Happy", "Sad"]:
+			if not guest_clips.has_animation(clip):
+				return _fail("%s has no %s clip" % [path, clip])
+		guest.queue_free()
+		w.actors.erase("probe_guest")
 	print("WORLD_OK world=%s chunks=%d plants=%d" % [s.spirit_world_id, w.spirit_chunks.size(), w.plant_nodes.size()])
 	quit(0)
