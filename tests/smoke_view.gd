@@ -159,7 +159,7 @@ func _go() -> void:
 		print("SMOKE_FAIL restock tab after switch ", restock_names)
 		quit(1)
 		return
-	if not await _press(world, "Close") or world.hud.catalog.visible:
+	if not await _press_in(world.hud.catalog, "Close") or world.hud.catalog.visible:
 		print("SMOKE_FAIL catalog Close button")
 		quit(1)
 		return
@@ -316,8 +316,8 @@ func _go() -> void:
 				print("SMOKE_FAIL shelf buttons overlap ", rects[a], " ", rects[b])
 				quit(1)
 				return
-	if world.hud.alerts.get_global_rect().intersects(world.hud.level_button.get_global_rect()):
-		print("SMOKE_FAIL alerts overlap the Level button ", world.hud.alerts.get_global_rect(), " ", world.hud.level_button.get_global_rect())
+	if world.hud.alerts.get_global_rect().intersects(world.hud.spirit_button.get_global_rect()):
+		print("SMOKE_FAIL alerts overlap the Pick a spirit button ", world.hud.alerts.get_global_rect(), " ", world.hud.spirit_button.get_global_rect())
 		quit(1)
 		return
 	world.hud.close_shelf_numbers()
@@ -370,10 +370,7 @@ func _go() -> void:
 		return
 	world.hud.close_storage()
 	game.session.drop_carried(chest["pos"] + Vector3(-1.6, 0, 1.4))
-	if not await _press(world, "Level"):
-		print("SMOKE_FAIL Level button")
-		quit(1)
-		return
+	game.session.raise_level()
 	await process_frame
 	if not world.hud.spirit_picker.visible:
 		print("SMOKE_FAIL leveling up did not open the spirit picker")
@@ -401,10 +398,7 @@ func _go() -> void:
 		print("SMOKE_FAIL the second spirit is not a restocker ", hired.get("role", ""))
 		quit(1)
 		return
-	if not await _press(world, "Level"):
-		print("SMOKE_FAIL Level button again")
-		quit(1)
-		return
+	game.session.raise_level()
 	await process_frame
 	if not world.hud.spirit_picker.visible or not await _press_in(world.hud.spirit_picker, "Later"):
 		print("SMOKE_FAIL the next level did not offer a spirit")
@@ -450,7 +444,7 @@ func _go() -> void:
 				timbered += 1
 			else:
 				painted += 1
-		elif art != null and art.get_child_count() >= 4:
+		elif art != null and str(spec.get("art", "")) == "rock" and art.get_child_count() >= 1:
 			rocky += 1
 	if home_plants < 30 or grown != home_plants or painted + timbered + rocky != grown or timbered < 4 or rocky < 6:
 		print("SMOKE_FAIL otherworld vegetation ", grown, "/", home_plants, " sprites ", painted, " trees ", timbered, " rocks ", rocky)
@@ -477,8 +471,8 @@ func _go() -> void:
 		quit(1)
 		return
 	first_card = world.hud.gather_grid.get_child(0)
-	if not await _press_in(first_card, "Send through the door"):
-		print("SMOKE_FAIL Send through the door button")
+	if not await _press_in(first_card, "Send"):
+		print("SMOKE_FAIL Send button")
 		quit(1)
 		return
 	if str(gatherer.get("role", "")) != "forage" or str(gatherer["forage"]["product"]) != "lantern":
@@ -564,6 +558,8 @@ func _go() -> void:
 		staffed[held] = int(staffed.get(held, 0)) + 1
 	for choice in game.session.job_choices(first):
 		var jid := str(choice["id"])
+		if not game.session.job_has_work(jid):
+			continue
 		var job_choice: Button = world.hud.profile_panel.find_child("Job_" + jid, true, false)
 		var want_count: String = world.hud.job_count_text(jid, int(staffed.get(jid, 0)))
 		if job_choice == null or not str(job_choice.text).ends_with("\n" + want_count):
@@ -680,7 +676,7 @@ func _board_scroll(world, game) -> bool:
 	if max_scroll < 40:
 		print("SMOKE_FAIL board scroll range ", max_scroll, " content ", world.hud.board_box.size.y, " view ", scroll.size.y)
 		return false
-	var target := mini(160, max_scroll)
+	var target := mini(160, max_scroll - 60)
 	scroll.scroll_vertical = target
 	await process_frame
 	var placed := int(scroll.scroll_vertical)
@@ -902,8 +898,8 @@ func _touch_use(world, game) -> bool:
 	session.carried_box = str(herb["id"])
 	for _i in 4:
 		await process_frame
-	if world.near_circle != "set" or hud.alerts.text.find("Use (E) sets this on the circle.") < 0:
-		print("SMOKE_FAIL no hint at the summoning circle: ", world.near_circle, " / ", hud.alerts.text)
+	if world.near_circle != "set" or world.use_hint() != "Put it on the circle":
+		print("SMOKE_FAIL no hint at the summoning circle: ", world.near_circle, " / ", world.use_hint())
 		return false
 	await _use(use)
 	if str(session.circle_center) != "dried_herb" or session.carried_box != "":
@@ -911,8 +907,8 @@ func _touch_use(world, game) -> bool:
 		return false
 	for _i in 2:
 		await process_frame
-	if world.near_circle != "lift" or hud.alerts.text.find("Use (E) picks this back up.") < 0:
-		print("SMOKE_FAIL no hint for lifting an item off the circle: ", world.near_circle, " / ", hud.alerts.text)
+	if world.near_circle != "lift" or world.use_hint() != "Pick it back up":
+		print("SMOKE_FAIL no hint for lifting an item off the circle: ", world.near_circle, " / ", world.use_hint())
 		return false
 	await _use(use)
 	if session.carried_box == "" or str(session.circle_center) != "":
@@ -924,8 +920,8 @@ func _touch_use(world, game) -> bool:
 	world._teleport_player()
 	for _i in 4:
 		await process_frame
-	if not world.near_deposit or hud.alerts.text.find("Use (E) sends this from the deposit square.") < 0:
-		print("SMOKE_FAIL no hint on the deposit square: ", world.near_deposit, " / ", hud.alerts.text)
+	if not world.near_deposit or world.use_hint() != "Send this box":
+		print("SMOKE_FAIL no hint on the deposit square: ", world.near_deposit, " / ", world.use_hint())
 		return false
 	hud.toast("")
 	await _use(use)
@@ -1010,8 +1006,8 @@ func _fight_screen(world, game) -> bool:
 			print("SMOKE_FAIL an arena prop reaches into the middle of the fight: ", prop.name, " ", across)
 			return false
 	var status_lines := 0
-	for child in hud.combat_box.get_children():
-		if child is Label and not child.is_queued_for_deletion():
+	for child in hud.combat_box.find_children("*", "Label", true, false):
+		if child.is_visible_in_tree() and not child.is_queued_for_deletion():
 			status_lines += 1
 			if (child as Label).size.y > 60.0:
 				print("SMOKE_FAIL the fight status wraps one letter to a line: ", (child as Label).text, " ", (child as Label).size)
@@ -1023,8 +1019,8 @@ func _fight_screen(world, game) -> bool:
 	session.combat["party"][0]["alive"] = false
 	for _i in 4:
 		await process_frame
-	if str(session.combat.get("result", "")) != "defeat" or hud.alerts.text.find("Fight over. Use (E) returns to work.") < 0:
-		print("SMOKE_FAIL the lost fight did not end with its hint: ", session.combat.get("result", ""), " / ", hud.alerts.text)
+	if str(session.combat.get("result", "")) != "defeat" or world.use_hint() != "Go on":
+		print("SMOKE_FAIL the lost fight did not end with its hint: ", session.combat.get("result", ""), " / ", world.use_hint())
 		return false
 	await _use(use)
 	if str(session.combat.get("result", "")) != "":

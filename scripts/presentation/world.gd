@@ -11,7 +11,8 @@ var session
 var areas := {}
 var player: CharacterBody3D
 var cam: Camera3D
-var yaw := 0.4
+# A new shop opens facing the glowing door at the back.
+var yaw := PI
 var pitch := -0.28
 var distance := 4.6
 var iso_yaw := 0.8
@@ -44,6 +45,7 @@ var edit_drag_rot := 0
 var edit_drag_point := Vector3.ZERO
 var edit_drag_open := false
 var edit_return_area := ""
+var edit_return_camera := "third"
 var edit_return_pos := Vector3.ZERO
 var drag_ring: Node3D
 var shop_bulb: OmniLight3D
@@ -248,15 +250,12 @@ func _ready() -> void:
 	perf.add_theme_color_override("font_color", Color(0.8, 0.95, 0.75))
 	hud.add_child(perf)
 	_sync_area()
+	face_arrival()
 
 func _process(delta: float) -> void:
 	_warm_step()
 	if Game.just("pause"):
-		if edit_mode:
-			toggle_edit()
-		else:
-			paused = not paused
-			hud.show_pause(paused)
+		_step_back()
 	if edit_mode:
 		_edit_frame(delta)
 		return
@@ -310,6 +309,7 @@ func _process(delta: float) -> void:
 	_pulse_circle()
 	dressing.tick(delta, shown_area == "shop")
 	_pose_actor(player, delta, false, true)
+	_sync_tags()
 	_routes()
 	_ghost()
 	if show_perf:
@@ -318,6 +318,25 @@ func _process(delta: float) -> void:
 			nodes += sigil["nodes"].size()
 		perf.text = "tick %d us\nspirits %d\nnodes %d\narea %s" % [session.last_tick_us, session.workers.size(), nodes, session.view_area]
 	hud.refresh()
+
+# Escape, and Back on a phone: put away whatever is open, or open the menu.
+func _step_back() -> void:
+	if edit_mode:
+		toggle_edit()
+	elif paused:
+		hud.show_pause(false)
+	elif hud.menu_open():
+		hud.close_menus()
+	elif hud.report_panel.visible:
+		hud.report_panel.visible = false
+	elif hud.spirit_picker.visible:
+		hud.close_spirit_picker()
+	else:
+		hud.show_pause(true)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and hud != null and is_inside_tree():
+		_step_back()
 
 func _play(delta: float) -> void:
 	if _tick_area_loading():
@@ -337,6 +356,7 @@ func _play(delta: float) -> void:
 	if Game.just("interact") and not _typing():
 		if str(session.nearest_corrupted()) == "":
 			_use_interact()
+	_walk_through()
 	session.follow_carried(player.global_position)
 	if Game.just("delete_piece") and not _typing():
 		for id in session.selection.duplicate():
@@ -369,7 +389,7 @@ func _play(delta: float) -> void:
 			session.toggle_selection(str(picked["id"]), Input.is_key_pressed(KEY_SHIFT))
 	_camera()
 	near_door = not session.nearest_door(player.global_position, session.view_area, 3.6).is_empty()
-	near_switch = session.view_area == "shop" and player.global_position.distance_to(session.switch_pos) < 1.55
+	near_switch = session.view_area == "shop" and player.global_position.distance_to(session.switch_pos) < SWITCH_REACH
 	near_box = session.view_area == "shop" and session.carried_box == "" and not session.nearest_delivery(player.global_position, 2.2).is_empty()
 	near_chest = not session.nearest_storage(player.global_position, session.view_area, 2.2).is_empty()
 	near_circle = str(session.circle_prompt(player.global_position)) if session.view_area == "meadow" else ""
@@ -511,10 +531,58 @@ func _cross_edges(pos: Vector3) -> Vector3:
 	return pos
 
 func leave_spirit_world() -> void:
-	if str(session.leave_spirit_world()) == "ok":
+	var left: bool = str(session.leave_spirit_world()) == "ok"
+	if not left and str(session.view_area) != "shop":
+		left = str(session.travel_to("shop")) == "ok"
+	if left:
 		_teleport_player()
 		_place_spirit_chunks()
-		hud.toast("Back in the shop.")
+		face_arrival()
+
+# Which way to look after stepping into another place: into the shop, or at
+# the nearest thing to gather with nothing standing in front of the camera.
+func face_arrival() -> void:
+	if str(session.view_area) == "shop":
+		# A new shop looks at the glowing door; otherwise at the counter.
+		yaw = PI if str(session.guide.get("step", "done")) in ["door", "chop"] and session.carried_box == "" else 0.0
+	elif str(session.view_area) == "meadow":
+		yaw = _open_view()
+	pitch = -0.28
+	player.rotation.y = yaw + PI
+	cam_smoothed = false
+
+func face_fight() -> void:
+	yaw = PI
+	pitch = -0.42
+	cam_smoothed = false
+
+func _open_view() -> float:
+	var here: Vector3 = session.player_pos
+	var toward := Vector3(0, 0, 1)
+	var best := 1.0e9
+	for plant in session.plants:
+		if session.plant_world(plant) != session.current_world_id() or int(plant["amount"]) <= 0:
+			continue
+		if str(session.guide.get("step", "done")) in ["door", "chop"] and str(plant["item"]) != "wood":
+			continue
+		var d := here.distance_to(plant["pos"])
+		if d < best:
+			best = d
+			toward = plant["pos"] - here
+	var want := atan2(-toward.x, -toward.z)
+	var boxes := _camera_boxes()
+	var head := here + Vector3(0, 1.45, 0)
+	var pick := want
+	var clear := -1.0
+	# The camera hangs behind the shaman; turn a little until it has room there.
+	for turn in [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7]:
+		var at: float = want + float(turn)
+		var spot := head + Basis.from_euler(Vector3(-0.28, at, 0)) * Vector3(0, 0.45, distance)
+		var room := (CameraMathScript.pull_in(head, spot, boxes) as Vector3).distance_to(head)
+		if room > clear + 0.6:
+			clear = room
+			pick = at
+	return pick
 
 func _camera() -> void:
 	var head := player.global_position + Vector3(0, 1.45, 0)
@@ -800,7 +868,6 @@ func _sync_pieces() -> void:
 		piece_sig = layout
 		piece_looks = looks
 		_rebuild_all_pieces()
-		_pulse_door()
 		return
 	var remerge := false
 	for piece in session.pieces:
@@ -821,7 +888,6 @@ func _sync_pieces() -> void:
 			remerge = true
 	if remerge:
 		_merge_shop_statics()
-	_pulse_door()
 
 # What is on each board, including goods a spirit is still placing.
 func _board_bits(piece: Dictionary) -> String:
@@ -990,11 +1056,6 @@ func _piece_node(piece: Dictionary) -> Node3D:
 	else:
 		mat = StandardMaterial3D.new()
 		mat.albedo_color = col
-	if kind == "impossible_door":
-		mat.emission_enabled = true
-		mat.emission = Color(0.15, 0.7, 0.62)
-		mat.emission_energy_multiplier = 0.4
-		mesh.set_meta("door", true)
 	if kind == "light":
 		mat.emission_enabled = true
 		mat.emission = Color(1.0, 0.72, 0.32)
@@ -1010,7 +1071,7 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		mat = mat.duplicate() as StandardMaterial3D
 		mat.albedo_color = mat.albedo_color.lightened(0.25)
 		mesh.visible = true
-	mesh.material_override = mat
+	mesh.material_override = _portal_mat(box.size) if kind == "impossible_door" else mat
 	root.add_child(mesh)
 	var showed_holder := false
 	if (kind == "shelf" or kind == "short_shelf") and _attach_shelf_bays(root, piece):
@@ -1061,7 +1122,7 @@ func _piece_node(piece: Dictionary) -> Node3D:
 		mesh.visible = false
 		_build_deposit(root, piece)
 		showed_holder = true
-	elif kind == "impossible_door" and str(piece["area"]) != "shop":
+	elif kind == "impossible_door":
 		_build_portal_frame(root, piece)
 		showed_holder = true
 	elif piece.has("plot"):
@@ -1105,10 +1166,12 @@ func _piece_node(piece: Dictionary) -> Node3D:
 			root.add_child(body)
 	if not ["floor", "wall", "road", "stairs", "balcony", "roof"].has(kind):
 		var label := Label3D.new()
-		label.text = str(piece["name"])
+		label.text = _tag_name(piece)
 		if piece.has("plot"):
 			label.text += "\n" + plot_label(piece)
-		label.font_size = 28
+		label.visible = false
+		label.add_to_group("prop_tags")
+		label.font_size = PROP_TAG_FONT
 		label.position = Vector3(0, float(piece["h"]) + 0.35, 0)
 		label.modulate = Color(0.95, 0.91, 0.84)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1574,7 +1637,7 @@ func _add_good(root: Node3D, piece: Dictionary, item: String, at: Vector3, index
 		return
 	var look: Dictionary = session.content["items"].get(item, {}).get("look", {})
 	if not look.is_empty():
-		holder.add_child(_look_good(str(look.get("shape", "")), look.get("color", [0.7, 0.5, 0.3]), fit))
+		holder.add_child(GoodsShapes.model(str(look.get("shape", "")), look.get("color", [0.7, 0.5, 0.3]), fit))
 		return
 	if str(session.content["items"].get(item, {}).get("cat", "")) != "product":
 		# Raw wood and ore from the spirit world sit on the shelf as they were cut.
@@ -1628,65 +1691,6 @@ func _add_good(root: Node3D, piece: Dictionary, item: String, at: Vector3, index
 			mat.albedo_color = Color(0.78, 0.52, 0.22)
 	mesh.material_override = mat
 	holder.add_child(mesh)
-
-func _look_good(shape: String, rgb: Array, fit: float) -> Node3D:
-	var node := Node3D.new()
-	node.name = "fallback"
-	var mat := StandardMaterial3D.new()
-	mat.roughness = 0.6
-	mat.albedo_color = Color(float(rgb[0]), float(rgb[1]), float(rgb[2]))
-	var mesh := MeshInstance3D.new()
-	mesh.material_override = mat
-	node.add_child(mesh)
-	match shape:
-		"basket", "bowl", "jar", "pie":
-			var tub := CylinderMesh.new()
-			var tall := {"basket": 0.5, "bowl": 0.35, "jar": 0.7, "pie": 0.22}
-			tub.height = fit * float(tall[shape])
-			tub.top_radius = fit * (0.42 if shape != "jar" else 0.24)
-			tub.bottom_radius = tub.top_radius * (0.8 if shape != "pie" else 0.95)
-			mesh.mesh = tub
-			mesh.position = Vector3(0, tub.height * 0.5, 0)
-			var top := MeshInstance3D.new()
-			var fill := SphereMesh.new()
-			fill.radius = tub.top_radius * 0.9
-			fill.height = fill.radius * 0.8
-			top.mesh = fill
-			top.position = Vector3(0, tub.height, 0)
-			var fill_mat := StandardMaterial3D.new()
-			var tops := {"basket": Color(0.82, 0.2, 0.18), "bowl": Color(0.62, 0.42, 0.24), "jar": Color(0.86, 0.84, 0.62), "pie": Color(0.5, 0.16, 0.3)}
-			fill_mat.albedo_color = tops[shape]
-			top.material_override = fill_mat
-			node.add_child(top)
-		"wreath":
-			var ring := TorusMesh.new()
-			ring.inner_radius = fit * 0.22
-			ring.outer_radius = fit * 0.4
-			mesh.mesh = ring
-			mesh.rotation.x = PI * 0.5
-			mesh.position = Vector3(0, fit * 0.42, 0)
-		"bow":
-			var arc := TorusMesh.new()
-			arc.inner_radius = fit * 0.42
-			arc.outer_radius = fit * 0.48
-			mesh.mesh = arc
-			mesh.rotation.x = PI * 0.5
-			mesh.position = Vector3(0, fit * 0.5, 0)
-		"stone":
-			var pebble := SphereMesh.new()
-			pebble.radius = fit * 0.26
-			pebble.height = fit * 0.36
-			mesh.mesh = pebble
-			mesh.position = Vector3(0, fit * 0.2, 0)
-		_:
-			var rod := CylinderMesh.new()
-			var thick := {"incense": 0.03, "flute": 0.04, "totem": 0.1}
-			rod.top_radius = fit * 0.4 * float(thick.get(shape, 0.06)) / 0.06 * 0.12
-			rod.bottom_radius = rod.top_radius
-			rod.height = fit * (0.95 if shape != "incense" else 0.75)
-			mesh.mesh = rod
-			mesh.position = Vector3(0, rod.height * 0.5, 0)
-	return node
 
 func _show_albedo(node: Node) -> void:
 	# gl_compatibility paints a raw metallic PBR map black or white. Keep the
@@ -1778,8 +1782,10 @@ func _swing_door(piece: Dictionary) -> Node3D:
 		slab.add_child(slab_shape)
 		root.add_child(slab)
 	var label := Label3D.new()
-	label.text = str(piece["name"]) + ("  open" if open else "  shut")
-	label.font_size = 28
+	label.text = "%s: %s" % [str(piece["name"]), "open" if open else "closed"]
+	label.visible = false
+	label.add_to_group("prop_tags")
+	label.font_size = PROP_TAG_FONT
 	label.position = Vector3(0, h + 0.35, 0)
 	label.modulate = Color(0.95, 0.91, 0.84)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1871,23 +1877,6 @@ func _build_heavy_door(leaf: Node3D, leaf_w: float, leaf_h: float, selected: boo
 	ring.outer_radius = 0.078
 	var pull := _add_shape(leaf, ring, Vector3(handle_x, handle_y - 0.02, face_z - 0.1), iron)
 	pull.rotation.x = PI * 0.5
-
-func _pulse_door() -> void:
-	for key in ["shop", "meadow"]:
-		var parent: Node = areas.get(key, null)
-		if parent == null:
-			continue
-		_pulse_door_root(parent)
-
-func _pulse_door_root(parent: Node) -> void:
-	for child in parent.get_children():
-		if not str(child.name).begins_with("piece_"):
-			continue
-		for sub in child.get_children():
-			if sub is MeshInstance3D and bool(sub.get_meta("door", false)):
-				var mat := sub.material_override as StandardMaterial3D
-				if mat != null:
-					mat.emission_energy_multiplier = 0.45 + 0.4 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 280.0))
 
 func _sync_actors(delta: float) -> void:
 	var keep := {}
@@ -2069,7 +2058,8 @@ func _actor(id: String, color: Color, height: float, spirit_id: String = "", mod
 		root.add_child(mesh)
 	var label := Label3D.new()
 	label.name = "tag"
-	label.font_size = 32
+	label.add_to_group("people_tags")
+	label.font_size = PEOPLE_TAG_FONT
 	label.position = Vector3(0, height + 0.8, 0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
@@ -2097,12 +2087,8 @@ func _stand_creature(parent: Node3D, path: String, label_text: String, pos: Vect
 	_attach_glb(root, path, height, clip)
 	var tag := Label3D.new()
 	tag.text = label_text
-	tag.font_size = 32
 	tag.position = Vector3(0, height + 0.45, 0)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = true
-	tag.pixel_size = 0.004
-	tag.modulate = Color(0.95, 0.91, 0.84)
+	_float_tag(tag, "people_tags", 34)
 	root.add_child(tag)
 	return root
 
@@ -2179,11 +2165,14 @@ func _sync_vegetation() -> void:
 				spr.modulate = Color(1, 1, 1).lerp(Color(0.55, 0.5, 0.42), 1.0 - full)
 		var tag: Label3D = root.get_node_or_null("tag")
 		if tag != null:
-			var close := Vector2(near.x, near.z).distance_to(Vector2(root.position.x, root.position.z)) < 6.5
-			tag.visible = close
+			var close := Vector2(near.x, near.z).distance_to(Vector2(root.position.x, root.position.z)) < 5.0
 			if close:
 				var item_name := str(session.content["items"].get(str(plant["item"]), {}).get("name", plant["item"]))
-				tag.text = "%s\n%s %d/%d" % [plant["name"], item_name, int(plant["amount"]), int(plant["max"])]
+				if int(plant["amount"]) > 0:
+					tag.text = "%s: %d left" % [item_name, int(plant["amount"])]
+				else:
+					tag.text = "%s: back in %d s" % [item_name, session.regrow_seconds(plant)]
+				tag.modulate = Color(0.95, 0.91, 0.84) if int(plant["amount"]) > 0 else Color(0.75, 0.7, 0.62)
 
 # The built-in trees plus any Meshy trees that have been downloaded.
 func _timber_models() -> Array:
@@ -2481,14 +2470,9 @@ func _make_plant(meadow: Node3D, plant: Dictionary) -> Node3D:
 			_planter_frame(root)
 	var tag := Label3D.new()
 	tag.name = "tag"
-	tag.font_size = 28
-	tag.position = Vector3(0, 2.7 if bool(spec.get("hang", false)) else height + 0.35, 0)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = true
-	tag.pixel_size = 0.004
-	tag.outline_size = 6
-	tag.modulate = Color(0.95, 0.91, 0.84)
-	tag.visible = false
+	# Tall trees carry their name at head height, where it is on the screen.
+	tag.position = Vector3(0, minf(2.7 if bool(spec.get("hang", false)) else height + 0.35, 2.6), 0)
+	_float_tag(tag, "plant_tags", PROP_TAG_FONT)
 	root.add_child(tag)
 	return root
 
@@ -2496,37 +2480,11 @@ func _rock_outcrop(rock: String, variant: int) -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "art"
 	holder.rotation.y = float(variant) * 1.9
-	var stone := StandardMaterial3D.new()
-	var tones := {"stone": Color(0.44, 0.42, 0.38), "iron": Color(0.34, 0.31, 0.29), "crystal": Color(0.34, 0.36, 0.44)}
-	stone.albedo_color = tones.get(rock, tones["stone"])
-	stone.roughness = 0.95
-	var lumps := [[Vector3(0, 0.28, 0), 0.55], [Vector3(0.48, 0.18, 0.2), 0.36], [Vector3(-0.42, 0.16, -0.18), 0.32], [Vector3(0.1, 0.12, -0.5), 0.26]]
-	for lump in lumps:
-		var mesh := MeshInstance3D.new()
-		var ball := SphereMesh.new()
-		ball.radius = float(lump[1])
-		ball.height = float(lump[1]) * 1.3
-		ball.radial_segments = 7
-		ball.rings = 4
-		mesh.mesh = ball
-		mesh.position = lump[0]
-		mesh.material_override = stone
-		holder.add_child(mesh)
-	if rock == "iron":
-		var rust := StandardMaterial3D.new()
-		rust.albedo_color = Color(0.72, 0.36, 0.18)
-		rust.metallic = 0.4
-		rust.roughness = 0.5
-		for at in [Vector3(0.2, 0.55, 0.3), Vector3(-0.25, 0.5, 0.25), Vector3(0.55, 0.34, 0.05), Vector3(-0.1, 0.62, -0.2)]:
-			var fleck := MeshInstance3D.new()
-			var bit := SphereMesh.new()
-			bit.radius = 0.11
-			bit.height = 0.16
-			fleck.mesh = bit
-			fleck.position = at
-			fleck.material_override = rust
-			holder.add_child(fleck)
-	elif rock == "crystal":
+	var body := MeshInstance3D.new()
+	body.mesh = GoodsShapes.boulder(rock, variant)
+	body.material_override = GoodsShapes._material()
+	holder.add_child(body)
+	if rock == "crystal":
 		var glass := StandardMaterial3D.new()
 		glass.albedo_color = Color(0.55, 0.85, 1.0)
 		glass.emission_enabled = true
@@ -2657,11 +2615,46 @@ func _build_deposit(root: Node3D, piece: Dictionary) -> void:
 	var frame := _add_shape(root, rim, Vector3(0, 0.02, 0), dressing.glow(Color(0.85, 0.68, 0.28), 0.45))
 	frame.name = "deposit_frame"
 
+# The way between the shop and the spirit world: slow light turning inward.
+const PORTAL_SHADER := """
+shader_type spatial;
+render_mode unshaded, fog_disabled;
+uniform vec2 half_size = vec2(0.8, 1.4);
+varying vec3 spot;
+void vertex() { spot = VERTEX; }
+void fragment() {
+	vec2 q = spot.xy / half_size;
+	float r = length(q);
+	float a = atan(q.y, q.x);
+	float arms = 0.5 + 0.5 * sin(a * 3.0 + r * 6.5 + TIME * 1.3);
+	float rings = 0.5 + 0.5 * sin(r * 9.0 + TIME * 2.0 + arms * 2.0);
+	vec3 deep = vec3(0.02, 0.20, 0.24);
+	vec3 bright = vec3(0.20, 0.92, 0.78);
+	vec3 c = mix(deep, bright, clamp(arms * 0.6 + rings * 0.3, 0.0, 1.0));
+	c = mix(vec3(0.85, 1.0, 0.95), c, smoothstep(0.0, 0.6, r));
+	ALBEDO = c;
+}
+"""
+
+func _portal_mat(size: Vector3) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = PORTAL_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("half_size", Vector2(size.x, size.y) * 0.5)
+	return mat
+
 func _build_portal_frame(root: Node3D, piece: Dictionary) -> void:
 	var w := float(piece["w"])
 	var d := float(piece["d"])
 	var h := float(piece["h"])
-	var stone: StandardMaterial3D = dressing.wall_mat()
+	var stone: StandardMaterial3D = dressing.timber_mat() if str(piece["area"]) == "shop" else dressing.wall_mat()
+	var shine := OmniLight3D.new()
+	shine.light_color = Color(0.35, 1.0, 0.85)
+	shine.light_energy = 1.4
+	shine.omni_range = 5.0
+	shine.position = Vector3(0, h * 0.5, -0.9 if str(piece["area"]) == "shop" else 0.9)
+	root.add_child(shine)
 	var body := StaticBody3D.new()
 	root.add_child(body)
 	for side in [-1.0, 1.0]:
@@ -4306,6 +4299,86 @@ func _thumb(key: String, build: Callable) -> Texture2D:
 	thumbs[key] = tex
 	return tex
 
+const PROP_TAG_FONT := 40
+const PEOPLE_TAG_FONT := 38
+const PROP_TAG_REACH := 3.6
+const PEOPLE_TAG_REACH := 11.0
+const PLANT_TAG_REACH := 4.0
+
+func _float_tag(tag: Label3D, group: String, font: int) -> void:
+	tag.visible = false
+	tag.add_to_group(group)
+	tag.font_size = font
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.fixed_size = true
+	tag.pixel_size = 0.0009
+	tag.outline_size = 8
+	tag.outline_modulate = Color(0.12, 0.08, 0.05, 0.85)
+	tag.modulate = Color(0.95, 0.91, 0.84)
+
+# Names that sound like the thing they are on.
+func _tag_name(piece: Dictionary) -> String:
+	var name := str(piece["name"])
+	match name:
+		"Storage":
+			return "Chest"
+		"Impossible Door":
+			return "Door to the spirit world"
+		"Shop door":
+			return "Door to your shop"
+		"Deposit square":
+			return "Send boxes from here"
+	return name
+
+# Names hang over things only close by, and never over each other: the nearest
+# one wins, with people ahead of furniture.
+func _sync_tags() -> void:
+	if cam == null or player == null:
+		return
+	var view := get_viewport().get_visible_rect().size
+	var rows: Array = []
+	for group in [["people_tags", PEOPLE_TAG_REACH, 100.0], ["prop_tags", PROP_TAG_REACH, 200.0], ["plant_tags", PLANT_TAG_REACH, 0.0]]:
+		for node in get_tree().get_nodes_in_group(str(group[0])):
+			var tag := node as Label3D
+			if tag == null or tag.is_queued_for_deletion():
+				continue
+			var holder := tag.get_parent() as Node3D
+			if holder == null or not holder.is_visible_in_tree() or tag.text == "":
+				tag.visible = false
+				continue
+			# The guide's arrow says enough about the thing it hangs over.
+			if hud.guide_arrow.visible and holder.global_position.distance_to(hud.guide_arrow.spot) < 0.7:
+				tag.visible = false
+				continue
+			var gap := holder.global_position - player.global_position
+			var d := Vector2(gap.x, gap.z).length()
+			if d > float(group[1]) or edit_mode or cam.is_position_behind(tag.global_position):
+				tag.visible = false
+				continue
+			rows.append({"tag": tag, "d": d + float(group[2])})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["d"]) < float(b["d"]))
+	var taken: Array = []
+	for row in rows:
+		var tag: Label3D = row["tag"]
+		var lines := tag.text.split("\n")
+		var long := 0
+		for line in lines:
+			long = maxi(long, line.length())
+		# How big a fixed-size label of this font comes out on this screen.
+		var unit := float(tag.font_size) * tag.pixel_size * view.y * 0.72
+		var size := Vector2(float(long) * unit * 0.52, float(lines.size()) * unit * 1.25)
+		var spot := cam.unproject_position(tag.global_position)
+		var rect := Rect2(spot - size * 0.5, size)
+		var clash := false
+		for other in taken:
+			if (other as Rect2).intersects(rect):
+				clash = true
+				break
+		tag.visible = not clash
+		if not clash:
+			taken.append(rect)
+
 func _set_label(root: Node3D, text: String) -> void:
 	var label := root.get_node_or_null("tag")
 	if label is Label3D:
@@ -4365,16 +4438,37 @@ func press_door() -> void:
 	var result: String = session.use_nearest_door(player.global_position, session.view_area, 3.6)
 	_report_door(result)
 
+# Walking into the glowing door goes through it. It has to be stepped away
+# from first, so arriving never sends the shaman straight back.
+const PORTAL_STEP := 0.95
+var portal_armed := false
+
+func _walk_through() -> void:
+	var door: Dictionary = {}
+	if str(session.view_area) == "shop":
+		door = session.get_piece(session.portal_id)
+	elif str(session.view_area) == "meadow" and session.in_home_world():
+		door = session.get_piece(session.meadow_portal_id)
+	if door.is_empty():
+		return
+	var gap: Vector3 = (door["pos"] as Vector3) - player.global_position
+	var d := Vector2(gap.x, gap.z).length()
+	if d > 1.7:
+		portal_armed = true
+	elif portal_armed and d < PORTAL_STEP and Vector2(player.velocity.x, player.velocity.z).length() > 0.3:
+		portal_armed = false
+		_report_door(session.use_door_id(str(door["id"])))
+
 func _report_door(result: String) -> void:
 	if result == "ok":
 		_teleport_player()
-		hud.toast("The door opens onto the other side.")
+		face_arrival()
 	elif result == "open":
-		hud.toast("The door swings open.")
+		hud.toast("Door open.")
 	elif result == "closed":
-		hud.toast("The door swings shut.")
+		hud.toast("Door closed.")
 	elif result == "none":
-		hud.toast("Stand next to a door.")
+		hud.toast("Stand next to a door first.")
 	else:
 		hud.toast(result)
 
@@ -4423,6 +4517,10 @@ func _use_interact() -> void:
 		if not box.is_empty():
 			_take_box(box)
 			return
+		var rack: Dictionary = session.nearest_display(here, session.view_area, 2.4)
+		if not rack.is_empty():
+			_open_shelf_numbers(rack)
+			return
 	var door: Dictionary = session.nearest_door(here, session.view_area, 2.8)
 	var door_d := 999.0
 	if not door.is_empty():
@@ -4431,8 +4529,98 @@ func _use_interact() -> void:
 	if not door.is_empty() and door_d <= switch_d:
 		_report_door(session.use_door_id(str(door["id"])))
 		return
-	if switch_d < 1.55:
+	if switch_d < SWITCH_REACH:
 		_toggle_light()
+		return
+	hud.toast("Nothing to use here. Walk up to something first.")
+
+const SWITCH_REACH := 1.55
+
+# What pressing Use would do right now, in a couple of words. It asks the same
+# questions in the same order as _use_interact and changes nothing.
+func use_hint() -> String:
+	if player == null or edit_mode:
+		return ""
+	if str(session.combat.get("result", "")) != "":
+		return "Go on"
+	var here: Vector3 = player.global_position
+	var free: bool = session.carried_box == ""
+	if session.view_area == "shop" and free:
+		if session.player_at_counter() and session.checkout_waiting():
+			return "Take payment"
+		if session.nearest_question() != "":
+			return "Help this customer"
+		if session.nearest_thief() != "":
+			return "Stop the thief"
+		if session.shop_mess > 0:
+			var reg: Dictionary = session._first_kind("register")
+			if not reg.is_empty() and here.distance_to(reg["pos"]) <= 1.8:
+				return "Sweep the floor"
+	if free and session.view_area != "expedition":
+		var w: Dictionary = session.get_worker(session.nearest_spirit())
+		if not w.is_empty() and here.distance_to(w["pos"]) <= 1.7:
+			return "Talk to %s" % str(w["name"])
+		var haven: Dictionary = session.nearest_haven(here, session.view_area, 1.7)
+		if not haven.is_empty() and str(haven.get("haven", "")) in ["shrine", "training_ring"]:
+			return "Turn the shrine" if str(haven["haven"]) == "shrine" else "Change the training"
+	match near_circle:
+		"set":
+			return "Put it on the circle"
+		"take":
+			return "Take the finished item"
+		"lift":
+			return "Pick it back up"
+		"start":
+			return "Start the circle"
+	if near_deposit:
+		return "Send this box"
+	if free:
+		for stove in session.stoves():
+			if str(stove["area"]) == session.view_area and here.distance_to(stove["pos"]) < 1.9:
+				return "Cook"
+		for table in session.craft_tables():
+			if str(table["area"]) == session.view_area and here.distance_to(table["pos"]) < 1.9:
+				return "Make things"
+	var chest: Dictionary = session.nearest_storage(here, session.view_area, 2.2)
+	if not chest.is_empty():
+		var rack: Dictionary = session.nearest_display(here, session.view_area, 2.4)
+		if rack.is_empty() or here.distance_to(chest["pos"]) < here.distance_to(rack["pos"]):
+			return "Open the chest" if free else "Put this box in the chest"
+	var crop: Dictionary = _harvestable_near(here)
+	if not crop.is_empty():
+		return _harvest_hint(crop)
+	if not free:
+		if str(session.get_delivery(session.carried_box).get("kind", "")) == "stock" and not session.nearest_display(here, session.view_area, 2.4).is_empty():
+			return "Put it on this shelf"
+		return "Put the box down"
+	if session.view_area == "shop":
+		if not session.nearest_delivery(here, 1.7).is_empty():
+			return "Pick up the box"
+		if not session.nearest_display(here, session.view_area, 2.4).is_empty():
+			return "Look at this shelf"
+	var door: Dictionary = session.nearest_door(here, session.view_area, 2.8)
+	var door_d: float = here.distance_to(door["pos"]) if not door.is_empty() else 999.0
+	var switch_d: float = here.distance_to(session.switch_pos) if session.view_area == "shop" else 999.0
+	if not door.is_empty() and door_d <= switch_d:
+		if str(door["kind"]) == "impossible_door":
+			return "Go to the spirit world" if session.view_area == "shop" else "Go back to the shop"
+		return "Close the door" if bool(door.get("open", false)) else "Open the door"
+	if switch_d < SWITCH_REACH:
+		return "Turn light off" if session.day_running else "Turn light on"
+	return ""
+
+func _harvest_hint(plant: Dictionary) -> String:
+	var item := str(plant["item"])
+	var name := str(session.content["items"].get(item, {}).get("name", item))
+	var held: Dictionary = session.get_delivery(session.carried_box) if session.carried_box != "" else {}
+	if not held.is_empty() and str(held.get("item", "")) != item:
+		return "Your box is for %s" % str(held.get("name", "something else"))
+	if int(held.get("qty", 0)) >= session.BOX_LIMIT:
+		return "Your box is full"
+	if int(plant["amount"]) <= 0:
+		return "%s grows back in %d s" % [name, session.regrow_seconds(plant)]
+	var verb: String = {"chopping": "Chop", "mining": "Mine", "digging": "Dig up"}.get(str(session.content["plants"].get(str(plant["kind"]), {}).get("skill", "")), "Pick")
+	return "%s %s (%d left)" % [verb, name, int(plant["amount"])]
 
 func _circle_interact() -> bool:
 	if session.view_area != "meadow":
@@ -4559,7 +4747,7 @@ func use_storage(chest: Dictionary) -> void:
 
 func _toggle_light() -> void:
 	var state: String = session.toggle_shop_light()
-	hud.toast("Shop light on. The day starts at 8:00 AM." if state == "open" else "Shop light off. The day has stopped.")
+	hud.toast("The light is on. Customers will come in." if state == "open" else "The light is off. The shop is closed for today.")
 
 func _take_box(box: Dictionary) -> void:
 	var grabbed: String = session.grab_box(str(box["id"]))
@@ -4568,9 +4756,9 @@ func _take_box(box: Dictionary) -> void:
 		return
 	build_mode = false
 	if str(box.get("kind")) == "stock":
-		hud.toast("Carrying one box of %s, %s. Tap a shelf, then a number." % [box["name"], session.box_mark(box)])
+		hud.toast("Take it to a shelf and press Use.")
 	else:
-		hud.toast("Carrying one box. Tap the floor to place it. Use (E) sets it down.")
+		hud.toast("Tap the floor where you want it.")
 
 func _open_shelf_numbers(piece: Dictionary) -> void:
 	if edit_mode or piece.is_empty():
@@ -4963,19 +5151,26 @@ func _harvestable_near(here: Vector3) -> Dictionary:
 	if session.view_area != "meadow" or edit_mode:
 		return {}
 	var held: Dictionary = session.get_delivery(session.carried_box) if session.carried_box != "" else {}
+	if not held.is_empty() and str(held.get("kind", "")) != "stock":
+		return {}
 	var best: Dictionary = {}
-	var best_d: float = session.HAND_REACH
+	var best_d := 1.0e9
 	for plant in session.plants:
 		if str(plant.get("area", "meadow")) != "meadow":
 			continue
 		if not session.spirit_world().is_empty() and session.plant_world(plant) != session.current_world_id():
 			continue
-		# A bare plant or a full box still answers, so E says why instead of
-		# dropping the box the shaman is filling.
-		if not held.is_empty() and str(held.get("item", "")) != str(plant["item"]):
-			continue
 		var at: Vector3 = plant["pos"]
 		var d := Vector2(here.x, here.z).distance_to(Vector2(at.x, at.z))
+		if d >= session.HAND_REACH:
+			continue
+		# One that fits the box comes first, then one with something left. Any
+		# other still answers, so Use says why instead of dropping the box the
+		# shaman is filling.
+		if not held.is_empty() and str(held.get("item", "")) != str(plant["item"]):
+			d += 200.0
+		if int(plant["amount"]) <= 0:
+			d += 100.0
 		if d < best_d:
 			best_d = d
 			best = plant
@@ -5093,7 +5288,9 @@ func _place_shop_switch() -> void:
 	var tag := Label3D.new()
 	tag.name = "switch_tag"
 	tag.text = "Light switch"
-	tag.font_size = 28
+	tag.visible = false
+	tag.add_to_group("prop_tags")
+	tag.font_size = PROP_TAG_FONT
 	tag.position = plate.position + Vector3(0, 0.45, 0.1)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
@@ -5179,12 +5376,8 @@ func _delivery_node(box: Dictionary) -> Node3D:
 	_paint_stack(stack, box)
 	var tag := Label3D.new()
 	tag.name = "tag"
-	tag.font_size = 28
 	tag.position = Vector3(0, 0.55, 0)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = true
-	tag.pixel_size = 0.004
-	tag.modulate = Color(0.95, 0.91, 0.84)
+	_float_tag(tag, "prop_tags", PROP_TAG_FONT)
 	root.add_child(tag)
 	return root
 
@@ -5434,7 +5627,10 @@ func _start_edit() -> void:
 		session.view_area = "shop"
 		session.player_pos = Vector3(0, 0, 0.4)
 		session.player_parked = true
-	hud.toast("Editing the shop. Hold a shelf and drag it. The shop is paused.")
+	# Shelves are moved from above, where the whole floor shows.
+	edit_return_camera = str(session.camera_mode)
+	session.camera_mode = "iso"
+	hud.toast("Hold a shelf and drag it. Press Edit again when you are done.")
 
 func _end_edit(keep: bool) -> void:
 	var dirty: bool = session.shop_edit_dirty()
@@ -5450,6 +5646,7 @@ func _end_edit(keep: bool) -> void:
 	if drag_ring != null:
 		drag_ring.visible = false
 	session.player_parked = false
+	session.camera_mode = edit_return_camera
 	if edit_return_area != "":
 		session.view_area = edit_return_area
 		session.player_pos = edit_return_pos
@@ -5667,4 +5864,26 @@ func _typing() -> bool:
 	return focus_owner is LineEdit or focus_owner is TextEdit
 
 func leave_to_menu() -> void:
+	Game.stop_autosave()
 	queue_free()
+
+# Open another save in place of this one, from the pause menu.
+func reload_from(path: String) -> void:
+	if str(Game.load_game(path)) != "ok":
+		hud.toast("That save will not open.")
+		return
+	hud.seen_reports = session.day_reports.size()
+	hud.report_panel.visible = false
+	hud.spirit_later_level = int(session.shop_level)
+	hud.close_menus()
+	hud.close_shelf_numbers()
+	hud.spirit_picker.visible = false
+	hud.show_pause(false)
+	stock_shelf = ""
+	stock_board = -1
+	piece_sig = ""
+	_teleport_player()
+	_place_spirit_chunks()
+	face_arrival()
+	Game.start_autosave()
+	hud.toast("You are back at your older save.")

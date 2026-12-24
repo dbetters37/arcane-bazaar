@@ -1527,6 +1527,20 @@ func job_name(job: String) -> String:
 			return "Roaming"
 	return job.capitalize()
 
+# Some jobs only have work when the shop has the place for it.
+func job_has_work(job: String) -> bool:
+	match job:
+		"harvest", "mine":
+			return not sigils.is_empty()
+		"craft":
+			for piece in pieces:
+				if piece.has("station"):
+					return true
+			return false
+		"farm":
+			return not plots().is_empty()
+	return true
+
 func job_choices(w: Dictionary) -> Array:
 	var allowed: Array = spirits[str(w["spirit_id"])].get("jobs", [])
 	var out: Array = []

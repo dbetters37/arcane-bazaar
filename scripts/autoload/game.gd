@@ -28,6 +28,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# The phone's Back button closes menus instead of closing the game.
 	get_tree().quit_on_go_back = false
+	# Goes into the default look, so every screen picks it up wherever it hangs.
+	ThemeDB.get_default_theme().merge_with(UiTheme.build())
 	session = _session_script().new()
 	load_settings()
 	_bind_actions()

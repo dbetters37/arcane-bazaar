@@ -14,7 +14,6 @@ const CREAM := Color(0.95, 0.91, 0.84)
 const GOLD := Color(0.93, 0.76, 0.38)
 
 func _ready() -> void:
-	get_window().theme = UiTheme.build()
 	_build_menu()
 
 func _notification(what: int) -> void:
@@ -100,7 +99,7 @@ func _build_picker() -> void:
 	var heading := _label("Who helps you in the shop?", 30, GOLD)
 	heading.position = Vector2(32, 16)
 	picker.add_child(heading)
-	var note := _label("Pick one spirit to start with. You can win the others over later.", 18, CREAM)
+	var note := _label("Pick one spirit to start with. More join you as your shop grows.", 18, CREAM)
 	note.position = Vector2(32, 58)
 	picker.add_child(note)
 	var back := _button("Back", func() -> void: picker.hide())

@@ -1503,7 +1503,7 @@
       ]
     },
     "storage": {
-      "name": "Storage",
+      "name": "Chest",
       "cost": 18,
       "blocks": true,
       "storage": true,
