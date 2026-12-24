@@ -18,7 +18,7 @@ FLAT = {"portraits", "ui"}
 
 def cap(path: pathlib.Path) -> int:
     if path.parent.name != "downloads":
-        return 1024
+        return 512 if path.stem.endswith("_n") else 1024
     name, _, part = path.stem.rpartition("_")
     if part == "0":
         return 512 if name in SMALL else 1024
