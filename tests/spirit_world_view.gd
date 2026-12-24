@@ -112,7 +112,7 @@ func _go() -> void:
 		await process_frame
 	if s.carried_box == "":
 		return _fail("Use at a bare tree dropped the box of wood")
-	if not w.hud.toast_label.text.contains("bare"):
+	if not w.hud.toast_label.text.contains("More in"):
 		return _fail("Use at a bare tree should say so: %s" % w.hud.toast_label.text)
 	var y: float = w.player.global_position.y
 	var ground: float = w._spirit_height(w.player.global_position.x, w.player.global_position.z)

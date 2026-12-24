@@ -419,6 +419,20 @@ func _look(img: Image, look: Dictionary) -> void:
 			_rect(img, 27, 32, 10, 3, dark)
 			_rect(img, 22, 40, 20, 3, dark)
 			_rect(img, 18, 8, 28, 8, Color(0.42, 0.26, 0.14))
+		"torch":
+			_rect(img, 28, 30, 8, 28, c)
+			_rect(img, 26, 28, 12, 6, Color(0.76, 0.7, 0.42))
+			_disc(img, 32, 19, 10, Color(0.95, 0.42, 0.1))
+			_disc(img, 32, 21, 6, Color(1.0, 0.8, 0.3))
+			_rect(img, 30, 4, 4, 8, Color(0.95, 0.42, 0.1))
+		"horseshoe":
+			_disc(img, 32, 28, 21, c)
+			_disc(img, 32, 28, 12, Color(0, 0, 0, 0))
+			_rect(img, 25, 28, 14, 26, Color(0, 0, 0, 0))
+			_rect(img, 12, 30, 9, 24, c)
+			_rect(img, 43, 30, 9, 24, c)
+			for at in [Vector2i(16, 46), Vector2i(16, 32), Vector2i(20, 18), Vector2i(43, 18), Vector2i(47, 32), Vector2i(47, 46)]:
+				_disc(img, at.x, at.y, 1, Color(0.2, 0.2, 0.22))
 		"stone":
 			_rect(img, 31, 4, 2, 18, Color(0.7, 0.62, 0.4))
 			_disc(img, 32, 38, 16, c)

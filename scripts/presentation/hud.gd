@@ -9,6 +9,34 @@ var toast_label: Label
 const TOAST_SECONDS := 4.0
 const COMBAT_BOX_WIDE := 360.0
 var toast_left := 0.0
+# Panels start under the top row and run to the bottom of the screen; the
+# buttons at the lower right step aside while one is open.
+const PANEL_TOP := 116.0
+const PANEL_BOTTOM := -12.0
+const CREAM := Color(0.95, 0.91, 0.84)
+const GOLD := Color(0.93, 0.76, 0.38)
+const GREEN := Color(0.65, 0.86, 0.55)
+var light_button: Button
+var walk_pad: Control
+var fight_pad: Control
+var move_buttons: Array = []
+var switch_button: Button
+var use_label: Label
+var carry_label: Label
+var guide_card: PanelContainer
+var guide_title: Label
+var guide_text: Label
+var guide_arrow: GuideArrow
+var ending_panel: PanelContainer
+var fight_result_up := false
+var top_row: HBoxContainer
+var menu_button: Button
+var pause_box: VBoxContainer
+var fight_party: Array = []
+var news_sig := ""
+var news_left := 0.0
+var page_wait := 0.0
+var page_sig := ""
 var notebook: Panel
 var pages := {}
 var page_box: VBoxContainer
@@ -34,7 +62,6 @@ var seen_reports := 0
 var edit_button: Button
 var rotate_button: Button
 var edit_confirm: Panel
-var level_button: Button
 var leave_button: Button
 var camera_button: Button
 var shelf_numbers: Control
@@ -52,7 +79,7 @@ var company_card: PanelContainer
 var company_label: Label
 var company_follow: Button
 var spirit_picker: Panel
-var spirit_grid: GridContainer
+var spirit_grid: HFlowContainer
 var spirit_title: Label
 var spirit_blurb: Label
 var spirit_sig := ""
@@ -72,8 +99,6 @@ var board_sig := ""
 var board_time_sig := ""
 var board_scroll_keep := -1
 var board_scroll_hold := 0
-var board_drag := false
-var board_drag_accum := 0.0
 var board_focus := ""
 var board_button: Button
 var board_badge_panel: Panel
@@ -101,6 +126,8 @@ var craft_id := ""
 var craft_sig := ""
 var craft_status: Label
 var craft_rows := {}
+var stove_make: Dictionary = {}
+var craft_make: Dictionary = {}
 var farm_panel: Panel
 var farm_box: VBoxContainer
 var farm_id := ""
@@ -129,10 +156,16 @@ func setup(owner) -> void:
 	world = owner
 	session = world.session
 	layer = 10
+	# A shop that is opened again does not go over yesterday's summary, and a
+	# spirit still waiting to be picked waits on its button.
+	seen_reports = session.day_reports.size()
+	spirit_later_level = int(session.shop_level) if session.grants_pending > 0 else -1
+	_guide_marker()
 	_bar()
 	_clock()
-	_level_button()
+	_side_buttons()
 	_leave_button()
+	_guide_box()
 	_alerts()
 	_notebook()
 	_catalog()
@@ -154,12 +187,12 @@ func setup(owner) -> void:
 	_craft_panel()
 	_farm_panel()
 	_profile_panel()
+	_ending()
 	_menu_scrim()
 	toast_label = Label.new()
-	toast_label.position = Vector2(24 + MoveStick.WIDE + 16, 640)
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_label.add_theme_color_override("font_color", Color(0.98, 0.86, 0.55))
-	toast_label.add_theme_font_size_override("font_size", 18)
+	toast_label.add_theme_font_size_override("font_size", 20)
 	var toast_style := StyleBoxFlat.new()
 	toast_style.bg_color = Color(0.11, 0.09, 0.08, 0.88)
 	toast_style.set_corner_radius_all(6)
@@ -174,37 +207,42 @@ func setup(owner) -> void:
 func _bar() -> void:
 	var panel := Panel.new()
 	panel.position = Vector2(8, 8)
-	panel.size = Vector2(760, 32)
+	panel.size = Vector2(620, 42)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dark_panel(panel)
 	add_child(panel)
 	bar = Label.new()
-	bar.position = Vector2(16, 12)
-	bar.size = Vector2(740, 24)
+	bar.position = Vector2(20, 8)
+	bar.size = Vector2(600, 42)
+	bar.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	bar.add_theme_font_size_override("font_size", 20)
+	bar.add_theme_color_override("font_color", CREAM)
 	add_child(bar)
 	var row := HBoxContainer.new()
-	row.position = Vector2(8, 46)
+	top_row = row
+	row.name = "TopRow"
+	row.position = Vector2(8, 58)
 	row.add_theme_constant_override("separation", 6)
 	add_child(row)
-	row.add_child(_small("Order", func() -> void: _toggle_catalog()))
-	row.add_child(_small("Gather", func() -> void: toggle_gather()))
-	row.add_child(_small("Kitchen", func() -> void: toggle_kitchen()))
-	row.add_child(_small("Craft", func() -> void: toggle_craft()))
-	row.add_child(_small("Spirits", func() -> void: toggle_profiles()))
-	row.add_child(_small("Ledger", func() -> void: _toggle_book()))
-	board_button = _small("Board", func() -> void: toggle_board())
+	row.add_child(_top("Order", func() -> void: _toggle_catalog()))
+	row.add_child(_top("Gather", func() -> void: toggle_gather()))
+	row.add_child(_top("Kitchen", func() -> void: toggle_kitchen()))
+	row.add_child(_top("Craft", func() -> void: toggle_craft()))
+	row.add_child(_top("Spirits", func() -> void: toggle_profiles()))
+	row.add_child(_top("Ledger", func() -> void: _toggle_book()))
+	board_button = _top("Board", func() -> void: toggle_board())
 	board_button.clip_contents = false
 	row.add_child(board_button)
 	board_badge_panel = Panel.new()
 	board_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	board_badge_panel.position = Vector2(54, -8)
-	board_badge_panel.size = Vector2(22, 22)
+	board_badge_panel.position = Vector2(66, -8)
+	board_badge_panel.size = Vector2(24, 24)
 	board_badge_panel.visible = false
 	board_badge_panel.z_index = 2
 	var badge_style := StyleBoxFlat.new()
 	badge_style.bg_color = Color(0.75, 0.16, 0.14)
-	badge_style.set_corner_radius_all(11)
+	badge_style.set_corner_radius_all(12)
 	board_badge_panel.add_theme_stylebox_override("panel", badge_style)
 	board_button.add_child(board_badge_panel)
 	board_badge = Label.new()
@@ -212,12 +250,25 @@ func _bar() -> void:
 	board_badge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	board_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	board_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	board_badge.add_theme_font_size_override("font_size", 13)
+	board_badge.add_theme_font_size_override("font_size", 15)
 	board_badge.add_theme_color_override("font_color", Color.WHITE)
 	board_badge_panel.add_child(board_badge)
-	row.add_child(_small("Map", func() -> void: toggle_map()))
-	edit_button = _small("Edit", func() -> void: world.toggle_edit())
+	row.add_child(_top("Map", func() -> void: toggle_map()))
+	edit_button = _top("Edit", func() -> void: world.toggle_edit())
 	row.add_child(edit_button)
+	menu_button = _top("Menu", func() -> void: show_pause(true))
+	row.add_child(menu_button)
+
+func _top(text: String, cb: Callable) -> Button:
+	var b := _small(text, cb)
+	b.custom_minimum_size = Vector2(84, 50)
+	return b
+
+func _dark_plate() -> StyleBoxFlat:
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(0.09, 0.07, 0.06, 0.88)
+	plate.set_corner_radius_all(8)
+	return plate
 
 func _clock() -> void:
 	var panel := Panel.new()
@@ -227,6 +278,7 @@ func _clock() -> void:
 	panel.offset_right = -8
 	panel.offset_bottom = 92
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", _dark_plate())
 	add_child(panel)
 	clock_label = Label.new()
 	clock_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -261,46 +313,32 @@ func _clock() -> void:
 # Leave sits above Level while the shaman is anywhere in the spirit world,
 # however far from the door, and goes straight back to the shop.
 func _leave_button() -> void:
-	leave_button = Button.new()
+	leave_button = _side_button("Leave", 0, func() -> void: world.leave_spirit_world())
 	leave_button.name = "LeaveButton"
-	leave_button.text = "Leave"
-	leave_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	leave_button.offset_left = -132
-	leave_button.offset_top = -10
-	leave_button.offset_right = -16
-	leave_button.offset_bottom = 46
-	leave_button.custom_minimum_size = Vector2(116, 56)
-	leave_button.visible = false
-	leave_button.pressed.connect(func() -> void:
-		world.leave_spirit_world()
-	)
-	add_child(leave_button)
 
-func _level_button() -> void:
-	level_button = Button.new()
-	level_button.text = "Level"
-	level_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	level_button.offset_left = -132
-	level_button.offset_top = 60
-	level_button.offset_right = -16
-	level_button.offset_bottom = 116
-	level_button.custom_minimum_size = Vector2(116, 56)
-	level_button.pressed.connect(func() -> void:
-		var level: int = session.raise_level()
-		toast("Shop level %d." % level)
-	)
-	add_child(level_button)
-	spirit_button = Button.new()
-	spirit_button.text = "Choose spirit"
-	spirit_button.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	spirit_button.offset_left = -172
-	spirit_button.offset_top = 124
-	spirit_button.offset_right = -16
-	spirit_button.offset_bottom = 172
-	spirit_button.visible = false
+# A column down the right edge for the one or two things that matter here:
+# Leave in the spirit world, the light by the switch, a spirit to pick.
+func _side_button(text: String, place: int, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	b.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	b.offset_left = -196
+	b.offset_top = -6 + 74 * place
+	b.offset_right = -16
+	b.offset_bottom = 58 + 74 * place
+	b.custom_minimum_size = Vector2(180, 64)
+	b.add_theme_font_size_override("font_size", 20)
+	b.visible = false
+	b.pressed.connect(cb)
+	add_child(b)
+	return b
+
+func _side_buttons() -> void:
+	light_button = _side_button("Turn light on", 0, func() -> void: world._toggle_light())
+	light_button.name = "LightButton"
+	spirit_button = _side_button("Pick a spirit", 1, open_spirit_picker)
 	spirit_button.modulate = Color(1.0, 0.86, 0.5)
-	spirit_button.pressed.connect(open_spirit_picker)
-	add_child(spirit_button)
 
 func _storage_panel() -> void:
 	storage_panel = Panel.new()
@@ -427,7 +465,7 @@ func refresh_storage() -> void:
 			continue
 		var list: Array = groups[group]
 		var title := "Other" if group == "other" else "%s ingredients" % session.skill_name(str(group))
-		storage_box.add_child(_chest_section(title, list, CHEST_GROUP_COLORS[group], "Take 1 carries a single item to the circle."))
+		storage_box.add_child(_chest_section(title, list, CHEST_GROUP_COLORS[group], "Take 1 is for the ring of stones."))
 		var chips := HFlowContainer.new()
 		chips.add_theme_constant_override("h_separation", 8)
 		chips.add_theme_constant_override("v_separation", 8)
@@ -503,7 +541,7 @@ func _chest_section(title: String, rows: Array, accent: Color, hint: String) -> 
 	line.add_child(name_label)
 	var about := Label.new()
 	about.text = hint
-	about.add_theme_font_size_override("font_size", 13)
+	about.add_theme_font_size_override("font_size", 15)
 	about.add_theme_color_override("font_color", Color(0.62, 0.58, 0.53))
 	about.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(about)
@@ -541,7 +579,7 @@ func _chest_good_card(row: Dictionary) -> Panel:
 	var one := _small("Take 1", _take_one_from_chest.bind(str(row["item"])))
 	one.custom_minimum_size = Vector2(122, 36)
 	one.disabled = session.carried_box != ""
-	one.tooltip_text = "Carry a single one to the summoning circle."
+	one.tooltip_text = "Carry just one, for the ring of stones."
 	box.add_child(one)
 	return card
 
@@ -603,9 +641,9 @@ func _gather_panel() -> void:
 	gather_panel = Panel.new()
 	gather_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	gather_panel.offset_left = 24 + MoveStick.WIDE + 16
-	gather_panel.offset_top = 92
+	gather_panel.offset_top = PANEL_TOP
 	gather_panel.offset_right = -16
-	gather_panel.offset_bottom = -116
+	gather_panel.offset_bottom = PANEL_BOTTOM
 	gather_panel.visible = false
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.11, 0.09, 0.08, 1)
@@ -613,14 +651,14 @@ func _gather_panel() -> void:
 	gather_panel.add_theme_stylebox_override("panel", style)
 	add_child(gather_panel)
 	var title := Label.new()
-	title.text = "Gathering"
+	title.text = "Gather"
 	title.position = Vector2(16, 8)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	gather_panel.add_child(title)
 	var blurb := Label.new()
-	blurb.text = "Send spirits through the otherworld door. They pick what a product needs and carry it back to the shop chest."
+	blurb.text = "Choose what a spirit brings, then press Send. They put it in your shop chest."
 	blurb.position = Vector2(16, 44)
 	blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	blurb.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
@@ -633,6 +671,7 @@ func _gather_panel() -> void:
 	close.offset_bottom = 56
 	gather_panel.add_child(close)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 12
 	scroll.offset_top = 76
@@ -668,7 +707,7 @@ func refresh_gather() -> void:
 	if gather_panel == null or not gather_panel.visible:
 		return
 	var width := get_viewport().get_visible_rect().size.x
-	gather_grid.columns = 2 if width < 1100.0 else 3
+	gather_grid.columns = maxi(1, int((width - MoveStick.WIDE - 80.0) / (GATHER_CARD + 12.0)))
 	var bits: Array = []
 	for w in session.workers:
 		var cfg: Dictionary = w.get("forage", {})
@@ -698,13 +737,8 @@ func _gather_product(w: Dictionary) -> String:
 	var wid := str(w["id"])
 	if str(w.get("role", "")) == "forage":
 		return str(w["forage"]["product"])
-	var products: Array = session.forage_products()
 	var pick := str(gather_pick.get(wid, ""))
-	if pick == "" and products.has("healing_potion"):
-		pick = "healing_potion"
-	elif pick == "" and not products.is_empty():
-		pick = str(products[0])
-	return pick
+	return pick if pick != "" else "wood"
 
 func _gather_keep(w: Dictionary) -> int:
 	if str(w.get("role", "")) == "forage":
@@ -713,32 +747,42 @@ func _gather_keep(w: Dictionary) -> int:
 
 func _gather_needs_text(w: Dictionary) -> String:
 	var product := _gather_product(w)
-	var need: Dictionary = session.product_ingredients(product)
+	var need: Dictionary = session.gather_need(product)
 	var keep := _gather_keep(w)
 	var lines: Array = []
 	for item in need.keys():
 		var spec: Dictionary = session.content["items"].get(str(item), {})
-		lines.append("%s ×%d  —  %s  ·  chest %d/%d" % [str(spec.get("name", item)), int(need[item]), session.plant_for(str(item)), session.chest_count(str(item)), keep * int(need[item])])
+		lines.append("%s: %d of %d in the chest" % [str(spec.get("name", item)), session.chest_count(str(item)), keep * int(need[item])])
 	return "\n".join(lines)
 
-func _gather_card(w: Dictionary) -> Panel:
+const GATHER_CARD := 420.0
+# The spirit whose list of things to bring is open.
+var gather_open := ""
+
+func _open_gather_choices(wid: String) -> void:
+	gather_open = wid
+	gather_sig = ""
+	refresh_gather()
+
+func _gather_name(product: String) -> String:
+	var name := str(session.content["items"].get(product, {}).get("name", product))
+	return name if session.RAW_GATHER.has(product) else "what %s needs" % session.an(name)
+
+func _gather_card(w: Dictionary) -> PanelContainer:
 	var wid := str(w["id"])
 	var out := str(w.get("role", "")) == "forage"
 	var defn: Dictionary = session.spirits[str(w["spirit_id"])]
-	var card := Panel.new()
-	card.custom_minimum_size = Vector2(440, 390)
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(GATHER_CARD, 0)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.2, 0.16, 0.12, 1) if out else Color(0.16, 0.13, 0.11, 1)
 	style.border_color = Color(0.55, 0.78, 0.45) if out else Color(0.42, 0.34, 0.26)
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(8)
+	style.set_content_margin_all(12)
 	card.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 12
-	box.offset_top = 10
-	box.offset_right = -12
-	box.offset_bottom = -10
 	box.add_theme_constant_override("separation", 6)
 	card.add_child(box)
 	var name_label := Label.new()
@@ -753,26 +797,38 @@ func _gather_card(w: Dictionary) -> Panel:
 	status.text = session.forage_status(w)
 	box.add_child(status)
 	gather_status[wid] = status
-	box.add_child(_caption("Gather for"))
-	var picks := GridContainer.new()
-	picks.columns = 3
-	picks.add_theme_constant_override("h_separation", 6)
-	picks.add_theme_constant_override("v_separation", 6)
-	box.add_child(picks)
 	var current := _gather_product(w)
-	for product in session.forage_products():
-		var pid := str(product)
-		var label := str(session.content["items"][pid]["name"])
-		var b := _small(label, _pick_gather.bind(wid, pid))
-		b.custom_minimum_size = Vector2(128, 40)
-		b.toggle_mode = true
-		b.set_pressed_no_signal(pid == current)
-		b.modulate = Color(1.0, 0.94, 0.7) if pid == current else Color(0.86, 0.82, 0.76)
-		b.tooltip_text = label
-		b.disabled = bool(w["suspended"])
-		picks.add_child(b)
+	var choosing := gather_open == wid
+	var bring := HBoxContainer.new()
+	bring.add_theme_constant_override("separation", 10)
+	var what := _line("Bring: " + _gather_name(current))
+	what.add_theme_font_size_override("font_size", 18)
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bring.add_child(what)
+	var change := _small("Keep it" if choosing else "Change", _open_gather_choices.bind("" if choosing else wid))
+	change.disabled = bool(w["suspended"])
+	bring.add_child(change)
+	box.add_child(bring)
+	if choosing:
+		var picks: HFlowContainer = null
+		var last_raw := false
+		for product in session.gather_choices():
+			var pid := str(product)
+			var raw: bool = session.RAW_GATHER.has(pid)
+			if picks == null or raw != last_raw:
+				box.add_child(_caption("One thing" if raw else "Everything needed to make"))
+				picks = HFlowContainer.new()
+				picks.add_theme_constant_override("h_separation", 6)
+				picks.add_theme_constant_override("v_separation", 6)
+				box.add_child(picks)
+				last_raw = raw
+			var b := _small(str(session.content["items"][pid]["name"]), _pick_gather.bind(wid, pid))
+			b.custom_minimum_size = Vector2(0, 46)
+			b.toggle_mode = true
+			b.set_pressed_no_signal(pid == current)
+			picks.add_child(b)
 	var needs := Label.new()
-	needs.add_theme_font_size_override("font_size", 13)
+	needs.add_theme_font_size_override("font_size", 15)
 	needs.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
 	needs.text = _gather_needs_text(w)
 	box.add_child(needs)
@@ -780,14 +836,10 @@ func _gather_card(w: Dictionary) -> Panel:
 	var keep_row := HBoxContainer.new()
 	keep_row.add_theme_constant_override("separation", 8)
 	var keep_label := Label.new()
-	keep_label.text = "Keep in chest, each"
+	keep_label.text = "Stop when the chest has"
 	keep_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
 	keep_row.add_child(keep_label)
-	var keep := SpinBox.new()
-	keep.min_value = 1
-	keep.max_value = 48
-	keep.value = _gather_keep(w)
-	keep.custom_minimum_size = Vector2(96, 36)
+	var keep := Stepper.new(1, 48, _gather_keep(w))
 	keep.value_changed.connect(_set_gather_keep.bind(wid))
 	keep_row.add_child(keep)
 	box.add_child(keep_row)
@@ -796,15 +848,15 @@ func _gather_card(w: Dictionary) -> Panel:
 	box.add_child(spacer)
 	var act: Button
 	if bool(w["suspended"]):
-		act = _small("Away on an expedition", func() -> void: pass)
+		act = _small("Away fighting with you", func() -> void: pass)
 		act.disabled = true
 	elif out and bool(w["forage"].get("recall", false)):
-		act = _small("Heading home…", func() -> void: pass)
+		act = _small("On the way home", func() -> void: pass)
 		act.disabled = true
 	elif out:
 		act = _small("Call back", _recall_gatherer.bind(wid))
 	else:
-		act = _small("Send through the door", _send_gatherer.bind(wid))
+		act = _small("Send", _send_gatherer.bind(wid))
 		act.modulate = Color(0.75, 1.0, 0.7)
 	act.custom_minimum_size = Vector2(0, 46)
 	box.add_child(act)
@@ -815,9 +867,10 @@ func _pick_gather(wid: String, product: String) -> void:
 	if w.is_empty():
 		return
 	gather_pick[wid] = product
+	gather_open = ""
 	if str(w.get("role", "")) == "forage":
 		session.send_forager(wid, product, _gather_keep(w))
-		toast("%s now gathers for %s." % [w["name"], session.content["items"][product]["name"]])
+		toast("%s will bring %s now." % [w["name"], session.gather_text(product)])
 	gather_sig = ""
 	refresh_gather()
 
@@ -833,7 +886,7 @@ func _send_gatherer(wid: String) -> void:
 		return
 	var res: Dictionary = session.send_forager(wid, _gather_product(w), _gather_keep(w))
 	if bool(res.get("ok", false)):
-		toast("%s heads for the otherworld door." % w["name"])
+		toast("%s is on the way." % w["name"])
 	else:
 		toast(str(res.get("error", "Could not send that spirit.")))
 	gather_sig = ""
@@ -850,9 +903,9 @@ func _stove_panel() -> void:
 	stove_panel = Panel.new()
 	stove_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	stove_panel.offset_left = 24 + MoveStick.WIDE + 16
-	stove_panel.offset_top = 92
+	stove_panel.offset_top = PANEL_TOP
 	stove_panel.offset_right = -16
-	stove_panel.offset_bottom = -116
+	stove_panel.offset_bottom = PANEL_BOTTOM
 	stove_panel.visible = false
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.11, 0.09, 0.08, 1)
@@ -860,6 +913,7 @@ func _stove_panel() -> void:
 	stove_panel.add_theme_stylebox_override("panel", style)
 	add_child(stove_panel)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 16
 	scroll.offset_top = 10
@@ -917,6 +971,7 @@ func refresh_stove() -> void:
 		stove_sig = sig
 		_build_stove_panel(stove, cook)
 	stove_status.text = _stove_status_text(stove, cook)
+	_refresh_hand_row(stove_make, str(stove["stove"]["recipe"]))
 	for wid in stove_rows.keys():
 		var w: Dictionary = session.get_worker(str(wid))
 		if not w.is_empty():
@@ -924,25 +979,17 @@ func refresh_stove() -> void:
 
 func _stove_status_text(stove: Dictionary, cook: Dictionary) -> String:
 	var product := str(stove["stove"]["recipe"])
-	var name := str(session.content["items"].get(product, {}).get("name", product))
+	var name := _item_name(product)
 	var lines: Array = []
-	if cook.is_empty():
-		lines.append("No cook yet. Assign a spirit below.")
+	if not cook.is_empty():
+		lines.append("%s: %s" % [cook["name"], session.forage_status(cook)])
+	var ready: int = session.pack_box_count(product)
+	if ready > 0:
+		lines.append("%d %s waiting in boxes by the kitchen door." % [ready, name])
+	elif session.cook_stock(product) > 0:
+		lines.append("%d %s in the chest." % [session.cook_stock(product), name])
 	else:
-		lines.append("%s  ·  %s" % [cook["name"], session.forage_status(cook)])
-	lines.append("%s stored: %d of %d (%d boxed by the kitchen door)   ·   ingredients in the chest for %d more   ·   made here: %d" % [name, session.cook_stock(product), int(stove["stove"].get("keep", session.COOK_KEEP)), session.pack_box_count(product), session._chest_batches(product), int(stove["stove"].get("made", 0))])
-	var prep: Dictionary = session.prep_table()
-	if not prep.is_empty():
-		var bag: Dictionary = session.ledger.locations.get(session.prep_loc(prep), {})
-		var parts: Array = []
-		for item in bag.keys():
-			parts.append("%d %s" % [int(bag[item]), str(session.content["items"].get(str(item), {}).get("name", item))])
-		parts.sort()
-		lines.append("Prep counter: " + (", ".join(parts) if not parts.is_empty() else "empty"))
-		if not session._hauler_present():
-			lines.append("No hauler yet, so the cook fetches ingredients from the chest. Give a spirit the Hauler job to keep the prep counter filled.")
-	if not session.shelf_takes(product):
-		lines.append("No shelf holds %s yet. Stock a board with them once and the restocker keeps it full." % name)
+		lines.append("No %s made yet." % name)
 	return "\n".join(lines)
 
 func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:
@@ -952,7 +999,7 @@ func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:
 	stove_rows.clear()
 	var head := HBoxContainer.new()
 	var title := Label.new()
-	title.text = "%s  ·  Kitchen" % str(stove.get("name", "Stove"))
+	title.text = "Kitchen"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
@@ -961,18 +1008,14 @@ func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:
 	close.custom_minimum_size = Vector2(92, 44)
 	head.add_child(close)
 	stove_box.add_child(head)
-	var blurb := _caption("The hauler sets ingredients on the prep counter. The cook takes whatever it can cook from there, cooks it here, and stacks the results in boxes by the kitchen door for the restocker.")
-	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	blurb.custom_minimum_size = Vector2(600, 0)
-	stove_box.add_child(blurb)
 	stove_status = Label.new()
 	stove_status.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
 	stove_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stove_status.custom_minimum_size = Vector2(600, 0)
 	stove_box.add_child(stove_status)
-	stove_box.add_child(_caption("Recipe"))
+	stove_box.add_child(_caption("What to cook"))
 	var grid := GridContainer.new()
-	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1400.0 else (2 if get_viewport().get_visible_rect().size.x >= 900.0 else 1)
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	stove_box.add_child(grid)
@@ -996,14 +1039,10 @@ func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:
 	var keep_row := HBoxContainer.new()
 	keep_row.add_theme_constant_override("separation", 8)
 	var keep_label := Label.new()
-	keep_label.text = "Cook until the chest holds"
+	keep_label.text = "A cook stops when there are"
 	keep_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
 	keep_row.add_child(keep_label)
-	var keep := SpinBox.new()
-	keep.min_value = 1
-	keep.max_value = 96
-	keep.value = int(stove["stove"].get("keep", session.COOK_KEEP))
-	keep.custom_minimum_size = Vector2(100, 36)
+	var keep := Stepper.new(1, 96, int(stove["stove"].get("keep", session.COOK_KEEP)))
 	keep.value_changed.connect(func(v: float) -> void:
 		var st: Dictionary = session.get_piece(stove_id)
 		if not st.is_empty():
@@ -1011,7 +1050,8 @@ func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:
 	)
 	keep_row.add_child(keep)
 	stove_box.add_child(keep_row)
-	stove_box.add_child(_caption("Cook"))
+	stove_make = _hand_row(stove_box)
+	stove_box.add_child(_caption("Or let a spirit cook. It takes what it needs from the chest and leaves full boxes by the kitchen door."))
 	if session.workers.is_empty():
 		stove_box.add_child(_line("No spirits yet."))
 	for w in session.workers:
@@ -1066,20 +1106,54 @@ func _dismiss_stove_cook(wid: String) -> void:
 	gather_sig = ""
 	refresh_stove()
 
+# "Make 1 yourself", under the recipes in the kitchen and the workshop.
+func _hand_row(into: VBoxContainer) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	into.add_child(row)
+	var note := _plain("")
+	var b := _work_button("Make 1 yourself", func() -> void: _make_by_hand(into), true)
+	b.custom_minimum_size = Vector2(250, 56)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	row.add_child(b)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(note)
+	return {"button": b, "note": note}
+
+func _refresh_hand_row(row: Dictionary, product: String) -> void:
+	if row.is_empty() or not is_instance_valid(row["button"]):
+		return
+	var batches: int = session.can_make(product)
+	(row["button"] as Button).text = "Make 1 %s yourself" % _item_name(product)
+	(row["button"] as Button).disabled = batches <= 0 or session.view_area != "shop"
+	var note := "The chest has enough for %d." % batches
+	if session.view_area != "shop":
+		note = "Go back to your shop first."
+	elif batches <= 0:
+		note = "Put %s in the chest first." % session.makings_text(product)
+	(row["note"] as Label).text = note
+
+func _make_by_hand(from: VBoxContainer) -> void:
+	var piece: Dictionary = session.get_piece(stove_id if from == stove_box else craft_id)
+	if piece.is_empty():
+		return
+	var product := str(piece["stove"]["recipe"]) if piece.has("stove") else str(piece["craft"]["recipe"])
+	var res: Dictionary = session.make_by_hand(product)
+	toast(str(res["text"]) if bool(res["ok"]) else str(res["error"]))
+
 func _craft_panel() -> void:
 	craft_panel = Panel.new()
 	craft_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	craft_panel.offset_left = 24 + MoveStick.WIDE + 16
-	craft_panel.offset_top = 92
+	craft_panel.offset_top = PANEL_TOP
 	craft_panel.offset_right = -16
-	craft_panel.offset_bottom = -116
+	craft_panel.offset_bottom = PANEL_BOTTOM
 	craft_panel.visible = false
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.12, 0.09, 0.07, 1)
-	style.set_corner_radius_all(8)
-	craft_panel.add_theme_stylebox_override("panel", style)
+	_dark_panel(craft_panel)
 	add_child(craft_panel)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 16
 	scroll.offset_top = 10
@@ -1138,6 +1212,7 @@ func refresh_craft() -> void:
 		craft_sig = sig
 		_build_craft_panel(table, maker)
 	craft_status.text = _craft_status_text(table, maker)
+	_refresh_hand_row(craft_make, str(table["craft"]["recipe"]))
 	for wid in craft_rows.keys():
 		var who: Dictionary = session.get_worker(str(wid))
 		if not who.is_empty():
@@ -1145,25 +1220,17 @@ func refresh_craft() -> void:
 
 func _craft_status_text(table: Dictionary, maker: Dictionary) -> String:
 	var product := str(table["craft"]["recipe"])
-	var name := str(session.content["items"].get(product, {}).get("name", product))
+	var name := _item_name(product)
 	var lines: Array = []
-	if maker.is_empty():
-		lines.append("No one at the table yet. Assign a spirit below.")
+	if not maker.is_empty():
+		lines.append("%s: %s" % [maker["name"], session.forage_status(maker)])
+	var ready: int = session.craft_pack_box_count(product)
+	if ready > 0:
+		lines.append("%d %s waiting in boxes by the workshop door." % [ready, name])
+	elif session.craft_stock(product) > 0:
+		lines.append("%d %s in the chest." % [session.craft_stock(product), name])
 	else:
-		lines.append("%s  ·  %s" % [maker["name"], session.forage_status(maker)])
-	lines.append("%s stored: %d of %d (%d boxed by the craft door)   ·   ingredients in the chest for %d more   ·   made here: %d" % [name, session.craft_stock(product), int(table["craft"].get("keep", session.COOK_KEEP)), session.craft_pack_box_count(product), session._chest_batches(product), int(table["craft"].get("made", 0))])
-	var bench: Dictionary = session.craft_bench()
-	if not bench.is_empty():
-		var bag: Dictionary = session.ledger.locations.get(session.bench_loc(bench), {})
-		var parts: Array = []
-		for item in bag.keys():
-			parts.append("%d %s" % [int(bag[item]), str(session.content["items"].get(str(item), {}).get("name", item))])
-		parts.sort()
-		lines.append("Bench: " + (", ".join(parts) if not parts.is_empty() else "empty"))
-		if not session._hauler_present():
-			lines.append("No hauler yet, so the maker fetches ingredients from the chest. Give a spirit the Hauler job to keep the bench filled.")
-	if not session.shelf_takes(product):
-		lines.append("No shelf holds %s yet. Stock a board with them once and the restocker keeps it full." % name)
+		lines.append("No %s made yet." % name)
 	return "\n".join(lines)
 
 func _build_craft_panel(table: Dictionary, maker: Dictionary) -> void:
@@ -1173,7 +1240,7 @@ func _build_craft_panel(table: Dictionary, maker: Dictionary) -> void:
 	craft_rows.clear()
 	var head := HBoxContainer.new()
 	var title := Label.new()
-	title.text = "%s  ·  Workshop" % str(table.get("name", "Crafting table"))
+	title.text = "Workshop"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
@@ -1182,18 +1249,14 @@ func _build_craft_panel(table: Dictionary, maker: Dictionary) -> void:
 	close.custom_minimum_size = Vector2(92, 44)
 	head.add_child(close)
 	craft_box.add_child(head)
-	var blurb := _caption("The hauler sets ingredients on the bench. The assigned spirit takes them, works them at this table, and stacks the results in boxes by the craft door for the restocker.")
-	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	blurb.custom_minimum_size = Vector2(600, 0)
-	craft_box.add_child(blurb)
 	craft_status = Label.new()
 	craft_status.add_theme_color_override("font_color", Color(0.78, 0.7, 0.48))
 	craft_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	craft_status.custom_minimum_size = Vector2(600, 0)
 	craft_box.add_child(craft_status)
-	craft_box.add_child(_caption("Recipe"))
+	craft_box.add_child(_caption("What to make"))
 	var grid := GridContainer.new()
-	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1400.0 else (2 if get_viewport().get_visible_rect().size.x >= 900.0 else 1)
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	craft_box.add_child(grid)
@@ -1217,14 +1280,10 @@ func _build_craft_panel(table: Dictionary, maker: Dictionary) -> void:
 	var keep_row := HBoxContainer.new()
 	keep_row.add_theme_constant_override("separation", 8)
 	var keep_label := Label.new()
-	keep_label.text = "Make until the chest holds"
+	keep_label.text = "A maker stops when there are"
 	keep_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
 	keep_row.add_child(keep_label)
-	var keep := SpinBox.new()
-	keep.min_value = 1
-	keep.max_value = 96
-	keep.value = int(table["craft"].get("keep", session.COOK_KEEP))
-	keep.custom_minimum_size = Vector2(100, 36)
+	var keep := Stepper.new(1, 96, int(table["craft"].get("keep", session.COOK_KEEP)))
 	keep.value_changed.connect(func(v: float) -> void:
 		var st: Dictionary = session.get_piece(craft_id)
 		if not st.is_empty():
@@ -1232,7 +1291,8 @@ func _build_craft_panel(table: Dictionary, maker: Dictionary) -> void:
 	)
 	keep_row.add_child(keep)
 	craft_box.add_child(keep_row)
-	craft_box.add_child(_caption("At the table"))
+	craft_make = _hand_row(craft_box)
+	craft_box.add_child(_caption("Or let a spirit make them. It takes what it needs from the chest and leaves full boxes by the workshop door."))
 	if session.workers.is_empty():
 		craft_box.add_child(_line("No spirits yet."))
 	for w in session.workers:
@@ -1291,9 +1351,9 @@ func _farm_panel() -> void:
 	farm_panel = Panel.new()
 	farm_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	farm_panel.offset_left = 24 + MoveStick.WIDE + 16
-	farm_panel.offset_top = 92
+	farm_panel.offset_top = PANEL_TOP
 	farm_panel.offset_right = -16
-	farm_panel.offset_bottom = -116
+	farm_panel.offset_bottom = PANEL_BOTTOM
 	farm_panel.visible = false
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.11, 0.09, 0.08, 1)
@@ -1301,6 +1361,7 @@ func _farm_panel() -> void:
 	farm_panel.add_theme_stylebox_override("panel", style)
 	add_child(farm_panel)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 16
 	scroll.offset_top = 10
@@ -1434,7 +1495,7 @@ func _build_plot_panel(plot: Dictionary) -> void:
 	farm_box.add_child(farm_status)
 	farm_box.add_child(_caption("Crop"))
 	var grid := GridContainer.new()
-	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1400.0 else (2 if get_viewport().get_visible_rect().size.x >= 900.0 else 1)
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	farm_box.add_child(grid)
@@ -1444,7 +1505,7 @@ func _build_plot_panel(plot: Dictionary) -> void:
 		if not session.crop_unlocked(cid) and cid != current and session.seed_count(cid) <= 0:
 			continue
 		var spec: Dictionary = session.crop_spec(cid)
-		var text := "%s  ·  %d in the tin\n%d a harvest  ·  ripe in %s" % [str(spec["name"]), session.seed_count(cid), int(bed["slots"]) * int(spec.get("yield", 1)), _days_text(session.crop_days(cid))]
+		var text := "%s  ·  you have %d seeds\n%d a harvest  ·  ripe in %s" % [str(spec["name"]), session.seed_count(cid), int(bed["slots"]) * int(spec.get("yield", 1)), _days_text(session.crop_days(cid))]
 		var b := _small(text, _pick_plot_crop.bind(cid))
 		b.custom_minimum_size = Vector2(270, 64)
 		b.toggle_mode = true
@@ -1469,7 +1530,7 @@ func _build_plot_panel(plot: Dictionary) -> void:
 	farm_box.add_child(acts)
 	if stage == "empty" and session.is_crop(current) and session.seed_count(current) < need:
 		var short := _wrap(Label.new())
-		short.text = "Not enough %s seeds. Buy a packet on the Seeds tab of the shop." % session.crop_spec(current)["name"]
+		short.text = "Not enough %s seeds. Buy more in Order, under Seeds." % session.crop_spec(current)["name"]
 		short.add_theme_color_override("font_color", Color(0.95, 0.62, 0.45))
 		farm_box.add_child(short)
 	farm_box.add_child(_caption("Farmer"))
@@ -1507,7 +1568,7 @@ func _plot_action(what: String) -> void:
 		"plant":
 			res = session.plant_plot(farm_id)
 			if bool(res.get("ok", false)):
-				toast("Planted %d seeds from the seed tin." % int(res.get("used", 0)))
+				toast("Planted %d seeds." % int(res.get("used", 0)))
 		"tend":
 			res = session.tend_plot(farm_id)
 			if bool(res.get("ok", false)):
@@ -1607,96 +1668,99 @@ func _spread_fertilizer() -> void:
 func _spirit_picker() -> void:
 	spirit_picker = Panel.new()
 	spirit_picker.set_anchors_preset(Control.PRESET_FULL_RECT)
-	spirit_picker.offset_left = 24 + MoveStick.WIDE + 16
-	spirit_picker.offset_top = 92
-	spirit_picker.offset_right = -16
-	spirit_picker.offset_bottom = -116
+	spirit_picker.offset_left = 24
+	spirit_picker.offset_top = 12
+	spirit_picker.offset_right = -24
+	spirit_picker.offset_bottom = PANEL_BOTTOM
 	spirit_picker.visible = false
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.11, 0.09, 0.08, 1)
-	panel_style.set_corner_radius_all(8)
-	spirit_picker.add_theme_stylebox_override("panel", panel_style)
+	_dark_panel(spirit_picker)
 	add_child(spirit_picker)
 	spirit_title = Label.new()
-	spirit_title.position = Vector2(16, 8)
+	spirit_title.position = Vector2(20, 10)
 	spirit_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	spirit_title.add_theme_font_size_override("font_size", 22)
-	spirit_title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
+	spirit_title.add_theme_font_size_override("font_size", 28)
+	spirit_title.add_theme_color_override("font_color", GOLD)
 	spirit_picker.add_child(spirit_title)
 	spirit_blurb = Label.new()
-	spirit_blurb.position = Vector2(16, 44)
+	spirit_blurb.position = Vector2(20, 50)
 	spirit_blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	spirit_blurb.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	spirit_blurb.add_theme_font_size_override("font_size", 18)
+	spirit_blurb.add_theme_color_override("font_color", CREAM)
 	spirit_picker.add_child(spirit_blurb)
 	var later := _small("Later", close_spirit_picker)
 	later.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	later.offset_left = -108
-	later.offset_top = 12
-	later.offset_right = -16
-	later.offset_bottom = 56
+	later.offset_left = -156
+	later.offset_top = 14
+	later.offset_right = -20
+	later.offset_bottom = 70
 	spirit_picker.add_child(later)
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_left = 12
-	scroll.offset_top = 76
-	scroll.offset_right = -12
-	scroll.offset_bottom = -12
+	scroll.offset_left = 20
+	scroll.offset_top = 88
+	scroll.offset_right = -8
+	scroll.offset_bottom = -10
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	spirit_picker.add_child(scroll)
-	spirit_grid = GridContainer.new()
-	spirit_grid.columns = 4
+	spirit_grid = HFlowContainer.new()
+	spirit_grid.alignment = FlowContainer.ALIGNMENT_CENTER
 	spirit_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spirit_grid.add_theme_constant_override("h_separation", 12)
-	spirit_grid.add_theme_constant_override("v_separation", 10)
+	spirit_grid.add_theme_constant_override("h_separation", 14)
+	spirit_grid.add_theme_constant_override("v_separation", 14)
 	scroll.add_child(spirit_grid)
 
 func open_spirit_picker() -> void:
 	if session.grants_pending <= 0:
 		return
-	catalog.visible = false
+	close_menus()
 	close_shelf_numbers()
 	spirit_sig = ""
 	spirit_picker.visible = true
+	spirit_picker.move_to_front()
 	_refresh_spirit_picker()
 
 func close_spirit_picker() -> void:
 	spirit_later_level = int(session.shop_level)
 	spirit_picker.visible = false
 
+# It waits for the day summary to be read, and never opens over a menu, a
+# fight or an edit.
+func _picker_waits() -> bool:
+	return report_panel.visible or ending_panel.visible or menu_open() or world.paused or world.edit_mode or not session.combat.is_empty()
+
 func _refresh_spirit_picker() -> void:
 	if spirit_picker == null:
 		return
 	var pending := int(session.grants_pending)
-	if pending > 0 and not spirit_picker.visible and int(session.shop_level) != spirit_later_level:
+	if pending > 0 and not spirit_picker.visible and int(session.shop_level) != spirit_later_level and not _picker_waits():
 		open_spirit_picker()
 		return
-	spirit_button.visible = pending > 0 and not spirit_picker.visible
+	spirit_button.visible = pending > 0 and not spirit_picker.visible and session.combat.is_empty() and not world.edit_mode
 	if spirit_button.visible:
-		spirit_button.text = "Choose spirit" if pending == 1 else "Choose spirits (%d)" % pending
+		spirit_button.text = "Pick a spirit" if pending == 1 else "Pick %d spirits" % pending
 	if not spirit_picker.visible:
 		return
 	if pending <= 0:
 		spirit_picker.visible = false
 		return
-	var width := get_viewport().get_visible_rect().size.x
-	spirit_grid.columns = 2 if width < 900.0 else 4
 	var sig := "%d:%d:%d" % [pending, session.owned.size(), int(session.shop_level)]
 	if sig == spirit_sig:
 		return
 	spirit_sig = sig
-	spirit_title.text = "Shop level %d. Choose a spirit to join you." % int(session.shop_level)
+	spirit_title.text = "Shop level %d. Pick a spirit to join you." % int(session.shop_level)
 	if session.owned.size() == 1:
-		spirit_blurb.text = "Your second spirit works in the shop and restocks the displays from boxes."
+		spirit_blurb.text = "This one will carry boxes to the shelves for you."
 	else:
-		spirit_blurb.text = "New spirits join you in the spirit world. You can change their job in the Ledger."
+		spirit_blurb.text = "They help at the counter first. You can change their job in Spirits."
 	if pending > 1:
-		spirit_blurb.text += "  %d choices waiting." % pending
+		spirit_blurb.text += " You can pick %d." % pending
 	for child in spirit_grid.get_children():
 		spirit_grid.remove_child(child)
 		child.queue_free()
 	for id in session.spirits.keys():
 		if session.owned.has(id):
 			continue
-		spirit_grid.add_child(_spirit_card(str(id)))
+		spirit_grid.add_child(SpiritCard.build(session, str(id), "Choose", _pick_spirit.bind(str(id))))
 
 func best_skills_text(levels: Dictionary, count: int) -> String:
 	var keys: Array = levels.keys()
@@ -1710,9 +1774,9 @@ func _profile_panel() -> void:
 	profile_panel = Panel.new()
 	profile_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	profile_panel.offset_left = 24 + MoveStick.WIDE + 16
-	profile_panel.offset_top = 92
+	profile_panel.offset_top = PANEL_TOP
 	profile_panel.offset_right = -16
-	profile_panel.offset_bottom = -116
+	profile_panel.offset_bottom = PANEL_BOTTOM
 	profile_panel.visible = false
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.1, 0.09, 0.1, 1)
@@ -1720,6 +1784,7 @@ func _profile_panel() -> void:
 	profile_panel.add_theme_stylebox_override("panel", style)
 	add_child(profile_panel)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 16
 	scroll.offset_top = 10
@@ -1899,7 +1964,7 @@ func _build_profiles() -> void:
 	profile_live["total"] = total
 	profile_box.add_child(name_row)
 	var summary := Label.new()
-	summary.text = str(spec.get("summary", ""))
+	summary.text = "%s\nIn a fight: %s" % [str(spec.get("shop", "")), str(spec.get("summary", ""))]
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.custom_minimum_size = Vector2(600, 0)
 	summary.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
@@ -1929,13 +1994,16 @@ func _build_profiles() -> void:
 	profile_box.add_child(job_row)
 	if job_menu_open:
 		var grid := GridContainer.new()
-		grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+		grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1400.0 else (2 if get_viewport().get_visible_rect().size.x >= 900.0 else 1)
 		grid.add_theme_constant_override("h_separation", 8)
 		grid.add_theme_constant_override("v_separation", 8)
 		var current: String = session.job_of(w)
 		var staffed := job_counts()
 		for choice in session.job_choices(w):
 			var jid := str(choice["id"])
+			# Sawmills and forges went away with building, and so did their work.
+			if not session.job_has_work(jid) and jid != current:
+				continue
 			var hint := str(choice["hint"]) if bool(choice["ok"]) else str(choice["why"])
 			var b := _small("%s\n%s\n%s" % [str(choice["name"]), hint, job_count_text(jid, int(staffed.get(jid, 0)))], _pick_job.bind(jid))
 			b.name = "Job_" + jid
@@ -1966,7 +2034,7 @@ func _build_profiles() -> void:
 		var blurb := Label.new()
 		blurb.text = str(row["blurb"])
 		blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		blurb.add_theme_font_size_override("font_size", 13)
+		blurb.add_theme_font_size_override("font_size", 15)
 		blurb.add_theme_color_override("font_color", Color(0.7, 0.66, 0.6))
 		left.add_child(blurb)
 		grid.add_child(left)
@@ -1992,7 +2060,7 @@ func _build_profiles() -> void:
 		bar.add_theme_stylebox_override("background", back)
 		mid.add_child(bar)
 		var xp := Label.new()
-		xp.add_theme_font_size_override("font_size", 13)
+		xp.add_theme_font_size_override("font_size", 15)
 		xp.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
 		mid.add_child(xp)
 		grid.add_child(mid)
@@ -2001,7 +2069,7 @@ func _build_profiles() -> void:
 		speed.custom_minimum_size = Vector2(110, 0)
 		grid.add_child(speed)
 		profile_live[str(row["id"])] = {"level": level, "bar": bar, "xp": xp, "speed": speed}
-	var note := _caption("Every spirit has the same ten skills, each from 1 to 99. The work skills speed that job. Charisma raises commission pay, Speed shortens the walk and the task, Health and Strength grow in battle, and Strength also helps a spirit carry more. Press and hold any spirit in the world to open its profile.")
+	var note := _caption("Skills go up by doing the work, from 1 to 99, and make that work faster. Health and Strength go up in fights. Press and hold a spirit in the shop to open this page.")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size = Vector2(600, 0)
 	profile_box.add_child(note)
@@ -2020,52 +2088,6 @@ func spirit_perks(spirit_id: String) -> String:
 		elif PERK_WORDS.has(str(key)):
 			bits.append("%s +%d%%" % [PERK_WORDS[str(key)], int(round(value * 100.0))])
 	return ", ".join(bits)
-
-func _spirit_card(spirit_id: String) -> Panel:
-	var spec: Dictionary = session.spirits[spirit_id]
-	var card := _order_card()
-	card.custom_minimum_size = Vector2(212, 252)
-	var box := VBoxContainer.new()
-	box.position = Vector2(10, 8)
-	box.custom_minimum_size = Vector2(192, 236)
-	box.size = Vector2(192, 236)
-	box.add_theme_constant_override("separation", 4)
-	card.add_child(box)
-	var name_label := Label.new()
-	name_label.text = str(spec.get("name", spirit_id))
-	name_label.add_theme_font_size_override("font_size", 19)
-	name_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
-	box.add_child(name_label)
-	var kind := Label.new()
-	kind.text = "%s  ·  %s" % [str(spec.get("element", "")).capitalize(), str(spec.get("role", "")).capitalize()]
-	kind.add_theme_font_size_override("font_size", 13)
-	kind.add_theme_color_override("font_color", _element_color(str(spec.get("element", ""))))
-	box.add_child(kind)
-	var summary := Label.new()
-	summary.text = str(spec.get("summary", ""))
-	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	summary.custom_minimum_size = Vector2(192, 0)
-	summary.max_lines_visible = 4
-	summary.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	summary.add_theme_font_size_override("font_size", 13)
-	summary.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
-	box.add_child(summary)
-	var perks := Label.new()
-	perks.text = spirit_perks(spirit_id)
-	perks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	perks.custom_minimum_size = Vector2(192, 0)
-	perks.add_theme_font_size_override("font_size", 13)
-	perks.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
-	box.add_child(perks)
-	var best := Label.new()
-	best.text = best_skills_text(session.start_levels(spirit_id), 2)
-	best.add_theme_font_size_override("font_size", 13)
-	best.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55))
-	box.add_child(best)
-	var choose := _small("Choose", _pick_spirit.bind(spirit_id))
-	choose.custom_minimum_size = Vector2(192, 40)
-	box.add_child(choose)
-	return card
 
 func _element_color(element: String) -> Color:
 	match element:
@@ -2103,6 +2125,8 @@ func _shelf_numbers() -> void:
 	shelf_info.add_theme_stylebox_override("panel", style)
 	add_child(shelf_info)
 
+const SHELF_LEAVE := 5.2
+
 func open_shelf_numbers(piece_id: String) -> void:
 	shelf_number_id = piece_id
 	shelf_number_sig = ""
@@ -2126,6 +2150,10 @@ func _layout_shelf_numbers() -> void:
 		return
 	var piece: Dictionary = session.get_piece(shelf_number_id)
 	if piece.is_empty() or not piece.has("display") or str(piece.get("area", "")) != str(session.view_area):
+		close_shelf_numbers()
+		return
+	# Walking off puts the numbers away.
+	if world.player != null and world.player.global_position.distance_to(piece["pos"]) > SHELF_LEAVE:
 		close_shelf_numbers()
 		return
 	session._ensure_boards(piece)
@@ -2165,13 +2193,15 @@ func _layout_shelf_numbers() -> void:
 		return
 	placed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["y"]) < float(b["y"]))
 	var view: Vector2 = get_viewport().get_visible_rect().size
-	var gap := 60.0
-	var x := clampf(sum_x / placed.size() - 26.0, 8.0, view.x - 170.0)
+	# With empty hands each number has a line above it saying what is there.
+	var gap := 66.0 if carrying else 92.0
+	# Never over the stick, the goal card or the buttons at the right.
+	var x := clampf(sum_x / placed.size() - 26.0, 24.0 + MoveStick.WIDE + 74.0, view.x - 400.0)
 	var mid := 0.0
 	for entry in placed:
 		mid += float(entry["y"])
 	mid /= placed.size()
-	var top := clampf(mid - gap * (placed.size() - 1) * 0.5 - 26.0, 8.0, maxf(8.0, view.y - gap * placed.size() - 8.0))
+	var top := clampf(mid - gap * (placed.size() - 1) * 0.5 - 26.0, 150.0, maxf(150.0, view.y - gap * placed.size() - 8.0))
 	for k in placed.size():
 		var row: Dictionary = placed[k]["row"]
 		var i := int(row["board"])
@@ -2182,13 +2212,13 @@ func _layout_shelf_numbers() -> void:
 		var show_back := not carrying and i < boards.size() and int(boards[i].get("qty", 0)) > 0
 		back.visible = show_back
 		if show_back:
-			back.position = number.position + Vector2(60, 0)
+			back.position = number.position + Vector2(66, 0)
 		var note: Label = row["note"]
 		note.visible = note.text != ""
 		if carrying:
-			note.position = number.position + Vector2(60, 9)
+			note.position = number.position + Vector2(66, 12)
 		else:
-			note.position = number.position + Vector2(0, -28)
+			note.position = number.position + Vector2(0, -34)
 		if i == shelf_info_board:
 			number.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 			_layout_shelf_info(number.position + Vector2(0, 26))
@@ -2202,7 +2232,7 @@ func _build_shelf_rows(boards: Array, carrying: bool, box_item: String = "") -> 
 	for i in boards.size():
 		var number := Button.new()
 		number.text = str(i + 1)
-		number.custom_minimum_size = Vector2(52, 52)
+		number.custom_minimum_size = Vector2(56, 56)
 		number.add_theme_font_size_override("font_size", 22)
 		number.pressed.connect(_press_shelf_number.bind(i))
 		shelf_numbers.add_child(number)
@@ -2240,19 +2270,22 @@ func _build_shelf_rows(boards: Array, carrying: bool, box_item: String = "") -> 
 				open.set_border_width_all(2)
 				open.set_corner_radius_all(6)
 				number.add_theme_stylebox_override(state, open)
+			note.text = "Put it here"
+			note.add_theme_color_override("font_color", Color(0.8, 1.0, 0.76))
+			note_box.bg_color = Color(0.1, 0.2, 0.11, 0.9)
 		elif not carrying:
 			var listed := str(boards[i].get("item", ""))
 			var qty := int(boards[i].get("qty", 0))
 			if listed != "" and qty > 0:
 				var name := str(session.content["items"].get(session._base(listed), {}).get("name", listed))
-				note.text = "%d/%d %s" % [qty, session.BOARD_LIMIT, name]
+				note.text = "%s %d/%d" % [name, qty, session.BOARD_LIMIT]
 				note.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 				note_box.bg_color = Color(0.11, 0.09, 0.08, 0.9)
 				number.tooltip_text = note.text
 		shelf_numbers.add_child(note)
 		var back := Button.new()
 		back.text = "Return"
-		back.custom_minimum_size = Vector2(96, 52)
+		back.custom_minimum_size = Vector2(100, 56)
 		back.visible = not carrying and int(boards[i].get("qty", 0)) > 0
 		back.pressed.connect(_press_shelf_return.bind(i))
 		shelf_numbers.add_child(back)
@@ -2367,9 +2400,9 @@ func _build_shelf_info(item: String, qty: int) -> void:
 	var price: int = session.price_of(item)
 	var facts := [
 		"On shelf %d: %d/%d" % [shelf_info_board + 1, qty, session.BOARD_LIMIT],
-		"Costs %dg each to order (%dg a box)" % [cost, session.box_price(session._base(item))],
-		"Fair price %dg" % fair,
-		"Profit %dg each at your price" % (price - cost),
+		"Costs %d gold each to order (%d gold a box)" % [cost, session.box_price(session._base(item))],
+		"Fair price: %d gold" % fair,
+		"You earn %d gold on each at your price" % (price - cost),
 	]
 	for line in facts:
 		var l := Label.new()
@@ -2432,13 +2465,13 @@ func _press_shelf_return(board_i: int) -> void:
 		var spec: Dictionary = session.content["items"].get(str(res.get("item", "")), {})
 		toast("Boxed %d %s." % [int(res.get("qty", 0)), str(spec.get("name", "items"))])
 	else:
-		toast(str(res.get("error", "cannot box that shelf")))
+		toast(str(res.get("error", "That shelf can't be boxed.")))
 	shelf_number_sig = ""
 
 func _counter_card() -> void:
 	counter_card = PanelContainer.new()
 	counter_card.visible = false
-	counter_card.position = Vector2(24, 148)
+	counter_card.position = Vector2(8, 118)
 	counter_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.11, 0.09, 0.08, 0.94)
@@ -2467,7 +2500,7 @@ func _counter_card() -> void:
 func _company_card() -> void:
 	company_card = PanelContainer.new()
 	company_card.visible = false
-	company_card.position = Vector2(24, 148)
+	company_card.position = Vector2(8, 118)
 	company_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.1, 0.12, 0.11, 0.94)
@@ -2550,7 +2583,7 @@ func _toggle_follow() -> void:
 func _refresh_company() -> void:
 	if company_card == null:
 		return
-	var show: bool = session.view_area != "expedition" and not world.edit_mode and session.nearest_spirit() != ""
+	var show: bool = session.view_area != "expedition" and not world.edit_mode and not menu_open() and session.nearest_spirit() != ""
 	if counter_card != null and counter_card.visible:
 		show = false
 	company_card.visible = show
@@ -2561,8 +2594,6 @@ func _refresh_company() -> void:
 		company_card.visible = false
 		return
 	var text := "%s\n%s" % [str(w["name"]), session.company_blurb(w)]
-	if str(w.get("say", "")) != "" and float(w.get("say_t", 0.0)) > 0.0:
-		text += "\n" + str(w["say"])
 	company_label.text = text
 	company_follow.text = "Stay" if str(w.get("job", "")) == "follow" else "Follow"
 
@@ -2581,7 +2612,7 @@ func _refresh_counter() -> void:
 	if counter_card == null:
 		return
 	var show: bool = session.view_area == "shop" and session.player_at_counter() and session.checkout_waiting()
-	counter_card.visible = show and not world.edit_mode
+	counter_card.visible = show and not world.edit_mode and not menu_open()
 	if not counter_card.visible:
 		return
 	counter_label.text = session.checkout_text()
@@ -2590,14 +2621,14 @@ func _alerts() -> void:
 	# The log sits on a dark backdrop that grows with the text, so it reads over a bright floor.
 	alerts_box = PanelContainer.new()
 	alerts_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	alerts_box.offset_left = -300
+	alerts_box.offset_left = -340
 	alerts_box.offset_top = 100
 	alerts_box.offset_right = -12
 	alerts_box.offset_bottom = 100
 	alerts_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	alerts_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var alert_style := StyleBoxFlat.new()
-	alert_style.bg_color = Color(0.11, 0.09, 0.08, 0.55)
+	alert_style.bg_color = Color(0.09, 0.07, 0.06, 0.8)
 	alert_style.set_corner_radius_all(6)
 	alert_style.content_margin_left = 8
 	alert_style.content_margin_right = 8
@@ -2606,11 +2637,10 @@ func _alerts() -> void:
 	alerts_box.add_theme_stylebox_override("panel", alert_style)
 	add_child(alerts_box)
 	alerts = Label.new()
-	alerts.custom_minimum_size.x = 272
-	alerts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	alerts.custom_minimum_size.x = 316
 	alerts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	alerts.max_lines_visible = 8
-	alerts.add_theme_font_size_override("font_size", 15)
+	alerts.add_theme_font_size_override("font_size", 17)
 	alerts.add_theme_constant_override("outline_size", 5)
 	alerts.add_theme_color_override("font_outline_color", Color(0.12, 0.08, 0.05, 0.9))
 	alerts.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2625,25 +2655,42 @@ func _dark_panel(panel: Control) -> void:
 
 func _notebook() -> void:
 	notebook = Panel.new()
-	notebook.position = Vector2(180, 92)
-	notebook.size = Vector2(760, 538)
+	notebook.set_anchors_preset(Control.PRESET_FULL_RECT)
+	notebook.offset_left = 24 + MoveStick.WIDE + 16
+	notebook.offset_top = PANEL_TOP
+	notebook.offset_right = -16
+	notebook.offset_bottom = PANEL_BOTTOM
 	notebook.visible = false
 	_dark_panel(notebook)
 	add_child(notebook)
 	var tabs := HBoxContainer.new()
-	tabs.position = Vector2(12, 8)
+	tabs.position = Vector2(14, 12)
+	tabs.add_theme_constant_override("separation", 8)
 	notebook.add_child(tabs)
-	for page in ["overview", "stock", "spirits", "craft", "research", "contracts", "prices"]:
-		tabs.add_child(_small(str(page).capitalize(), _show_page.bind(str(page))))
-	tabs.add_child(_small("Refresh", func() -> void: _show_page(current_page)))
+	for page in ["overview", "stock", "research", "prices"]:
+		var tab := _small("My goods" if page == "overview" else str(page).capitalize(), _show_page.bind(str(page)))
+		tab.custom_minimum_size = Vector2(130, 50)
+		tab.toggle_mode = true
+		tabs.add_child(tab)
+		pages[page] = tab
+	var close := _small("Close", func() -> void: notebook.visible = false)
+	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	close.offset_left = -126
+	close.offset_top = 12
+	close.offset_right = -14
+	close.offset_bottom = 62
+	notebook.add_child(close)
 	var page_scroll := ScrollContainer.new()
-	page_scroll.position = Vector2(12, 52)
-	page_scroll.size = Vector2(736, 476)
+	page_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page_scroll.offset_left = 16
+	page_scroll.offset_top = 74
+	page_scroll.offset_right = -10
+	page_scroll.offset_bottom = -12
 	page_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	notebook.add_child(page_scroll)
 	page_box = VBoxContainer.new()
-	page_box.custom_minimum_size.x = 720
 	page_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page_box.add_theme_constant_override("separation", 10)
 	page_scroll.add_child(page_box)
 
 func _build_rail() -> void:
@@ -2658,44 +2705,109 @@ func _build_rail() -> void:
 
 func _pause() -> void:
 	pause_panel = Panel.new()
-	pause_panel.position = Vector2(460, 180)
-	pause_panel.size = Vector2(320, 280)
+	pause_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pause_panel.visible = false
-	_dark_panel(pause_panel)
+	var shade := StyleBoxFlat.new()
+	shade.bg_color = Color(0.06, 0.05, 0.045, 0.86)
+	pause_panel.add_theme_stylebox_override("panel", shade)
 	add_child(pause_panel)
-	var box := VBoxContainer.new()
-	box.position = Vector2(16, 16)
-	box.custom_minimum_size = Vector2(280, 240)
-	pause_panel.add_child(box)
-	box.add_child(_caption("Paused"))
-	box.add_child(_small("Resume", func() -> void: show_pause(false)))
-	box.add_child(_small("Save", func() -> void:
-		if session.save_to(Game.save_path):
-			toast_text("Saved.")
-	))
-	box.add_child(_small("Load", func() -> void:
-		var result := str(session.load_from(Game.save_path))
-		toast_text("Load: " + result)
-	))
-	box.add_child(_small("Main menu", func() -> void: world.leave_to_menu()))
-	box.add_child(_small("Quit", func() -> void: world.get_tree().quit()))
+	pause_box = VBoxContainer.new()
+	pause_box.set_anchors_preset(Control.PRESET_CENTER)
+	pause_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pause_box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	pause_box.custom_minimum_size = Vector2(520, 0)
+	pause_box.add_theme_constant_override("separation", 12)
+	pause_panel.add_child(pause_box)
+	_pause_main()
+
+func _pause_clear(title: String, note: String = "") -> void:
+	for child in pause_box.get_children():
+		pause_box.remove_child(child)
+		child.queue_free()
+	var head := _caption(title)
+	head.add_theme_font_size_override("font_size", 32)
+	pause_box.add_child(head)
+	if note != "":
+		var line := _line(note)
+		line.add_theme_font_size_override("font_size", 19)
+		line.custom_minimum_size = Vector2(520, 0)
+		pause_box.add_child(line)
+
+func _pause_button(text: String, cb: Callable) -> Button:
+	var b := _small(text, cb)
+	b.custom_minimum_size = Vector2(0, 58)
+	b.add_theme_font_size_override("font_size", 21)
+	pause_box.add_child(b)
+	return b
+
+func _pause_main() -> void:
+	_pause_clear("Paused", "The game saves by itself while you play.")
+	_pause_button("Resume", func() -> void: show_pause(false))
+	_pause_button("Save", _pause_save)
+	var day: int = Game.kept_day()
+	if day >= 0:
+		_pause_button("Go back to an older save", _pause_load)
+	_pause_button("Settings", _pause_settings)
+	_pause_button("Main menu", func() -> void: world.leave_to_menu())
+	_pause_button("Quit", func() -> void:
+		Game.stop_autosave()
+		world.get_tree().quit()
+	)
+	var about := _line("Version %s" % ProjectSettings.get_setting("application/config/version"))
+	about.add_theme_color_override("font_color", Color(0.62, 0.58, 0.53))
+	pause_box.add_child(about)
+
+func _pause_save() -> void:
+	if not session.combat.is_empty():
+		_pause_clear("Not during a fight", "You can save as soon as the fight is over.")
+	elif Game.keep_save():
+		_pause_clear("Saved", "You can come back to this moment from the menu whenever you like.")
+	else:
+		_pause_clear("That did not save", "The phone may be full. Free up some space and try again.")
+	_pause_button("Back", _pause_main)
+
+func _pause_load() -> void:
+	var day: int = Game.kept_day()
+	var when := "before your first day" if day == 0 else "on day %d" % day
+	_pause_clear("Go back?", "This opens the save you made %s. What you did after it is lost." % when)
+	_pause_button("Go back to it", func() -> void: world.reload_from(Game.kept_path()))
+	_pause_button("Stay here", _pause_main)
+
+func _pause_settings() -> void:
+	_pause_clear("Settings")
+	pause_box.add_child(SettingsRows.build())
+	if str(session.guide.get("step", "done")) != "done":
+		_pause_button("Hide the tips", func() -> void:
+			session.skip_guide()
+			_pause_settings()
+		)
+	_pause_button("Free shop level", func() -> void:
+		var level: int = session.raise_level()
+		_pause_clear("Shop level %d" % level, "A new spirit is waiting to join you.")
+		_pause_button("Back", _pause_main)
+	)
+	_pause_button("Back", _pause_main)
 
 func _map() -> void:
 	map_panel = Panel.new()
-	map_panel.position = Vector2(360, 80)
-	map_panel.size = Vector2(520, 420)
+	map_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map_panel.offset_left = 24 + MoveStick.WIDE + 16
+	map_panel.offset_top = PANEL_TOP
+	map_panel.offset_right = -16
+	map_panel.offset_bottom = PANEL_BOTTOM
 	map_panel.visible = false
 	_dark_panel(map_panel)
 	add_child(map_panel)
 
 func _combat() -> void:
 	combat_box = VBoxContainer.new()
-	combat_box.position = Vector2(220, 420)
+	combat_box.position = Vector2(16, 118)
 	# The lines wrap, so without a width of its own the box shrinks to one
 	# letter across and the fight status runs down the screen.
 	combat_box.custom_minimum_size = Vector2(COMBAT_BOX_WIDE, 0)
 	combat_box.visible = false
 	combat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	combat_box.add_theme_constant_override("separation", 6)
 	add_child(combat_box)
 
 func _touch() -> void:
@@ -2706,50 +2818,218 @@ func _touch() -> void:
 	stick.offset_right = 24 + MoveStick.WIDE
 	stick.offset_top = -50 - MoveStick.REACH
 	add_child(stick)
+	# Walking around: one big Use button, with what it will do written above it.
+	walk_pad = _pad()
+	carry_label = _pad_label(CREAM)
+	walk_pad.add_child(carry_label)
+	use_label = _pad_label(GOLD)
+	walk_pad.add_child(use_label)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 8)
+	walk_pad.add_child(row)
+	touch_row = row
+	purify_button = _hold("Purify", "purify", Vector2(130, 84))
+	purify_button.visible = false
+	row.add_child(purify_button)
+	var door_b := _small("Door", func() -> void: world.press_door())
+	door_b.custom_minimum_size = Vector2(96, 64)
+	door_b.size_flags_vertical = Control.SIZE_SHRINK_END
+	row.add_child(door_b)
+	row.add_child(_hold("Jump", "jump", Vector2(96, 64)))
+	# Use is the E key for a finger. The summoning circle, the deposit square,
+	# a customer's question and the end of a fight have no other touch control.
+	var use := _hold("Use", "interact", Vector2(150, 92))
+	use.add_theme_font_size_override("font_size", 26)
+	row.add_child(use)
+	# Fighting: only there while a fight is on.
+	fight_pad = _pad()
+	fight_pad.visible = false
+	var moves := HBoxContainer.new()
+	moves.alignment = BoxContainer.ALIGNMENT_END
+	moves.add_theme_constant_override("separation", 8)
+	fight_pad.add_child(moves)
+	for i in 3:
+		var b := _hold(str(i + 1), "ability_%d" % (i + 1), Vector2(168, 74))
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.add_theme_font_size_override("font_size", 17)
+		moves.add_child(b)
+		move_buttons.append(b)
+	var hits := HBoxContainer.new()
+	hits.alignment = BoxContainer.ALIGNMENT_END
+	hits.add_theme_constant_override("separation", 8)
+	fight_pad.add_child(hits)
+	switch_button = _hold("Next spirit", "switch_spirit", Vector2(150, 84))
+	hits.add_child(switch_button)
+	hits.add_child(_hold("Dodge", "dodge", Vector2(130, 84)))
+	var attack := _hold("Attack", "attack", Vector2(168, 84))
+	attack.add_theme_font_size_override("font_size", 24)
+	hits.add_child(attack)
+
+func _pad() -> VBoxContainer:
 	var pad := VBoxContainer.new()
 	pad.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	pad.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	pad.offset_left = -420
-	pad.offset_top = -112
-	pad.offset_right = -8
-	pad.offset_bottom = -8
+	pad.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pad.offset_right = -16
+	pad.offset_bottom = -14
 	pad.alignment = BoxContainer.ALIGNMENT_END
-	pad.add_theme_constant_override("separation", 4)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_theme_constant_override("separation", 8)
 	add_child(pad)
-	var top := HBoxContainer.new()
-	var bottom := HBoxContainer.new()
-	top.alignment = BoxContainer.ALIGNMENT_END
-	bottom.alignment = BoxContainer.ALIGNMENT_END
-	top.add_theme_constant_override("separation", 4)
-	bottom.add_theme_constant_override("separation", 4)
-	pad.add_child(top)
-	pad.add_child(bottom)
-	touch_row = top
-	top.add_child(_hold("Jump", "jump"))
-	var door_b := _small("Door", func() -> void: world.press_door())
-	door_b.custom_minimum_size = Vector2(84, 44)
-	top.add_child(door_b)
-	# Use is the E key for a finger. The summoning circle, the deposit square,
-	# a customer's question and the end of a fight have no other touch control.
-	top.add_child(_hold("Use", "interact"))
-	purify_button = _hold("Purify", "purify")
-	purify_button.visible = false
-	top.add_child(purify_button)
-	top.add_child(_hold("Dodge", "dodge"))
-	top.add_child(_hold("Attack", "attack"))
-	for pair in [["1", "ability_1"], ["2", "ability_2"], ["3", "ability_3"], ["Switch", "switch_spirit"]]:
-		bottom.add_child(_hold(str(pair[0]), str(pair[1])))
-	var menu := _small("Menu", func() -> void: show_pause(true))
-	menu.custom_minimum_size = Vector2(84, 44)
-	bottom.add_child(menu)
+	return pad
 
-func _hold(text: String, action: String) -> Button:
+func _pad_label(color: Color) -> Label:
+	var l := Label.new()
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.size_flags_horizontal = Control.SIZE_SHRINK_END
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", 20)
+	l.add_theme_color_override("font_color", color)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.11, 0.09, 0.08, 0.82)
+	back.set_corner_radius_all(6)
+	back.content_margin_left = 12
+	back.content_margin_right = 12
+	back.content_margin_top = 4
+	back.content_margin_bottom = 4
+	l.add_theme_stylebox_override("normal", back)
+	l.visible = false
+	return l
+
+func _refresh_pads() -> void:
+	var fighting := bool(session.combat.get("active", false))
+	var busy: bool = menu_open() or report_panel.visible or spirit_picker.visible or world.edit_mode
+	walk_pad.visible = not fighting and not busy
+	fight_pad.visible = fighting
+	if walk_pad.visible:
+		var what: String = world.use_hint()
+		use_label.text = what
+		use_label.visible = what != ""
+		var held: Dictionary = session.get_delivery(session.carried_box) if session.carried_box != "" else {}
+		carry_label.visible = not held.is_empty()
+		if not held.is_empty():
+			if str(held.get("kind", "")) == "stock":
+				carry_label.text = "In your box: %s %d/%d" % [str(held.get("name", "goods")), int(held.get("qty", 0)), session.BOX_LIMIT]
+			else:
+				carry_label.text = "You are carrying: %s. Tap the floor to place it." % str(held.get("name", "a box"))
+	var near_light: bool = session.view_area == "shop" and world.player != null and world.player.global_position.distance_to(session.switch_pos) < 4.0
+	light_button.visible = near_light and not busy and not fighting
+	light_button.text = "Turn light off" if session.day_running else "Turn light on"
+	light_button.modulate = Color.WHITE if session.day_running else Color(1.0, 0.9, 0.6)
+
+func _hold(text: String, action: String, big: Vector2 = Vector2(96, 64)) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(78, 44)
+	b.custom_minimum_size = big
+	b.size_flags_vertical = Control.SIZE_SHRINK_END
+	b.add_theme_font_size_override("font_size", 19)
 	b.button_down.connect(func() -> void: Game.set_touch(action, true))
 	b.button_up.connect(func() -> void: Game.set_touch(action, false))
 	return b
+
+# --- the first-day guide ---------------------------------------------------
+
+func _guide_marker() -> void:
+	guide_arrow = GuideArrow.new()
+	guide_arrow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	guide_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(guide_arrow)
+
+func _guide_box() -> void:
+	guide_card = PanelContainer.new()
+	guide_card.name = "GuideCard"
+	guide_card.position = Vector2(8, 118)
+	guide_card.custom_minimum_size = Vector2(384, 0)
+	guide_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	guide_card.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.13, 0.1, 0.08, 0.93)
+	style.border_color = GOLD
+	style.border_width_left = 5
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 16
+	style.content_margin_right = 14
+	style.content_margin_top = 10
+	style.content_margin_bottom = 12
+	guide_card.add_theme_stylebox_override("panel", style)
+	add_child(guide_card)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 2)
+	guide_card.add_child(box)
+	guide_title = _caption("")
+	guide_title.add_theme_font_size_override("font_size", 21)
+	guide_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	guide_title.custom_minimum_size = Vector2(352, 0)
+	guide_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(guide_title)
+	guide_text = _line("")
+	guide_text.add_theme_font_size_override("font_size", 17)
+	guide_text.custom_minimum_size = Vector2(352, 0)
+	guide_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(guide_text)
+
+func _refresh_guide() -> void:
+	var view: Dictionary = session.guide_view()
+	var show: bool = not view.is_empty() and session.combat.is_empty() and not world.edit_mode and not menu_open() and not spirit_picker.visible and not report_panel.visible
+	guide_card.visible = show
+	guide_arrow.visible = show and view.has("target") and world.cam != null
+	if show:
+		if guide_title.text != str(view["title"]) or guide_text.text != str(view["text"]):
+			guide_title.text = str(view["title"])
+			guide_text.text = str(view["text"])
+			guide_card.reset_size()
+		if guide_arrow.visible:
+			guide_arrow.point_at(world.cam, view["target"], world.player.global_position)
+	# The cards for a customer or a spirit close by sit right under it.
+	var under := guide_card.position.y + guide_card.size.y + 8.0 if show else 118.0
+	counter_card.position.y = under
+	company_card.position.y = under
+
+# --- the ending ------------------------------------------------------------
+
+func _ending() -> void:
+	ending_panel = PanelContainer.new()
+	ending_panel.set_anchors_preset(Control.PRESET_CENTER)
+	ending_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	ending_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	ending_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.13, 0.1, 0.08, 0.98)
+	style.border_color = GOLD
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(12)
+	style.set_content_margin_all(28)
+	ending_panel.add_theme_stylebox_override("panel", style)
+	add_child(ending_panel)
+
+func _refresh_ending() -> void:
+	if ending_panel.visible or bool(session.guide.get("ending_seen", false)) or not session.combat.is_empty() or not session.all_guardians_beaten():
+		return
+	session.guide["ending_seen"] = true
+	for child in ending_panel.get_children():
+		child.queue_free()
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	ending_panel.add_child(box)
+	var head := _caption("You did it!")
+	head.add_theme_font_size_override("font_size", 38)
+	box.add_child(head)
+	var sold := 0
+	for item in session.stats["sold"].keys():
+		sold += int(session.stats["sold"][item])
+	var story := _line("All five guardians are beaten and the spirit world is safe.\n\nYou started with an empty shop. Now it is level %d, with %d spirits, %d things sold and %d days open.\n\nThe shop is yours to keep running for as long as you like." % [session.shop_level, session.owned.size(), sold, session.day_number])
+	story.add_theme_font_size_override("font_size", 21)
+	story.custom_minimum_size = Vector2(620, 0)
+	box.add_child(story)
+	var on := _small("Keep playing", func() -> void: ending_panel.visible = false)
+	on.custom_minimum_size = Vector2(0, 60)
+	on.add_theme_font_size_override("font_size", 22)
+	box.add_child(on)
+	ending_panel.visible = true
+	spirit_picker.visible = false
+	ending_panel.move_to_front()
 
 func _refresh_purify() -> void:
 	if purify_button == null:
@@ -2851,6 +3131,7 @@ func show_pause(on: bool) -> void:
 	world.paused = on
 	pause_panel.visible = on
 	if on:
+		_pause_main()
 		# Gather, the Board, the spirit picker and the other panels built after
 		# this one would draw over it and take the taps meant for Resume and Save.
 		pause_panel.move_to_front()
@@ -2890,10 +3171,21 @@ func toast_text(text: String) -> void:
 	toast(text)
 
 func toast(text: String) -> void:
+	# The rules answer in short notes; on the screen they read as sentences.
+	if text == "not enough gold":
+		text = "You don't have enough gold."
+	elif text != "" and text[0] != text[0].to_upper():
+		text = text[0].to_upper() + text.substr(1) + ("" if text.right(1) in [".", "!", "?"] else ".")
 	if toast_label != null:
 		toast_label.text = text
 		toast_label.visible = text != ""
 		toast_label.reset_size()
+		var view := get_viewport().get_visible_rect().size
+		var wide := toast_label.get_combined_minimum_size().x
+		# Between the stick and the buttons at the lower right, a little up from
+		# the edge, where it covers nothing.
+		toast_label.position = Vector2(clampf(view.x * 0.5 - wide * 0.5, 24.0 + MoveStick.WIDE, maxf(24.0 + MoveStick.WIDE, view.x - wide - 16.0)), view.y - 190.0)
+		toast_label.move_to_front()
 		toast_left = TOAST_SECONDS
 
 func _toggle_book() -> void:
@@ -2957,94 +3249,85 @@ func _area_name(area: String) -> String:
 	if area == "shop":
 		return "Shop"
 	if area == "expedition":
-		return "Expedition"
+		return "Fight"
 	return str(session.content.get("regions", {}).get(area, {}).get("name", area.capitalize()))
 
 func refresh() -> void:
-	leave_button.visible = str(session.view_area) == "meadow" and not bool(session.combat.get("active", false)) and not world.edit_mode
-	bar.text = "v%s   Gold %d   Lv %d  xp %d/%d   Rep %d   %s" % [
-		ProjectSettings.get_setting("application/config/version"),
+	var area := str(session.view_area)
+	var fighting := bool(session.combat.get("active", false))
+	leave_button.visible = area != "shop" and area != "expedition" and not fighting and not world.edit_mode and not menu_open()
+	bar.text = "Gold %d      Level %d  (%d/%d)      Fame %d      %s" % [
 		session.ledger.gold,
 		session.shop_level,
 		session.shop_xp,
 		session._xp_need(),
 		session.reputation,
-		_area_name(session.view_area),
+		_area_name(area),
 	]
 	if clock_label != null:
 		clock_label.text = session.clock_label()
-		clock_label.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38) if session.light_on else Color(0.95, 0.91, 0.84))
-	var lines: Array = []
-	for row in session.problems.slice(0, 2):
-		lines.append(str(row))
-	if world.edit_mode:
-		lines.append("Editing. Shop paused. Hold a shelf to drag it.")
+		clock_label.add_theme_color_override("font_color", GOLD if session.light_on else CREAM)
 	if edit_button != null:
 		edit_button.modulate = Color(1.0, 0.78, 0.28) if world.edit_mode else Color(1, 1, 1)
+	# Shop business waits while a fight is on.
+	for b in top_row.get_children():
+		(b as Control).visible = not fighting or b == menu_button
 	_refresh_board_badge()
-	if session.carried_box != "":
-		var carried: Dictionary = session.get_delivery(session.carried_box)
-		if world.near_circle == "set":
-			lines.append("Use (E) sets this on the circle.")
-		elif world.near_deposit:
-			lines.append("Use (E) sends this from the deposit square.")
-		elif str(carried.get("kind")) == "stock" and world.near_chest:
-			lines.append("Tap the chest to store this box.")
-		elif str(carried.get("kind")) == "stock" and session.view_area == "meadow":
-			if session._bought_in_boxes(str(carried.get("item", ""))):
-				lines.append("%d/12 in the box. Keep going, or take it back through the door and stock a shelf." % int(carried.get("qty", 0)))
-			else:
-				lines.append("%d/12 in the box. The shop does not sell this; store it in a chest for crafting." % int(carried.get("qty", 0)))
-		elif str(carried.get("kind")) == "stock" and not session._bought_in_boxes(str(carried.get("item", ""))):
-			lines.append("The shop does not sell this. Tap a chest to store it for crafting.")
-		elif str(carried.get("kind")) == "stock":
-			lines.append("Tap a shelf, then a number to stock it. Use (E) sets the box down.")
-		else:
-			lines.append("Tap the floor to place the box. Use (E) sets it down.")
-	elif world.near_circle == "take":
-		lines.append("Use (E) takes the hallowed item.")
-	elif world.near_circle == "lift":
-		lines.append("Use (E) picks this back up.")
-	elif world.near_box:
-		lines.append("Tap a box to pick it up.")
-	elif world.near_chest:
-		lines.append("Tap the chest to see what is inside.")
-	elif world.near_switch:
-		lines.append("Tap the light switch, or press Use (E).")
-	elif world.near_door:
-		lines.append("Door opens the nearest door.")
-	if not session.day_running and session.view_area == "shop":
-		lines.append("Turn the light on to let customers in.")
-	if str(session.combat.get("result", "")) != "":
-		lines.append("Fight over. Use (E) returns to work.")
-	if str(session.omen.get("state", "")) == "open":
-		lines.append("Disturbance: %s. Open the board." % str(session.omen.get("name", "the shop")))
-	if session.view_area == "shop" and session.checkout_waiting() and not session.player_at_counter():
-		lines.append("A customer is waiting at the counter.")
-	if session.view_area == "shop" and str(session.nearest_corrupted()) != "":
-		lines.append("Hold to purify the corrupted customer.")
 	_refresh_purify()
-	if session.view_area == "shop" and session.shop_mess > 0:
-		lines.append("The floor needs a sweep.")
-	for msg in session.messages.slice(maxi(0, session.messages.size() - 2), session.messages.size()):
-		lines.append(str(msg))
-	alerts.text = "\n".join(lines)
-	alerts_box.visible = alerts.text != ""
-	alerts_box.reset_size()
+	_refresh_news()
 	_refresh_build()
 	_refresh_map()
 	_refresh_combat()
 	_refresh_catalog()
 	_refresh_report()
+	_refresh_fight_result()
+	_refresh_ending()
+	_refresh_guide()
 	_layout_shelf_numbers()
 	_refresh_counter()
 	_refresh_company()
 	_refresh_spirit_picker()
+	_refresh_pads()
+	_refresh_page()
 	refresh_storage()
 	refresh_gather()
 	refresh_board()
 	refresh_farm()
 	refresh_craft()
+	refresh_stove()
+	refresh_profiles()
+
+const NEWS_SECONDS := 9.0
+
+# What needs the player now, then the last couple of things that happened.
+# News goes away by itself; things to deal with stay until they are dealt with.
+func _refresh_news() -> void:
+	var lines: Array = []
+	if world.edit_mode:
+		lines.append("The shop is paused. Hold a shelf and drag it. Press Edit when you are done.")
+	for row in session.problems.slice(0, 2):
+		lines.append(str(row))
+	if session.view_area == "shop":
+		if session.checkout_waiting() and not session.player_at_counter() and session._shopkeeper_near() == null:
+			lines.append("A customer is waiting to pay at the counter.")
+		if str(session.nearest_corrupted()) != "":
+			lines.append("Hold Purify to help this customer.")
+		if session.shop_mess > 0:
+			lines.append("The floor needs a sweep. Stand at the register and press Use.")
+	if str(session.omen.get("state", "")) == "open":
+		lines.append("Something strange: %s. Open the Board." % str(session.omen.get("name", "in the shop")))
+	var last: String = str(session.messages.back()) if not session.messages.is_empty() else ""
+	var sig := "%s|%s" % [last, session.messages.size()]
+	if sig != news_sig:
+		news_sig = sig
+		news_left = NEWS_SECONDS
+	news_left -= get_process_delta_time()
+	if news_left > 0.0:
+		for msg in session.messages.slice(maxi(0, session.messages.size() - 2), session.messages.size()):
+			lines.append(str(msg))
+	alerts.text = "\n".join(lines)
+	alerts_box.visible = alerts.text != "" and not menu_open()
+	alerts_box.reset_size()
 
 func _refresh_build() -> void:
 	var show_build: bool = world.build_mode
@@ -3080,178 +3363,201 @@ func _show_page(page: String) -> void:
 	current_page = page
 	if page_box == null:
 		return
+	for key in pages.keys():
+		(pages[key] as Button).set_pressed_no_signal(str(key) == page)
 	for child in page_box.get_children():
+		page_box.remove_child(child)
 		child.queue_free()
-	if page == "overview":
-		_page_overview()
-	elif page == "stock":
+	page_sig = _page_signature()
+	if page == "stock":
 		_page_stock()
-	elif page == "spirits":
-		_page_spirits()
-	elif page == "craft":
-		_page_craft()
 	elif page == "research":
 		_page_research()
-	elif page == "contracts":
-		_page_contracts()
 	elif page == "prices":
 		_page_prices()
+	else:
+		_page_overview()
+
+# The Research page keeps up with what is being studied while it is open.
+func _page_signature() -> String:
+	if current_page != "research":
+		return current_page
+	var bits: Array = [session.ledger.gold]
+	for id in session.content["research"].keys():
+		var view: Dictionary = session.research_view(str(id))
+		bits.append("%s%s%d" % [view["state"], view["payable"], int(float(view["share"]) * 20.0)])
+	return "|".join(bits)
+
+func _refresh_page() -> void:
+	if not notebook.visible or current_page != "research":
+		return
+	page_wait -= get_process_delta_time()
+	if page_wait > 0.0:
+		return
+	page_wait = 0.4
+	if _page_signature() != page_sig:
+		_show_page(current_page)
 
 func _page_overview() -> void:
-	page_box.add_child(_caption("Ledger"))
+	page_box.add_child(_caption("Everything you have, in chests and on shelves"))
 	var counts := {}
 	for loc in session.ledger.locations.keys():
 		for item in session.ledger.locations[loc].keys():
 			var base: String = str(session._base(str(item)))
 			counts[base] = int(counts.get(base, 0)) + int(session.ledger.locations[loc][item])
-	var keys: Array = counts.keys()
-	keys.sort()
+	var keys: Array = counts.keys().filter(func(key: Variant) -> bool: return int(counts[key]) > 0)
+	keys.sort_custom(func(a: Variant, b: Variant) -> bool: return _item_name(str(a)) < _item_name(str(b)))
+	if keys.is_empty():
+		page_box.add_child(_line("Nothing yet. Go through the glowing door and fill a box."))
+		return
+	var grid := HFlowContainer.new()
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	page_box.add_child(grid)
 	for key in keys:
-		if int(counts[key]) <= 0:
-			continue
-		page_box.add_child(_line("%s  %d" % [_item_name(str(key)), int(counts[key])]))
-	page_box.add_child(_caption("Goals"))
-	for goal in session.goals:
-		page_box.add_child(_line("Keep %d %s" % [int(goal["qty"]), _item_name(str(goal["item"]))]))
-	page_box.add_child(_caption("Hours"))
-	var open_box := SpinBox.new()
-	open_box.min_value = 0
-	open_box.max_value = 23
-	open_box.value = float(session.hours["open"])
-	var close_box := SpinBox.new()
-	close_box.min_value = 0
-	close_box.max_value = 24
-	close_box.value = float(session.hours["close"])
-	page_box.add_child(_labelled("Opens at (hour, 0 to 23)", open_box))
-	page_box.add_child(_labelled("Closes at (hour, 1 to 24)", close_box))
-	var always := CheckButton.new()
-	always.text = "Open all day"
-	always.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	always.button_pressed = bool(session.hours["always"])
-	var closed := CheckButton.new()
-	closed.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	closed.text = "Closed for now"
-	closed.button_pressed = bool(session.hours["closed"])
-	page_box.add_child(always)
-	page_box.add_child(closed)
-	page_box.add_child(_small("Apply hours", func() -> void:
-		session.set_hours(int(open_box.value), int(close_box.value), always.button_pressed, closed.button_pressed)
-	))
-	page_box.add_child(_small("Expand this territory", func() -> void:
-		var res: Dictionary = session.expand_territory(session.view_area)
-		toast_text(str(res.get("error", "territory expanded")) if not bool(res.get("ok", false)) else "Territory expanded.")
-	))
+		var chip := _board_shell()
+		chip.custom_minimum_size = Vector2(250, 0)
+		chip.size_flags_horizontal = Control.SIZE_FILL
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var name_label := _line(_item_name(str(key)))
+		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_label)
+		var many := _caption(str(int(counts[key])))
+		many.add_theme_font_size_override("font_size", 20)
+		row.add_child(many)
+		chip.get_child(0).add_child(row)
+		grid.add_child(chip)
 
 func _page_stock() -> void:
-	page_box.add_child(_caption("Displays and stations"))
+	page_box.add_child(_caption("What each shelf should be filled with. Your restocker keeps it that way."))
+	var n := 0
 	for piece in session.pieces:
-		if piece.has("display"):
-			var id := str(piece["id"])
-			var current := str(piece["display"].get("item", ""))
-			var pick := OptionButton.new()
-			var goods: Array = session.shelf_goods()
-			if current != "" and not goods.has(current):
-				goods.append(current)
-			for i in goods.size():
-				pick.add_item(_item_name(str(goods[i])))
-				pick.set_item_metadata(i, str(goods[i]))
-				if str(goods[i]) == current:
-					pick.select(i)
-			var qty := SpinBox.new()
-			qty.min_value = 0
-			qty.max_value = 24
-			qty.value = float(piece["display"].get("target", 0))
-			page_box.add_child(_line("%s holds %d" % [piece["name"], session._count_at("loc:" + id, current)]))
-			page_box.add_child(_labelled("Restock with", pick))
-			page_box.add_child(_labelled("Keep this many on it", qty))
-			page_box.add_child(_small("Set shelf", _apply_shelf.bind(id, pick, qty)))
-		if piece.has("station"):
-			page_box.add_child(_line("%s  %s  %s" % [piece["name"], piece["station"].get("repeat", ""), piece["station"].get("paused", "")]))
-
-func _page_spirits() -> void:
-	page_box.add_child(_caption("Sanctuary  —  choices waiting: %d" % session.grants_pending))
-	for w in session.workers:
-		var wid := str(w["id"])
-		var defn: Dictionary = session.spirits[str(w["spirit_id"])]
-		page_box.add_child(_line("%s  %s  %s  work %d  combat %d  %s" % [w["name"], defn["element"], w["phase"], int(w["work_xp"]), int(w["combat_xp"]), w["error"]]))
-		var row := HBoxContainer.new()
-		page_box.add_child(row)
-		for job in ["harvest", "mine", "haul", "craft", "research", "shopkeep", "restock", "follow", "roam"]:
-			row.add_child(_small(str(job), _assign_job.bind(wid, str(job))))
-		var district := LineEdit.new()
-		district.placeholder_text = "district"
-		district.text = str(w.get("district", ""))
-		page_box.add_child(district)
-		page_box.add_child(_small("Set district", _set_district.bind(wid, district)))
-	if session.grants_pending > 0:
-		page_box.add_child(_caption("Choose one"))
-		for id in session.spirits.keys():
-			if session.owned.has(id):
-				continue
-			var sid := str(id)
-			page_box.add_child(_small(str(session.spirits[id]["name"]), _pick_spirit.bind(sid)))
-
-func _page_craft() -> void:
-	page_box.add_child(_caption("Design a product"))
-	var name_edit := LineEdit.new()
-	name_edit.placeholder_text = "Product name"
-	page_box.add_child(name_edit)
-	var picks := {}
-	for slot in ["base", "core", "enchant", "fitting", "rune"]:
-		var opt := OptionButton.new()
-		var i := 0
-		for choice in session.content["components"][slot]:
-			opt.add_item(str(choice["name"]))
-			opt.set_item_metadata(i, str(choice["id"]))
-			i += 1
-		picks[slot] = opt
-		page_box.add_child(_line(slot))
-		page_box.add_child(opt)
-	page_box.add_child(_small("Save template", func() -> void:
-		var parts := {}
-		for slot in picks.keys():
-			var opt: OptionButton = picks[slot]
-			parts[slot] = str(opt.get_item_metadata(opt.selected))
-		var res: Dictionary = session.design_product(name_edit.text.strip_edges() if name_edit.text.strip_edges() != "" else "Untitled charm", parts)
-		toast_text("saved" if bool(res.get("ok", false)) else str(res.get("error", "")))
-	))
-	for tpl in session.templates:
-		page_box.add_child(_line("%s  recipe %s" % [tpl["name"], tpl["recipe_id"]]))
-	page_box.add_child(_caption("Station jobs"))
-	for piece in session.pieces:
-		if not piece.has("station"):
+		if not piece.has("display"):
 			continue
-		var pid := str(piece["id"])
-		var recipe := LineEdit.new()
-		recipe.text = str(piece["station"].get("repeat", ""))
-		var cap := SpinBox.new()
-		cap.min_value = 0
-		cap.max_value = 200
-		cap.value = float(piece["station"].get("cap", 0))
-		page_box.add_child(_line(str(piece["name"])))
-		page_box.add_child(recipe)
-		page_box.add_child(cap)
-		page_box.add_child(_small("Apply", _apply_station.bind(pid, recipe, cap)))
+		n += 1
+		var id := str(piece["id"])
+		var current := str(piece["display"].get("item", ""))
+		var card := _board_shell()
+		var box := card.get_child(0) as VBoxContainer
+		var held: Array = []
+		for board in piece["display"].get("boards", []):
+			if int(board.get("qty", 0)) > 0:
+				held.append("%d %s" % [int(board["qty"]), _item_name(str(board["item"]))])
+		var title := _line("%s %d: %s" % [piece["name"], n, ", ".join(held) if not held.is_empty() else "empty"])
+		title.add_theme_font_size_override("font_size", 19)
+		box.add_child(title)
+		var pick := OptionButton.new()
+		pick.custom_minimum_size = Vector2(280, 48)
+		var goods: Array = session.shelf_goods()
+		if current != "" and not goods.has(current):
+			goods.append(current)
+		for i in goods.size():
+			pick.add_item(_item_name(str(goods[i])))
+			pick.set_item_metadata(i, str(goods[i]))
+			if str(goods[i]) == current:
+				pick.select(i)
+		var qty := Stepper.new(0, 24, float(piece["display"].get("target", 0)))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		row.add_child(_plain("Fill with"))
+		row.add_child(pick)
+		row.add_child(_plain("Keep"))
+		row.add_child(qty)
+		row.add_child(_small("Set shelf", _apply_shelf.bind(id, pick, qty)))
+		box.add_child(row)
+		page_box.add_child(card)
+
+func _plain(text: String) -> Label:
+	var l := _line(text)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return l
 
 func _page_research() -> void:
-	page_box.add_child(_caption("Research"))
-	if not session.research_active.is_empty():
-		page_box.add_child(_line("Working on %s  %.0f/%.0f" % [session.research_active["id"], float(session.research_active["progress"]), float(session.research_active["time"])]))
+	var intro := _line("Each study costs gold and materials once, and makes your shop better for good.")
+	intro.add_theme_color_override("font_color", GOLD)
+	page_box.add_child(intro)
+	var groups := {}
 	for id in session.content["research"].keys():
-		if session.research_done.has(id):
-			continue
-		var node: Dictionary = session.content["research"][id]
-		var rid := str(id)
-		page_box.add_child(_line("%s — %s (%dg)" % [node["name"], node["branch"], int(node.get("gold", 0))]))
-		page_box.add_child(_small("Queue", _queue_research.bind(rid)))
+		var view: Dictionary = session.research_view(str(id))
+		if not groups.has(view["branch"]):
+			groups[view["branch"]] = []
+		groups[view["branch"]].append(view)
+	for branch in groups.keys():
+		page_box.add_child(_caption(str(branch)))
+		var flow := HFlowContainer.new()
+		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		flow.add_theme_constant_override("h_separation", 12)
+		flow.add_theme_constant_override("v_separation", 12)
+		page_box.add_child(flow)
+		for view in groups[branch]:
+			flow.add_child(_research_card(view))
+
+func _research_card(view: Dictionary) -> PanelContainer:
+	var card := _board_shell()
+	card.custom_minimum_size = Vector2(326, 232)
+	card.size_flags_horizontal = Control.SIZE_FILL
+	var box := card.get_child(0) as VBoxContainer
+	var state := str(view["state"])
+	var title := _line(str(view["name"]))
+	title.add_theme_font_size_override("font_size", 21)
+	box.add_child(title)
+	var about := _line(str(view["desc"]))
+	about.custom_minimum_size = Vector2(300, 0)
+	about.add_theme_color_override("font_color", GREEN)
+	box.add_child(about)
+	var pad := Control.new()
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if state == "done":
+		box.add_child(pad)
+		var done := _caption("Learned")
+		done.add_theme_font_size_override("font_size", 20)
+		box.add_child(done)
+		return card
+	if state == "active":
+		box.add_child(pad)
+		box.add_child(_caption("Studying now"))
+		var meter := ProgressBar.new()
+		meter.value = float(view["share"]) * 100.0
+		meter.show_percentage = false
+		meter.custom_minimum_size = Vector2(0, 20)
+		box.add_child(meter)
+		return card
+	var needs := HFlowContainer.new()
+	needs.add_theme_constant_override("h_separation", 14)
+	needs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for row in view["needs"]:
+		var enough := int(row["have"]) >= int(row["need"])
+		var need := _plain("%d %s" % [int(row["need"]), row["name"]] if enough else "%d %s (you have %d)" % [int(row["need"]), row["name"], int(row["have"])])
+		need.add_theme_color_override("font_color", CREAM if enough else Color(1.0, 0.62, 0.5))
+		needs.add_child(need)
+	box.add_child(needs)
+	var time := _line("Takes %d seconds" % int(view["seconds"]))
+	time.add_theme_color_override("font_color", Color(0.72, 0.68, 0.62))
+	box.add_child(time)
+	box.add_child(pad)
+	var text := "Study this"
+	if state == "locked":
+		text = "First learn %s" % " and ".join(view["first"])
+	elif state == "next":
+		text = "Up next"
+	elif not bool(view["payable"]):
+		text = "You need more"
+	elif not session.research_active.is_empty():
+		text = "Study this next"
+	box.add_child(_work_button(text, _queue_research.bind(str(view["id"])), state == "open" and bool(view["payable"])))
+	return card
 
 func _board_panel() -> void:
 	board_panel = Panel.new()
 	board_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	board_panel.offset_left = 24 + MoveStick.WIDE + 16
-	board_panel.offset_top = 92
+	board_panel.offset_top = PANEL_TOP
 	board_panel.offset_right = -16
-	board_panel.offset_bottom = -116
+	board_panel.offset_bottom = PANEL_BOTTOM
 	board_panel.visible = false
 	board_panel.clip_contents = true
 	var style := StyleBoxFlat.new()
@@ -3260,7 +3566,7 @@ func _board_panel() -> void:
 	board_panel.add_theme_stylebox_override("panel", style)
 	add_child(board_panel)
 	var title := Label.new()
-	title.text = "Commission board"
+	title.text = "Jobs people ask you to do"
 	title.position = Vector2(16, 8)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.add_theme_font_size_override("font_size", 22)
@@ -3293,7 +3599,6 @@ func _board_panel() -> void:
 	bar.add_theme_stylebox_override("grabber", grab)
 	bar.add_theme_stylebox_override("grabber_highlight", grab)
 	bar.add_theme_stylebox_override("grabber_pressed", grab)
-	scroll.gui_input.connect(_board_drag)
 	board_panel.add_child(scroll)
 	board_box = VBoxContainer.new()
 	board_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3370,34 +3675,36 @@ func refresh_board() -> void:
 			offered += 1
 		elif state == "accepted":
 			active += 1
-	_omen_card()
+	if board_focus == "":
+		_omen_card()
 	var consults := 0
 	for c in session.commissions:
 		if session.is_consultation(c) and str(c["state"]) in ["offered", "accepted"]:
 			consults += 1
-	var intro := _board_line("Open a request to work it. Commissions are gathered into a chest and handed over. Consultations are read, then set on the summoning circle with a spirit beside you. Decline is free. A disturbance, when one happens, sits at the top.")
-	intro.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
-	board_box.add_child(intro)
+	if board_focus == "":
+		var intro := _board_line("Take a job, get what it asks for into a chest, then hand it over for gold. Saying no costs nothing.")
+		intro.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+		board_box.add_child(intro)
 	if board_focus != "":
-		board_box.add_child(_work_button("All requests", _board_back, true))
+		board_box.add_child(_work_button("Back to all jobs", _board_back, true))
 		var focused: Dictionary = session._find_commission(board_focus)
 		if not focused.is_empty():
 			_board_sheet(focused)
 	else:
 		if offered == 0 and active == 0 and consults == 0 and str(session.omen.get("state", "")) == "":
-			board_box.add_child(_board_line("The board is empty. Customers pin a new request every few hours the shop is open."))
+			board_box.add_child(_board_line("No jobs right now. People ask for something new every few hours while the shop is open."))
 		if consults > 0:
-			board_box.add_child(_board_caption("Consultations"))
+			board_box.add_child(_board_caption("Spirit trouble"))
 		for c in session.commissions:
 			if session.is_consultation(c) and str(c["state"]) in ["offered", "accepted"]:
 				_board_row(c)
 		if offered > 0:
-			board_box.add_child(_board_caption("Offered"))
+			board_box.add_child(_board_caption("New jobs"))
 		for c in session.commissions:
 			if str(c["state"]) == "offered" and not session.is_consultation(c):
 				_board_row(c)
 		if active > 0:
-			board_box.add_child(_board_caption("Active"))
+			board_box.add_child(_board_caption("Jobs you took"))
 		for c in session.commissions:
 			if str(c["state"]) == "accepted" and not session.is_consultation(c):
 				_board_row(c)
@@ -3408,7 +3715,7 @@ func refresh_board() -> void:
 		var pay := ""
 		if str(past["state"]) == "done":
 			pay = "  +%d gold" % int(past.get("paid", 0))
-		board_box.add_child(_board_line("Last: %s — %s.%s" % [past["name"], session.commission_time_text(past), pay]))
+		board_box.add_child(_board_line("Last job: %s, %s.%s" % [past["name"], session.commission_time_text(past), pay]))
 		break
 	_apply_board_scroll()
 
@@ -3424,29 +3731,6 @@ func _board_caption(text: String) -> Label:
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return cap
-
-func _board_drag(event: InputEvent) -> void:
-	# Godot only drags a ScrollContainer when the device reports a touchscreen, and it skips the drag if a card eats the press.
-	var scroller := board_box.get_parent() as ScrollContainer
-	if scroller == null:
-		return
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index != MOUSE_BUTTON_LEFT:
-			return
-		board_drag = mb.pressed
-		board_drag_accum = 0.0
-		if mb.pressed:
-			scroller.accept_event()
-		return
-	if not board_drag or not (event is InputEventMouseMotion):
-		return
-	var motion := event as InputEventMouseMotion
-	board_drag_accum += motion.relative.y
-	if absf(board_drag_accum) < 6.0:
-		return
-	scroller.scroll_vertical -= motion.relative.y
-	scroller.accept_event()
 
 func _apply_board_scroll() -> void:
 	if board_scroll_keep < 0 or board_box == null:
@@ -3475,7 +3759,7 @@ func _stamp_board_clock(node: Node) -> void:
 		var key := str(node.get_meta("board_clock"))
 		if key == "ward":
 			var hours := int((session.ward_until - session.game_seconds) / 3600.0)
-			(node as Label).text = "A ward lies over the shop for about %d hours." % maxi(1, hours)
+			(node as Label).text = "Your shop is safe from bad spirits for about %d hours." % maxi(1, hours)
 		else:
 			var job: Dictionary = session._find_commission(key)
 			if not job.is_empty():
@@ -3486,69 +3770,85 @@ func _stamp_board_clock(node: Node) -> void:
 func _board_row(c: Dictionary) -> void:
 	var card := _board_shell()
 	var box := card.get_child(0) as VBoxContainer
-	var kind := "Consultation" if session.is_consultation(c) else "Commission"
-	var title := _board_line("%s  ·  %s" % [c["name"], kind])
-	title.add_theme_font_size_override("font_size", 18)
-	box.add_child(title)
-	box.add_child(_board_line(str(c.get("customer", ""))))
-	var stage := _board_line(_stage_text(c))
-	stage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(stage)
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(top)
+	var title := _board_line(str(c["name"]))
+	title.add_theme_font_size_override("font_size", 20)
+	top.add_child(title)
+	var gold := _line("%d gold" % int(c["gold"]))
+	gold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gold.autowrap_mode = TextServer.AUTOWRAP_OFF
+	gold.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	top.add_child(gold)
+	box.add_child(_board_line("%s wants: %s" % [_customer_short(c), _wants_text(c)]))
+	var stage := _stage_text(c)
+	if stage != "":
+		box.add_child(_board_line(stage))
 	var when := _board_line(session.commission_time_text(c))
 	when.set_meta("board_clock", str(c["id"]))
+	when.add_theme_color_override("font_color", Color(0.72, 0.67, 0.6))
 	box.add_child(when)
-	box.add_child(_work_button("Open", _open_job.bind(str(c["id"])), true))
+	box.add_child(_work_button("Look at this job", _open_job.bind(str(c["id"])), true))
 	board_box.add_child(card)
+
+# What the job comes down to, in a few words.
+func _wants_text(c: Dictionary) -> String:
+	if bool(c.get("fight", false)):
+		return "a bad spirit driven out"
+	var bits: PackedStringArray = []
+	for row in c.get("needs", []):
+		bits.append("%d %s" % [int(row.get("qty", 0)), session._item_label(str(row.get("item", "")))])
+	if bits.is_empty():
+		return "a spirit to help"
+	return ", ".join(bits)
 
 func _board_sheet(c: Dictionary) -> void:
 	var card := _board_shell()
 	var box := card.get_child(0) as VBoxContainer
-	var kind := "Consultation" if session.is_consultation(c) else "Commission"
-	var title := _board_line("%s  ·  %s  ·  %s" % [c["name"], kind, str(c["difficulty"]).capitalize()])
-	title.add_theme_font_size_override("font_size", 18)
+	var consult: bool = session.is_consultation(c)
+	var title := _board_line("%s  ·  %s" % [c["name"], str(c["difficulty"]).capitalize()])
+	title.add_theme_font_size_override("font_size", 20)
 	box.add_child(title)
-	box.add_child(_board_line(str(c.get("customer", ""))))
-	var blurb := _board_line(str(c.get("blurb", "")))
-	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(blurb)
-	var stage := _board_line(_stage_text(c))
-	stage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(stage)
+	box.add_child(_board_line("From %s" % str(c.get("customer", "a customer"))))
+	box.add_child(_board_line(str(c.get("blurb", ""))))
+	var pay := _board_line(_pay_text(c))
+	pay.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
+	box.add_child(pay)
 	var when := _board_line(session.commission_time_text(c))
 	when.set_meta("board_clock", str(c["id"]))
 	box.add_child(when)
-	box.add_child(_board_line(_pay_text(c)))
 	var cid := str(c["id"])
 	if str(c["state"]) == "offered":
-		box.add_child(_work_button("Accept", _board_accept.bind(cid), true))
-		box.add_child(_board_action("Decline", _board_decline.bind(cid)))
 		_skill_lines(box, c)
 		_need_bars(box, c)
-		if session.is_consultation(c):
-			var offered_hint := _board_line(session.circle_hint(c))
-			offered_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			box.add_child(offered_hint)
+		var pair := HBoxContainer.new()
+		pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pair.add_theme_constant_override("separation", 10)
+		pair.add_child(_work_button("Take the job", _board_accept.bind(cid), true))
+		var no := _board_action("No thanks", _board_decline.bind(cid))
+		no.custom_minimum_size = Vector2(0, 44)
+		pair.add_child(no)
+		box.add_child(pair)
 		board_box.add_child(card)
 		return
-	if session.is_consultation(c):
-		var circle_note := _board_line(session.circle_hint(c))
-		circle_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.add_child(circle_note)
+	if consult:
 		_reading_block(box, c)
-		_spirit_block(box, c)
-		_rite_block(box, c)
 	else:
 		_skill_lines(box, c)
-		_spirit_block(box, c)
 	_need_bars(box, c)
+	_spirit_block(box, c)
+	if consult:
+		_rite_block(box, c)
 	var wait := _job_wait(c)
-	if wait == "":
-		var verb := "Turn the goods over to %s" % _customer_short(c)
-		if session.is_consultation(c):
-			verb = "Hand the work to %s" % _customer_short(c)
-		box.add_child(_work_button(verb, _board_deliver.bind(cid), true))
-	else:
-		box.add_child(_work_button(wait, _board_deliver.bind(cid), false))
+	var verb := "Hand it over to %s" % _customer_short(c)
+	if consult:
+		verb = "Help %s" % _customer_short(c)
+	box.add_child(_work_button(verb if wait == "" else wait, _board_deliver.bind(cid), wait == ""))
+	if consult and not bool(c.get("fight", false)):
+		var circle_note := _board_line(session.circle_hint(c))
+		circle_note.add_theme_color_override("font_color", Color(0.72, 0.67, 0.6))
+		box.add_child(circle_note)
 	board_box.add_child(card)
 
 func _board_shell() -> PanelContainer:
@@ -3589,77 +3889,55 @@ func _customer_short(c: Dictionary) -> String:
 
 func _stage_text(c: Dictionary) -> String:
 	if str(c.get("state", "")) == "offered":
-		if session.is_consultation(c):
-			return "Pinned. Open it to read the trouble and decide."
-		return "Pinned. Open it, then gather the goods into a chest."
-	if not session.is_consultation(c):
-		var prog: Dictionary = session.commission_progress(c)
-		if int(prog["need"]) <= 0 or bool(prog["done"]):
-			return "The goods are ready to hand over."
-		var who: Dictionary = session._assigned_worker(c)
-		if str(c.get("state", "")) == "accepted" and not who.is_empty():
-			return "%s is out filling this. In the chests: %d/%d." % [str(who.get("name", "A spirit")), int(prog["have"]), int(prog["need"])]
-		return "In the chests: %d/%d." % [int(prog["have"]), int(prog["need"])]
-	var parts: Array = []
-	var reading: Dictionary = {}
-	if c.get("reading", {}) is Dictionary:
-		reading = c["reading"]
-	if not reading.is_empty():
-		if bool(c.get("read_ok", false)):
-			parts.append("Reading done")
-		else:
-			parts.append("Reading")
-	if bool(c.get("fight", false)):
-		if bool(c.get("fought", false)):
-			parts.append("Met")
-		else:
-			parts.append("Still here")
-	var goods: Dictionary = session.commission_progress(c)
-	if int(goods["need"]) > 0:
-		parts.append("Goods %d/%d" % [int(goods["have"]), int(goods["need"])])
-	if parts.is_empty():
-		return "Work it with a spirit, then hand it over."
-	return " · ".join(parts)
+		return ""
+	if session.is_consultation(c):
+		var wait := _job_wait(c)
+		return "Next: " + wait.trim_suffix(".") if wait != "" else "Ready. Open it to finish."
+	var prog: Dictionary = session.commission_progress(c)
+	if int(prog["need"]) <= 0 or bool(prog["done"]):
+		return "Everything is in your chest. Open it to hand it over."
+	var who: Dictionary = session._assigned_worker(c)
+	if not who.is_empty():
+		return "%s is out getting this. In your chests: %d of %d." % [str(who.get("name", "A spirit")), int(prog["have"]), int(prog["need"])]
+	return "In your chests: %d of %d." % [int(prog["have"]), int(prog["need"])]
 
 func _pay_text(c: Dictionary) -> String:
 	var extras: Array = []
 	for item in c.get("rewards", []):
-		extras.append("%s ×%d" % [session._item_label(str(item.get("item", ""))), int(item.get("qty", 0))])
+		extras.append("%d %s" % [int(item.get("qty", 0)), session._item_label(str(item.get("item", "")))])
 	var extra := ""
 	if not extras.is_empty():
-		extra = "  ·  " + ", ".join(extras)
+		extra = ", and " + ", ".join(extras)
 	if str(c.get("state", "")) != "accepted":
-		return "%d gold, +%d reputation, %d shop xp%s" % [int(c["gold"]), int(c["rep"]), int(c["xp"]), extra]
+		return "Pays %d gold and %d fame%s" % [int(c["gold"]), int(c["rep"]), extra]
 	var pay: Dictionary = session.commission_payout(c)
-	var line := "%d gold if handed over now, +%d reputation, %d shop xp%s" % [int(pay["gold"]), int(pay["rep"]), int(c["xp"]), extra]
+	var line := "Pays %d gold and %d fame now%s." % [int(pay["gold"]), int(pay["rep"]), extra]
 	if str(c.get("worker_id", "")) == "" and not session.is_consultation(c):
-		line += "  Assigning a spirit raises the gold."
+		line += " Pick a spirit to help and it pays more."
 	return line
 
 func _job_wait(c: Dictionary) -> String:
 	if session.is_consultation(c):
-		var blocked: String = session._consult_block(c)
-		if blocked == "unread":
-			return "Read the signs first."
-		if blocked == "unassigned":
-			return "Assign a spirit first."
-		if blocked == "element":
-			return "That spirit does not match."
-		if blocked == "unfought":
-			return "Meet them before you hand the work over."
-		if blocked == "unfinished":
-			return "Finish the rite first."
+		match str(session._consult_block(c)):
+			"unread":
+				return "Answer the question first"
+			"unassigned":
+				return "Pick a spirit first"
+			"element":
+				return "Pick %s spirit" % session.an(str(c.get("element", "")))
+			"unfought":
+				return "Win the fight first"
 	var skills: Array = c.get("skills", [])
 	if not skills.is_empty():
 		var w: Dictionary = session.get_worker(str(c.get("worker_id", "")))
 		if w.is_empty():
-			return "Assign a spirit who can do this."
+			return "Pick a spirit first"
 		if not session._spirit_meets(w, c):
-			return "The assigned spirit is short on skill."
+			return "%s isn't skilled enough yet" % str(w["name"])
 	var prog: Dictionary = session.commission_progress(c)
 	for row in prog["lines"]:
 		if int(row["have"]) < int(row["qty"]):
-			return "The chest is short of %s." % str(row["name"])
+			return "Put %d more %s in a chest" % [int(row["qty"]) - int(row["have"]), str(row["name"])]
 	return ""
 
 func _reading_done(c: Dictionary) -> bool:
@@ -3681,41 +3959,27 @@ func _rite_ready(c: Dictionary) -> bool:
 		return false
 	return true
 
-func _gesture_text(c: Dictionary, label: String) -> String:
-	var spoken := label.to_lower()
-	if not _reading_done(c):
-		return "Read the signs, then %s" % spoken
-	var w: Dictionary = session.get_worker(str(c.get("worker_id", "")))
-	if w.is_empty():
-		return "Assign a spirit, then %s" % spoken
-	var el := str(c.get("element", ""))
-	if el != "" and session.spirit_element(w) != el:
-		return "Needs a %s spirit before %s" % [el, spoken]
-	return "With %s: %s" % [str(w["name"]), label]
-
 func _skill_lines(box: VBoxContainer, c: Dictionary) -> void:
-	var skills: Array = session.commission_skill_lines(c)
-	if skills.is_empty():
-		return
-	for row in skills:
+	for row in session.commission_skill_lines(c):
 		var met := int(row["best"]) >= int(row["level"])
 		var who := str(row["who"])
-		var best := who if who != "" else "nobody"
-		var short := ""
-		if not met:
-			short = "  (short)"
-		box.add_child(_board_line("%s %d or higher  ·  best %s %d%s" % [row["name"], int(row["level"]), best, int(row["best"]), short]))
+		var text := "Needs a spirit with %s %d or more." % [row["name"], int(row["level"])]
+		if who != "":
+			text += " %s %s." % [who, "can do it" if met else "has %d" % int(row["best"])]
+		var line := _board_line(text)
+		line.add_theme_color_override("font_color", Color(0.65, 0.86, 0.55) if met else Color(1.0, 0.6, 0.48))
+		box.add_child(line)
 
 func _need_bars(box: VBoxContainer, c: Dictionary) -> void:
 	var prog: Dictionary = session.commission_progress(c)
 	var lines: Array = prog["lines"]
 	if lines.is_empty():
 		return
-	box.add_child(_board_caption("In the chests"))
+	box.add_child(_board_caption("What it needs, and what is in your chests"))
 	for row in lines:
 		var have := int(row["have"])
 		var qty := int(row["qty"])
-		box.add_child(_board_line("%s  %d/%d" % [str(row["name"]), have, qty]))
+		box.add_child(_board_line("%s: %d of %d" % [str(row["name"]), have, qty]))
 		var bar := ProgressBar.new()
 		bar.max_value = maxi(1, qty)
 		bar.value = have
@@ -3742,10 +4006,7 @@ func _reading_block(box: VBoxContainer, c: Dictionary) -> void:
 		reading = c["reading"]
 	if reading.is_empty() or bool(c.get("read_ok", false)):
 		return
-	box.add_child(_board_caption("Read the signs"))
-	var prompt := _board_line(str(reading.get("prompt", "Which sign do you trust?")))
-	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(prompt)
+	box.add_child(_board_caption(str(reading.get("prompt", "What do you think it is?"))))
 	var cid := str(c["id"])
 	for choice in reading.get("choices", []):
 		var choice_id := str(choice.get("id", ""))
@@ -3754,31 +4015,24 @@ func _reading_block(box: VBoxContainer, c: Dictionary) -> void:
 func _rite_block(box: VBoxContainer, c: Dictionary) -> void:
 	if not bool(c.get("fight", false)):
 		return
-	var cid := str(c["id"])
-	if not bool(c.get("fought", false)):
-		var enemy := str(c.get("enemy", "the shade"))
-		var meet := "Meet %s" % enemy
-		if not _reading_done(c):
-			meet = "Read the signs, then meet %s" % enemy
-		elif session.get_worker(str(c.get("worker_id", ""))).is_empty():
-			meet = "Assign a spirit, then meet %s" % enemy
-		box.add_child(_work_button(meet, _board_fight.bind(cid), _rite_ready(c)))
-	else:
-		box.add_child(_board_line("The entity has yielded."))
+	if bool(c.get("fought", false)):
+		box.add_child(_board_line("You won the fight."))
+		return
+	box.add_child(_work_button("Fight the %s" % str(c.get("enemy", "shade")).to_lower(), _board_fight.bind(str(c["id"])), _rite_ready(c)))
 
 func _spirit_block(box: VBoxContainer, c: Dictionary) -> void:
 	var cid := str(c["id"])
-	box.add_child(_board_caption("Who stands with you"))
+	box.add_child(_board_caption("Which spirit helps"))
 	var worker: Dictionary = session.get_worker(str(c.get("worker_id", "")))
 	if worker.is_empty():
-		box.add_child(_board_line("Nobody is assigned."))
+		box.add_child(_board_line("None yet."))
 	else:
-		var standing := "Assigned: %s" % str(worker["name"])
+		var standing := "%s is helping" % str(worker["name"])
 		var el: String = session.spirit_element(worker)
 		if el != "":
 			standing += "  (%s)" % el
 		box.add_child(_board_line(standing))
-		box.add_child(_board_action("Unassign", _board_assign.bind(cid, "")))
+		box.add_child(_board_action("Send them back", _board_assign.bind(cid, "")))
 	var shown := 0
 	for w in session.workers:
 		if shown >= 8:
@@ -3807,7 +4061,7 @@ func _spirit_block(box: VBoxContainer, c: Dictionary) -> void:
 		box.add_child(_assign_row(detail, _board_assign.bind(cid, wid)))
 		shown += 1
 	if shown == 0 and worker.is_empty() and (not (c.get("skills", []) as Array).is_empty() or str(c.get("element", "")) != ""):
-		box.add_child(_board_line("No spirit here matches this work yet."))
+		box.add_child(_board_line("None of your spirits can do this yet."))
 
 func _assign_row(detail: String, cb: Callable) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -3817,7 +4071,7 @@ func _assign_row(detail: String, cb: Callable) -> HBoxContainer:
 	var who := _board_line(detail)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(who)
-	row.add_child(_small("Assign", cb))
+	row.add_child(_small("Pick", cb))
 	return row
 
 func _work_button(text: String, cb: Callable, enabled: bool) -> Button:
@@ -3843,29 +4097,29 @@ func _work_button(text: String, cb: Callable, enabled: bool) -> Button:
 func _omen_card() -> void:
 	if session.ward_until > session.game_seconds and str(session.omen.get("state", "")) != "open":
 		var hours := int((session.ward_until - session.game_seconds) / 3600.0)
-		var ward := _board_line("A ward lies over the shop for about %d hours." % maxi(1, hours))
+		var ward := _board_line("Your shop is safe from bad spirits for about %d hours." % maxi(1, hours))
 		ward.set_meta("board_clock", "ward")
 		board_box.add_child(ward)
 	var o: Dictionary = session.omen
 	var state := str(o.get("state", ""))
 	if state == "":
 		return
-	board_box.add_child(_board_caption(str(o.get("name", "Disturbance"))))
+	board_box.add_child(_board_caption("Trouble in your shop: %s" % str(o.get("name", "something is wrong"))))
 	var blurb := _board_line(str(o.get("blurb", "")))
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	board_box.add_child(blurb)
 	if state != "open":
-		var word := "settled" if state == "done" else "ran on"
-		board_box.add_child(_board_line("The disturbance %s." % word))
-		board_box.add_child(_small("Dismiss", _board_omen_dismiss))
+		var word := "This is over. Your shop is fine again." if state == "done" else "You ran out of time, and it cost you some fame."
+		board_box.add_child(_board_line(word))
+		board_box.add_child(_small("OK", _board_omen_dismiss))
 		return
 	if str(o.get("kind", "")) == "invasion":
-		board_box.add_child(_board_line("Summon a spirit and drive it out."))
+		board_box.add_child(_board_line("Pick a spirit to fight it."))
 		var shown := 0
 		for w in session.workers:
 			if shown >= 6:
 				break
-			board_box.add_child(_board_action("Repel with %s" % str(w["name"]), _board_repel.bind(str(w.get("spirit_id", "")))))
+			board_box.add_child(_board_action("Fight with %s" % str(w["name"]), _board_repel.bind(str(w.get("spirit_id", "")))))
 			shown += 1
 		return
 	if not bool(o.get("picked", false)):
@@ -3879,6 +4133,7 @@ func _omen_card() -> void:
 
 func _board_action(text: String, cb: Callable) -> Button:
 	var b := _small(text, cb)
+	b.custom_minimum_size = Vector2(0, 44)
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.clip_text = true
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3887,48 +4142,50 @@ func _board_action(text: String, cb: Callable) -> Button:
 func _rite_toast(res: String) -> void:
 	match res:
 		"ok":
-			toast("That holds.")
+			toast("That's it.")
 		"wrong":
-			toast("That is not the sign.")
+			toast("That's not it. Try another answer.")
 		"slip":
-			toast("The gesture slips. Begin again.")
+			toast("That didn't work. Start again.")
 		"unread":
-			toast("Read the signs first.")
+			toast("Answer the question first.")
 		"unassigned":
-			toast("Assign a spirit first.")
+			toast("Pick a spirit first.")
 		"element":
-			toast("That spirit does not match.")
+			toast("This job needs another kind of spirit.")
 		"unfought":
-			toast("The entity is still here.")
+			toast("Win the fight first.")
 		"unfinished":
-			toast("The rite is not finished.")
+			toast("This isn't finished yet.")
 		"short":
-			toast("The chests are short.")
+			toast("Your chests don't have enough yet.")
 		"skill":
-			toast("The assigned spirit is short on skill.")
+			toast("That spirit isn't skilled enough yet.")
 		"disturbance":
-			toast("Deal with the spirit in the shop first.")
-		"done":
-			toast("Already finished.")
+			toast("Deal with the trouble in the shop first.")
+		"done", "already":
+			toast("Already done.")
+		"expired":
+			toast("Too late. The time ran out.")
 		_:
 			toast(res)
 
 func _board_accept(cid: String) -> void:
 	var res: String = session.accept_commission(cid)
-	toast("Accepted." if res == "ok" else res)
+	toast("Job taken." if res == "ok" else res)
 	board_sig = ""
 	refresh_board()
 
 func _board_decline(cid: String) -> void:
 	var res: String = session.decline_commission(cid)
-	toast("Declined." if res == "ok" else res)
+	toast("Job turned down." if res == "ok" else res)
 	board_sig = ""
 	refresh_board()
 
 func _board_deliver(cid: String) -> void:
 	var res: String = session.deliver_commission(cid)
 	if res == "ok":
-		toast("Turned in.")
+		toast("Done. You got paid.")
 	else:
 		_rite_toast(res)
 	board_sig = ""
@@ -3937,29 +4194,17 @@ func _board_deliver(cid: String) -> void:
 func _board_read(cid: String, choice_id: String) -> void:
 	var res: String = session.read_consultation(cid, choice_id)
 	if res == "ok":
-		toast("The reading holds.")
-	else:
-		_rite_toast(res)
-	board_sig = ""
-	refresh_board()
-
-func _board_rite(cid: String, gesture: String) -> void:
-	var res: String = session.perform_ritual(cid, gesture)
-	if res == "ok":
-		var job: Dictionary = session._find_commission(cid)
-		if int(job.get("step_i", 0)) >= session.ritual_steps(job).size():
-			toast("The rite holds.")
-		else:
-			toast("That gesture holds.")
+		toast("Yes, that's it.")
 	else:
 		_rite_toast(res)
 	board_sig = ""
 	refresh_board()
 
 func _board_fight(cid: String) -> void:
+	Game.save_now()
 	var res: String = session.begin_consult_fight(cid)
 	if res == "ok":
-		toast("The entity turns to face you.")
+		toast("Here it comes!")
 		board_panel.visible = false
 	else:
 		_rite_toast(res)
@@ -3967,9 +4212,10 @@ func _board_fight(cid: String) -> void:
 	refresh_board()
 
 func _board_repel(spirit_id: String) -> void:
+	Game.save_now()
 	var res: String = session.begin_omen_fight(spirit_id)
 	if res == "ok":
-		toast("You step between the customers and the spirit.")
+		toast("Here it comes!")
 		board_panel.visible = false
 	else:
 		_rite_toast(res)
@@ -3995,65 +4241,135 @@ func _board_omen_dismiss() -> void:
 
 func _board_assign(cid: String, worker_id: String) -> void:
 	var res: String = session.assign_commission(cid, worker_id)
-	toast("Assigned." if res == "ok" else res)
+	toast(("They will help." if worker_id != "" else "They went back to their own job.") if res == "ok" else res)
 	board_sig = ""
 	refresh_board()
 
-func _page_contracts() -> void:
-	page_box.add_child(_line("Customer commissions are on the Board, in the top row."))
-	for c in session.contracts:
-		var cid := str(c["id"])
-		page_box.add_child(_line("%s: %d %s, %s quality (%s)" % [c["title"], int(c["qty"]), _item_name(str(c["item"])), c["quality"], c["state"]]))
-		if str(c["state"]) == "offered":
-			page_box.add_child(_small("Accept", _accept_contract.bind(cid)))
-		elif str(c["state"]) == "accepted":
-			page_box.add_child(_small("Deliver", _deliver_contract.bind(cid)))
-
 func _page_prices() -> void:
-	var note := _caption("Prices follow ingredients, quality, and your markup. The floor is half of fair. Customers walk away above triple.")
+	var note := _caption("A fair price sells well. Charge a little more and some people leave. Nobody pays more than 3 times the fair price.")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page_box.add_child(note)
 	for item_id in session.shelf_goods():
 		if not session.content["items"].has(item_id):
 			continue
 		var iid: String = str(item_id)
-		var edit := SpinBox.new()
-		edit.min_value = 1
-		edit.max_value = 999
-		edit.value = float(session.price_of(iid))
-		var row := _labelled("%s  (fair %d, now %d)" % [session.content["items"][iid]["name"], session.fair_price(iid), session.price_of(iid)], edit)
+		var edit := Stepper.new(1, 999, float(session.price_of(iid)))
+		var row := _labelled("%s   fair price %d" % [session.content["items"][iid]["name"], session.fair_price(iid)], edit)
 		row.add_child(_small("Set price", _set_item_price.bind(iid, edit)))
 		page_box.add_child(row)
-	var markup := SpinBox.new()
-	markup.min_value = 0.5
-	markup.max_value = 2.5
-	markup.step = 0.05
-	markup.value = float(session.markups.get("product", 1.0))
-	page_box.add_child(_line("Product markup"))
-	page_box.add_child(markup)
-	page_box.add_child(_small("Apply product markup", _apply_markup.bind(markup)))
+
+const PARTY_MAX := 3
 
 func _refresh_map() -> void:
 	if not map_panel.visible or not map_dirty:
 		return
 	map_dirty = false
 	for child in map_panel.get_children():
+		map_panel.remove_child(child)
 		child.queue_free()
+	var close := _small("Close", func() -> void: map_panel.visible = false)
+	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	close.offset_left = -126
+	close.offset_top = 12
+	close.offset_right = -14
+	close.offset_bottom = 62
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 18
+	scroll.offset_top = 14
+	scroll.offset_right = -10
+	scroll.offset_bottom = -12
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	map_panel.add_child(scroll)
+	map_panel.add_child(close)
 	var box := VBoxContainer.new()
-	box.position = Vector2(12, 12)
-	box.size = Vector2(490, 390)
-	map_panel.add_child(box)
-	box.add_child(_caption("Regions"))
-	box.add_child(_small("Shop", func() -> void: toast_text(session.travel_to("shop"))))
-	box.add_child(_small("Spirit world door", func() -> void: toast_text(session.travel_to("meadow"))))
-	for id in ["meadow", "forest", "crystal", "ember", "grove"]:
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 10)
+	scroll.add_child(box)
+	var go := HBoxContainer.new()
+	go.add_theme_constant_override("separation", 10)
+	box.add_child(go)
+	for pair in [["Go to the shop", "shop"], ["Go to the spirit world", "meadow"]]:
+		var b := _small(str(pair[0]), _travel.bind(str(pair[1])))
+		b.custom_minimum_size = Vector2(230, 52)
+		b.disabled = str(session.view_area) == str(pair[1])
+		go.add_child(b)
+	var head := _caption("Guardians")
+	head.add_theme_font_size_override("font_size", 23)
+	box.add_child(head)
+	box.add_child(_line("Each place has a guardian. Beat one to win gold and open the next place. The shop keeps running while you fight."))
+	# Who goes: tap a face to bring that spirit along or leave it at home.
+	fight_party = fight_party.filter(func(id: Variant) -> bool: return session.owned.has(id))
+	if fight_party.is_empty():
+		fight_party = _strongest(PARTY_MAX)
+	box.add_child(_caption("Who comes with you (up to %d)" % PARTY_MAX))
+	var faces := HFlowContainer.new()
+	faces.add_theme_constant_override("h_separation", 8)
+	faces.add_theme_constant_override("v_separation", 8)
+	box.add_child(faces)
+	for id in session.owned:
+		var sid := str(id)
+		var face := _small(str(session.spirits[sid]["name"]), _toggle_party.bind(sid))
+		face.toggle_mode = true
+		face.set_pressed_no_signal(fight_party.has(sid))
+		face.icon = SpiritCard.portrait(sid)
+		face.expand_icon = true
+		face.custom_minimum_size = Vector2(196, 66)
+		faces.add_child(face)
+	var last := ""
+	for id in session.GUARDIAN_ORDER:
 		var reg: Dictionary = session.content["regions"][id]
 		var open := bool(session.regions_state.get(id, {}).get("unlocked", false))
-		var rid: String = str(id)
-		box.add_child(_line("%s — %s" % [reg["name"], "open" if open else "sealed"]))
-		if open:
-			box.add_child(_small("Walk " + str(reg["name"]), _walk_region.bind(rid)))
-			box.add_child(_small("Face " + str(reg["guardian"]), _face_region.bind(rid)))
+		var beaten := bool(session.defeated.get(id, false))
+		var card := _board_shell()
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		card.get_child(0).add_child(row)
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(words)
+		var name_label := _line("%s: %s" % [reg["name"], reg["guardian"]])
+		name_label.add_theme_font_size_override("font_size", 20)
+		words.add_child(name_label)
+		var note := "Locked. Beat the %s first." % last
+		if beaten:
+			note = "Beaten. You can fight again for %d gold." % int(reg["reward_gold"])
+		elif open:
+			note = "Wins you %d gold. %d enemies." % [int(reg["reward_gold"]), int(reg["enemy_count"])]
+		var line := _line(note)
+		line.add_theme_color_override("font_color", GREEN if beaten else (CREAM if open else Color(0.62, 0.58, 0.53)))
+		words.add_child(line)
+		var fight := _work_button("Fight again" if beaten else "Fight", _face_region.bind(str(id)), open)
+		fight.custom_minimum_size = Vector2(150, 56)
+		fight.size_flags_horizontal = Control.SIZE_SHRINK_END
+		row.add_child(fight)
+		box.add_child(card)
+		last = str(reg["guardian"])
+
+func _strongest(count: int) -> Array:
+	var ids: Array = session.owned.duplicate()
+	ids.sort_custom(func(a: Variant, b: Variant) -> bool: return _fight_worth(str(a)) > _fight_worth(str(b)))
+	return ids.slice(0, count)
+
+func _fight_worth(sid: String) -> float:
+	return float(session.spirits[sid]["max_health"]) * session.fighter_factor(sid, "health") * session.fighter_factor(sid, "strength")
+
+func _toggle_party(sid: String) -> void:
+	if fight_party.has(sid):
+		if fight_party.size() > 1:
+			fight_party.erase(sid)
+		else:
+			toast("At least one spirit has to come.")
+	elif fight_party.size() >= PARTY_MAX:
+		toast("Only %d can come. Tap one to leave it at home first." % PARTY_MAX)
+	else:
+		fight_party.append(sid)
+	map_dirty = true
+
+func _travel(area: String) -> void:
+	map_panel.visible = false
+	if session.travel_to(area) == "ok":
+		world.face_arrival()
 
 func _refresh_combat() -> void:
 	var active := bool(session.combat.get("active", false))
@@ -4061,31 +4377,71 @@ func _refresh_combat() -> void:
 	if not active:
 		return
 	for child in combat_box.get_children():
+		combat_box.remove_child(child)
 		child.queue_free()
 	var party: Array = session.combat.get("party", [])
 	var idx := int(session.combat.get("active_index", 0))
-	if idx >= 0 and idx < party.size():
-		var member: Dictionary = party[idx]
-		var defn: Dictionary = session.spirits[str(member["spirit_id"])]
-		combat_box.add_child(_line("%s  %d/%d  shield %d" % [defn["name"], int(member["hp"]), int(member["max_hp"]), int(member.get("shield", 0))]))
-		var moves: Array = defn["moves"]
-		for i in range(mini(3, moves.size())):
-			var cd := float(member["cds"].get(str(moves[i]["id"]), 0.0))
-			combat_box.add_child(_line("%d %s  %.1f" % [i + 1, moves[i]["name"], cd]))
+	for i in party.size():
+		var member: Dictionary = party[i]
+		var name := str(session.spirits[str(member["spirit_id"])]["name"])
+		var shield := int(member.get("shield", 0))
+		var note := "  shield %d" % shield if shield > 0 else ""
+		_health_bar(name + note, int(member["hp"]), int(member["max_hp"]), Color(0.45, 0.72, 0.38) if i == idx else Color(0.35, 0.45, 0.33), i == idx)
+	combat_box.add_child(HSeparator.new())
 	for foe in session.combat.get("enemies", []):
 		if bool(foe.get("alive", false)):
-			combat_box.add_child(_line("%s  %d" % [foe["name"], int(foe["hp"])]))
+			_health_bar(str(foe["name"]), int(foe["hp"]), int(foe["max_hp"]), Color(0.78, 0.3, 0.24), true)
+	switch_button.visible = party.size() > 1
+	if idx < 0 or idx >= party.size():
+		return
+	var fighter: Dictionary = party[idx]
+	var moves: Array = session.spirits[str(fighter["spirit_id"])]["moves"]
+	for i in move_buttons.size():
+		var b: Button = move_buttons[i]
+		b.visible = i < moves.size()
+		if not b.visible:
+			continue
+		var wait := float(fighter["cds"].get(str(moves[i]["id"]), 0.0))
+		b.text = str(moves[i]["name"]) if wait <= 0.05 else "%s\n%d" % [moves[i]["name"], ceili(wait)]
+		b.modulate = Color.WHITE if wait <= 0.05 else Color(0.6, 0.57, 0.53)
+
+func _health_bar(who: String, hp: int, most: int, tint: Color, strong: bool) -> void:
+	var meter := ProgressBar.new()
+	meter.max_value = maxi(1, most)
+	meter.value = maxi(0, hp)
+	meter.show_percentage = false
+	meter.custom_minimum_size = Vector2(COMBAT_BOX_WIDE, 32 if strong else 24)
+	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.1, 0.08, 0.07, 0.85)
+	back.set_corner_radius_all(6)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = tint
+	fill.set_corner_radius_all(6)
+	meter.add_theme_stylebox_override("background", back)
+	meter.add_theme_stylebox_override("fill", fill)
+	var words := Label.new()
+	words.text = "  %s   %d/%d" % [who, maxi(0, hp), most]
+	words.set_anchors_preset(Control.PRESET_FULL_RECT)
+	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	words.add_theme_font_size_override("font_size", 17 if strong else 14)
+	words.add_theme_constant_override("outline_size", 4)
+	words.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.04))
+	meter.add_child(words)
+	combat_box.add_child(meter)
 
 func _item_name(item: String) -> String:
 	return str(session.content["items"].get(session._base(item), {}).get("name", item.replace("_", " ").capitalize()))
 
 func _labelled(text: String, field: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
 	var label := _line(text)
-	label.custom_minimum_size.x = 260
+	label.custom_minimum_size.x = 380
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	row.add_child(label)
-	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(field)
 	return row
 
@@ -4100,9 +4456,9 @@ func _catalog() -> void:
 	catalog = Panel.new()
 	catalog.set_anchors_preset(Control.PRESET_FULL_RECT)
 	catalog.offset_left = 24 + MoveStick.WIDE + 16
-	catalog.offset_top = 92
+	catalog.offset_top = PANEL_TOP
 	catalog.offset_right = -16
-	catalog.offset_bottom = -116
+	catalog.offset_bottom = PANEL_BOTTOM
 	catalog.visible = false
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.11, 0.09, 0.08, 1)
@@ -4110,8 +4466,13 @@ func _catalog() -> void:
 	catalog.add_theme_stylebox_override("panel", panel_style)
 	add_child(catalog)
 	catalog_blurb = Label.new()
-	catalog_blurb.position = Vector2(16, 8)
-	catalog_blurb.size = Vector2(980, 28)
+	catalog_blurb.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	catalog_blurb.offset_left = 16
+	catalog_blurb.offset_top = 8
+	catalog_blurb.offset_right = -16
+	catalog_blurb.offset_bottom = 36
+	catalog_blurb.clip_text = true
+	catalog_blurb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	catalog_blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	catalog_blurb.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	catalog.add_child(catalog_blurb)
@@ -4132,9 +4493,10 @@ func _catalog() -> void:
 	close.offset_bottom = 84
 	catalog.add_child(close)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 12
-	scroll.offset_top = 92
+	scroll.offset_top = PANEL_TOP
 	scroll.offset_right = -12
 	scroll.offset_bottom = -12
 	catalog.add_child(scroll)
@@ -4168,15 +4530,15 @@ func _paint_catalog_tabs() -> void:
 	if catalog_blurb == null:
 		return
 	if catalog_tab == "restock":
-		catalog_blurb.text = "Goods. These arrive in a box. Carry it to a shelf and unload it." + _next_unlock_text("goods")
+		catalog_blurb.text = "Goods to sell. They come in a box by the front door. Carry it to a shelf." + _next_unlock_text("goods")
 	elif catalog_tab == "shelves":
-		catalog_blurb.text = "Display. These hold goods, and stock sits on the boards."
+		catalog_blurb.text = "Shelves and stands to put your goods on."
 	elif catalog_tab == "farming":
-		catalog_blurb.text = "Farming. Carry the box through the otherworld door and set it down in the spirit world."
+		catalog_blurb.text = "Farming. Carry the box through the glowing door and put it down in the spirit world."
 	elif catalog_tab == "seeds":
-		catalog_blurb.text = "Seeds go in the seed tin, one per plot square. Tend crops daily." + _next_unlock_text("seeds")
+		catalog_blurb.text = "Plant one seed per square, and look after your crops every day." + _next_unlock_text("seeds")
 	else:
-		catalog_blurb.text = "Furniture. Counters and fittings. Display is its own tab."
+		catalog_blurb.text = "Things that make your shop nicer."
 
 func _toggle_catalog() -> void:
 	catalog.visible = not catalog.visible
@@ -4190,7 +4552,7 @@ func _refresh_catalog() -> void:
 	if catalog == null or not catalog.visible:
 		return
 	var width := get_viewport().get_visible_rect().size.x
-	catalog_grid.columns = 2 if width < 900.0 else 4
+	catalog_grid.columns = maxi(2, int((width - 24.0 - MoveStick.WIDE - 72.0) / (ORDER_CARD + 12.0)))
 	var sig := "%s:%d:%d:%d:%s" % [catalog_tab, session.ledger.gold, session.unlocked.size(), session.shop_level, str(session.seeds) if catalog_tab == "seeds" else ""]
 	if sig == catalog_sig:
 		return
@@ -4223,10 +4585,9 @@ func _refresh_catalog() -> void:
 func _catalog_card(kind: String) -> Panel:
 	var spec: Dictionary = session.content["pieces"][kind]
 	var card := _order_card()
-	card.custom_minimum_size = Vector2(176, 256)
+	card.custom_minimum_size = Vector2(ORDER_CARD, 276)
 	var box := VBoxContainer.new()
-	box.position = Vector2(8, 6)
-	box.custom_minimum_size = Vector2(160, 244)
+	_fill_card(box)
 	card.add_child(box)
 	box.add_child(_thumb_frame(world.piece_thumb(kind)))
 	var title_label := Label.new()
@@ -4240,20 +4601,15 @@ func _catalog_card(kind: String) -> Panel:
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
 	if spec.has("blurb"):
-		card.custom_minimum_size = Vector2(176, 296)
-		box.custom_minimum_size = Vector2(160, 284)
+		card.custom_minimum_size = Vector2(ORDER_CARD, 322)
 		var about := Label.new()
 		about.text = str(spec["blurb"])
 		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		about.custom_minimum_size = Vector2(160, 0)
-		about.add_theme_font_size_override("font_size", 13)
+		about.add_theme_font_size_override("font_size", 15)
 		about.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
 		box.add_child(about)
-	var qty := SpinBox.new()
-	qty.min_value = 1
-	qty.max_value = 20
-	qty.value = 1
-	qty.custom_minimum_size = Vector2(140, 28)
+	var qty := Stepper.new(1, 20, 1)
 	box.add_child(qty)
 	box.add_child(_small("Buy", _buy_fixture.bind(kind, qty)))
 	return card
@@ -4275,10 +4631,9 @@ func _next_unlock_text(kind: String) -> String:
 func _seed_card(crop: String) -> Panel:
 	var spec: Dictionary = session.crop_spec(crop)
 	var card := _order_card()
-	card.custom_minimum_size = Vector2(176, 296)
+	card.custom_minimum_size = Vector2(ORDER_CARD, 322)
 	var box := VBoxContainer.new()
-	box.position = Vector2(8, 6)
-	box.custom_minimum_size = Vector2(160, 284)
+	_fill_card(box)
 	card.add_child(box)
 	box.add_child(_thumb_frame(world.crop_thumb(crop)))
 	var title_label := Label.new()
@@ -4293,17 +4648,13 @@ func _seed_card(crop: String) -> Panel:
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
 	var about := Label.new()
-	about.text = "In the tin: %d\n%d a square  ·  ripe in %s" % [session.seed_count(crop), int(spec.get("yield", 1)), _days_text(session.crop_days(crop))]
+	about.text = "You have: %d\n%d a square  ·  ripe in %s" % [session.seed_count(crop), int(spec.get("yield", 1)), _days_text(session.crop_days(crop))]
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.custom_minimum_size = Vector2(160, 0)
-	about.add_theme_font_size_override("font_size", 13)
+	about.add_theme_font_size_override("font_size", 15)
 	about.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
 	box.add_child(about)
-	var qty := SpinBox.new()
-	qty.min_value = 1
-	qty.max_value = 20
-	qty.value = 1
-	qty.custom_minimum_size = Vector2(140, 28)
+	var qty := Stepper.new(1, 20, 1)
 	box.add_child(qty)
 	var buy := _small("Buy", _buy_seeds.bind(crop, qty))
 	box.add_child(buy)
@@ -4324,17 +4675,17 @@ func _mark_order_locked(card: Panel, faded: Array, status: Label, level: int) ->
 		var item := node as CanvasItem
 		if item != null:
 			item.modulate = Color(1, 1, 1, 0.18)
-		var spin := node as SpinBox
+		var spin := node as Stepper
 		if spin != null:
 			spin.editable = false
 	var buy := faded.back() as Button
 	if buy != null:
 		buy.disabled = true
 
-func _buy_seeds(crop: String, qty: SpinBox) -> void:
+func _buy_seeds(crop: String, qty: Stepper) -> void:
 	var res: Dictionary = session.buy_seeds(crop, int(qty.value))
 	if bool(res.get("ok", false)):
-		toast("Bought %d %s seeds for %d gold. They are in the seed tin." % [int(res["qty"]), session.crop_spec(crop)["name"], int(res["cost"])])
+		toast("Bought %d %s seeds for %d gold." % [int(res["qty"]), session.crop_spec(crop)["name"], int(res["cost"])])
 		catalog_sig = ""
 		farm_sig = ""
 	else:
@@ -4357,8 +4708,18 @@ func _thumb_frame(tex: Texture2D) -> PanelContainer:
 	frame.add_child(pic)
 	return frame
 
+const ORDER_CARD := 204.0
+
+func _fill_card(box: VBoxContainer) -> void:
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 8
+	box.offset_top = 6
+	box.offset_right = -8
+	box.offset_bottom = -8
+
 func _order_card() -> Panel:
 	var card := Panel.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.2, 0.17, 0.15, 1)
 	style.set_corner_radius_all(6)
@@ -4368,10 +4729,9 @@ func _order_card() -> Panel:
 func _stock_card(item: String) -> Panel:
 	var spec: Dictionary = session.content["items"][item]
 	var card := _order_card()
-	card.custom_minimum_size = Vector2(176, 256)
+	card.custom_minimum_size = Vector2(ORDER_CARD, 322)
 	var box := VBoxContainer.new()
-	box.position = Vector2(8, 6)
-	box.custom_minimum_size = Vector2(160, 244)
+	_fill_card(box)
 	card.add_child(box)
 	box.add_child(_thumb_frame(world.good_thumb(item)))
 	var title_label := Label.new()
@@ -4385,11 +4745,12 @@ func _stock_card(item: String) -> Panel:
 	price.custom_minimum_size = Vector2(160, 24)
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
-	var qty := SpinBox.new()
-	qty.min_value = 1
-	qty.max_value = 20
-	qty.value = 1
-	qty.custom_minimum_size = Vector2(140, 28)
+	var about := Label.new()
+	about.text = "%d in a box\nEach sells for %d" % [session.BOX_LIMIT, session.price_of(item)]
+	about.add_theme_font_size_override("font_size", 15)
+	about.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
+	box.add_child(about)
+	var qty := Stepper.new(1, 20, 1)
 	box.add_child(qty)
 	var buy := _small("Buy", _buy_stock.bind(item, qty))
 	box.add_child(buy)
@@ -4397,33 +4758,33 @@ func _stock_card(item: String) -> Panel:
 	if session.goods_unlocked(item):
 		price.text = "%d gold a box" % session.box_price(item)
 	else:
-		_mark_order_locked(card, [thumb, title_label, qty, buy], price, session.goods_level(item))
+		_mark_order_locked(card, [thumb, title_label, about, qty, buy], price, session.goods_level(item))
 	return card
 
-func _buy_fixture(kind: String, qty: SpinBox) -> void:
+func _buy_fixture(kind: String, qty: Stepper) -> void:
 	var res: Dictionary = session.order_box(kind, int(qty.value))
 	var spec: Dictionary = session.content["pieces"][kind]
 	if bool(res.get("ok", false)):
 		var n := int(qty.value)
 		if n > 1:
-			toast("Bought %d boxes of %s. They drop into a stack by the front door." % [n, spec["name"]])
+			toast("Bought %d boxes of %s. They are by the front door." % [n, spec["name"]])
 		elif bool(res.get("stacked", false)):
-			toast("Bought %s. It drops onto the stack by the front door." % spec["name"])
+			toast("Bought %s. It is by the front door." % spec["name"])
 		else:
-			toast("Bought %s. It drops in a box by the front door." % spec["name"])
+			toast("Bought %s. It is in a box by the front door." % spec["name"])
 		catalog_sig = ""
 	else:
 		toast(str(res.get("error", "cannot buy")))
 
-func _buy_stock(item: String, qty: SpinBox) -> void:
+func _buy_stock(item: String, qty: Stepper) -> void:
 	var boxes := int(qty.value)
 	var res: Dictionary = session.order_stock_boxes(item, boxes)
 	var spec: Dictionary = session.content["items"][item]
 	if bool(res.get("ok", false)):
 		if boxes == 1:
-			toast("Bought a box of %s. It drops by the front door, %d/%d." % [spec["name"], session.BOX_LIMIT, session.BOX_LIMIT])
+			toast("Bought a box of %s. It is by the front door." % str(spec["name"]))
 		else:
-			toast("Bought %d boxes of %s. They drop into a stack, each %d/%d." % [boxes, spec["name"], session.BOX_LIMIT, session.BOX_LIMIT])
+			toast("Bought %d boxes of %s. They are by the front door." % [boxes, spec["name"]])
 		catalog_sig = ""
 	else:
 		toast(str(res.get("error", "cannot buy")))
@@ -4431,18 +4792,11 @@ func _buy_stock(item: String, qty: SpinBox) -> void:
 func _pick_build(kind: String) -> void:
 	world.build_kind = kind
 
-func _apply_shelf(id: String, pick: OptionButton, qty: SpinBox) -> void:
+func _apply_shelf(id: String, pick: OptionButton, qty: Stepper) -> void:
 	if pick.selected < 0:
 		return
 	var res: String = session.set_display(id, str(pick.get_item_metadata(pick.selected)), int(qty.value))
 	toast_text("Shelf set: %s, keep %d." % [pick.get_item_text(pick.selected), int(qty.value)] if res == "ok" else res)
-
-func _assign_job(wid: String, job: String) -> void:
-	var res: Dictionary = session.assign_job(wid, job)
-	toast_text(str(res.get("error", "assigned")))
-
-func _set_district(wid: String, district: LineEdit) -> void:
-	session.set_worker_district(wid, district.text.strip_edges())
 
 func _pick_spirit(sid: String) -> void:
 	var second: bool = session.owned.size() == 1
@@ -4451,79 +4805,121 @@ func _pick_spirit(sid: String) -> void:
 	if res != "ok":
 		toast(res)
 	elif second:
-		toast("%s joins the shop and restocks the displays." % name)
+		toast("%s joined and will carry boxes to the shelves." % name)
 	else:
-		toast("%s joins you in the spirit world." % name)
+		toast("%s joined and helps at the counter." % name)
 	spirit_sig = ""
 	_refresh_spirit_picker()
 
-func _apply_station(pid: String, recipe: LineEdit, cap: SpinBox) -> void:
-	toast_text(session.set_station_job(pid, recipe.text.strip_edges(), int(cap.value)))
-
 func _queue_research(rid: String) -> void:
-	toast_text(session.queue_research(rid))
+	if session.queue_research(rid) == "ok":
+		toast("Studying %s." % str(session.content["research"][rid]["name"]))
+	_show_page("research")
 
-func _accept_contract(cid: String) -> void:
-	toast_text(session.accept_contract(cid))
-
-func _deliver_contract(cid: String) -> void:
-	toast_text(session.deliver_contract(cid))
-
-func _set_item_price(item_id: String, edit: SpinBox) -> void:
-	toast_text(session.set_price(item_id, int(edit.value)))
-
-func _apply_markup(markup: SpinBox) -> void:
-	session.set_markup("product", float(markup.value))
-
-func _walk_region(area: String) -> void:
-	toast_text(session.travel_to(area))
+func _set_item_price(item_id: String, edit: Stepper) -> void:
+	var name := str(session.content["items"][item_id]["name"])
+	if session.set_price(item_id, int(edit.value)) == "ok":
+		toast("%s now sells for %d gold." % [name, int(edit.value)])
+	else:
+		toast("That is too low for %s." % name)
 
 func _face_region(area: String) -> void:
-	var party: Array = []
-	if not session.owned.is_empty():
-		party.append(session.owned[0])
-	var res: Dictionary = session.start_expedition(area, party)
-	toast_text("" if bool(res.get("ok", false)) else str(res.get("error", "")))
+	# The last safe moment before a fight, which is not part of a save.
+	Game.save_now()
+	var res: Dictionary = session.start_expedition(area, fight_party)
+	if not bool(res.get("ok", false)):
+		toast(str(res.get("error", "")))
+		return
+	world.face_fight()
 	map_panel.visible = false
+	toast("Walk up and press Attack. Press Dodge when an enemy glows.")
 
 func _day_report() -> void:
 	report_panel = Panel.new()
-	report_panel.position = Vector2(390, 160)
-	report_panel.size = Vector2(420, 220)
+	report_panel.set_anchors_preset(Control.PRESET_CENTER)
 	report_panel.visible = false
+	_dark_panel(report_panel)
+	(report_panel.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(2)
+	(report_panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color = GOLD
 	add_child(report_panel)
 
 func _refresh_report() -> void:
-	if session.day_reports.size() <= seen_reports:
+	if session.day_reports.size() <= seen_reports or not session.combat.is_empty() or world.edit_mode:
 		return
 	seen_reports = session.day_reports.size()
 	var report: Dictionary = session.day_reports.back()
-	for child in report_panel.get_children():
-		child.queue_free()
-	var box := VBoxContainer.new()
-	box.position = Vector2(16, 12)
-	box.custom_minimum_size = Vector2(388, 190)
-	report_panel.add_child(box)
-	box.add_child(_caption("Day %d closed" % int(report["day"])))
-	box.add_child(_line("Took in %d gold" % int(report["earned"])))
-	box.add_child(_line("Spent %d gold on orders" % int(report["spent"])))
-	box.add_child(_line("Day profit %d    cash %d" % [int(report["profit"]), int(report["gold"])]))
-	box.add_child(_line("Career profit %d" % session.net_profit()))
+	var lines: Array = ["You earned %d gold." % int(report["earned"])]
+	if int(report["spent"]) > 0:
+		lines.append("You spent %d gold." % int(report["spent"]))
+	lines.append("You have %d gold." % int(report["gold"]))
 	var walked := int(report.get("walkouts", 0))
 	if walked > 0:
-		box.add_child(_line("%d customer%s left with nothing" % [walked, "" if walked == 1 else "s"]))
+		lines.append("%d customer%s found nothing to buy." % [walked, "" if walked == 1 else "s"])
 	var gone: Array = report.get("sold_out", [])
 	if not gone.is_empty():
 		var names: Array = []
 		for item in gone:
 			names.append(str(session.content["items"].get(str(item), {}).get("name", item)))
-		var sold := _line("Sold out: %s" % ", ".join(names))
-		sold.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		sold.custom_minimum_size = Vector2(388, 0)
-		box.add_child(sold)
-	box.add_child(_small("Close", func() -> void: report_panel.visible = false))
-	report_panel.size = Vector2(420, 220 + (24 if walked > 0 else 0) + (26 if not gone.is_empty() else 0))
+		lines.append("Sold out: %s." % ", ".join(names))
+	lines.append("Fill your shelves, then turn the light on for the next day.")
+	_show_note("Day %d is over" % int(report["day"]), lines, "Close", func() -> void: report_panel.visible = false)
+
+# Says how a fight went, once, until it is closed.
+func _refresh_fight_result() -> void:
+	var result := str(session.combat.get("result", ""))
+	if result == "":
+		if fight_result_up:
+			fight_result_up = false
+			report_panel.visible = false
+		return
+	if fight_result_up:
+		return
+	fight_result_up = true
+	var lines: Array = []
+	if result == "victory":
+		if int(session.combat.get("won_gold", 0)) > 0:
+			lines.append("You won %d gold." % int(session.combat["won_gold"]))
+		if str(session.combat.get("opened", "")) != "":
+			lines.append("The next guardian waits in %s. Open Map to fight it." % str(session.combat["opened"]))
+		if bool(session.combat.get("skirmish", false)):
+			lines.append("The bad spirit is gone.")
+		lines.append("Your spirits got stronger.")
+	else:
+		lines.append("You lost nothing. Your shop is fine.")
+		lines.append("Bring more spirits, press Dodge when an enemy glows, and try again.")
+	_show_note("You won!" if result == "victory" else "You lost this fight", lines, "OK", func() -> void: session.dismiss_combat())
+
+func _show_note(title: String, lines: Array, button: String, done: Callable) -> void:
+	close_menus()
+	# It comes back by itself once this is closed.
+	spirit_picker.visible = false
+	close_shelf_numbers()
+	for child in report_panel.get_children():
+		child.queue_free()
+	var box := VBoxContainer.new()
+	box.position = Vector2(26, 18)
+	box.custom_minimum_size = Vector2(468, 0)
+	box.add_theme_constant_override("separation", 8)
+	report_panel.add_child(box)
+	var head := _caption(title)
+	head.add_theme_font_size_override("font_size", 30)
+	box.add_child(head)
+	for text in lines:
+		var row := _line(str(text))
+		row.add_theme_font_size_override("font_size", 20)
+		row.custom_minimum_size = Vector2(468, 0)
+		box.add_child(row)
+	var shut := _small(button, done)
+	shut.custom_minimum_size = Vector2(0, 58)
+	shut.add_theme_font_size_override("font_size", 21)
+	box.add_child(shut)
+	var tall := box.get_combined_minimum_size().y + 40.0
+	report_panel.offset_left = -260
+	report_panel.offset_right = 260
+	report_panel.offset_top = -tall * 0.5
+	report_panel.offset_bottom = tall * 0.5
 	report_panel.visible = true
+	report_panel.move_to_front()
 
 class MoveStick extends Control:
 	const PAD := 193.6 # 176 grown by 10 percent
@@ -4636,6 +5032,61 @@ class MoveStick extends Control:
 		draw_circle(base, RING, Color(0.95, 0.91, 0.84, 0.16))
 		draw_arc(base, RING, 0, TAU, 32, Color(0.93, 0.76, 0.38, 0.7), 2.0)
 		draw_circle(knob, KNOB, Color(0.93, 0.76, 0.38, 0.9))
+
+# The gold arrow of the first-day guide: it hangs over the place to go, or sits
+# at the edge of the screen pointing the way when that place is out of view.
+class GuideArrow extends Control:
+	const MARGIN := Vector2(150, 190)
+	var spot := Vector3.INF
+	var tip := Vector2.ZERO
+	var angle := PI * 0.5
+	var t := 0.0
+
+	func point_at(cam: Camera3D, target: Vector3, here: Vector3) -> void:
+		spot = target
+		var view := get_viewport_rect().size
+		var inner := Rect2(MARGIN, view - MARGIN * 2.0)
+		# Hang over the thing itself, lower down when its top is off the screen.
+		for lift in [2.3, 1.5, 0.8]:
+			var over := target + Vector3(0, float(lift), 0)
+			if not cam.is_position_behind(over) and inner.has_point(cam.unproject_position(over)):
+				tip = cam.unproject_position(over)
+				angle = PI * 0.5
+				queue_redraw()
+				return
+		# Out of sight: point the way to walk. Straight ahead is up the screen.
+		var gap := target - here
+		var right := cam.global_transform.basis.x
+		var ahead := Vector3(right.z, 0, -right.x)
+		var dir := Vector2(gap.dot(right), -gap.dot(ahead)).normalized()
+		if dir.length() < 0.1:
+			dir = Vector2.DOWN
+		var reach := inner.size * 0.5
+		var k := minf(reach.x / maxf(0.001, absf(dir.x)), reach.y / maxf(0.001, absf(dir.y)))
+		tip = view * 0.5 + dir * k
+		angle = dir.angle()
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		t += delta
+
+	func _draw() -> void:
+		var along := Vector2.from_angle(angle)
+		var side := along.orthogonal()
+		var at := tip - along * (10.0 + 8.0 * absf(sin(t * 3.2)))
+		var body := PackedVector2Array([
+			at,
+			at - along * 30.0 + side * 26.0,
+			at - along * 30.0 + side * 11.0,
+			at - along * 62.0 + side * 11.0,
+			at - along * 62.0 - side * 11.0,
+			at - along * 30.0 - side * 11.0,
+			at - along * 30.0 - side * 26.0,
+		])
+		var line := body.duplicate()
+		line.append(body[0])
+		draw_colored_polygon(body, Color(1.0, 0.8, 0.3, 0.95))
+		draw_polyline(line, Color(0.18, 0.11, 0.05, 0.95), 4.0, true)
 
 class CameraSwapIcon extends Control:
 	const INK := Color(0.95, 0.91, 0.84)

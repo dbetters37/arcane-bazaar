@@ -1,6 +1,30 @@
 # Status
 
-Updated 4 Nov 2026, 1:17 AM Eastern. Download: [ShamanShop-1.3.6.apk](https://gofile.io/d/neNXjwK0) (353,400,118 bytes, SHA-256 `f556bbdfeee213d77201f976df347ce90b9c76253387f69b63b52d9210fa107d`, MD5 `73e52199da2134fe829c399a3ccf7125`). Package `com.shamanshop.meadow`, version 1.3.6 (code 109). The gold line shows `v1.3.6` when this build is the one running. New: the deposit square takes only the hallowed item a consultation is waiting for, and only as many as that consultation needs. The web build at the browser link is rebuilt to match.
+Version 1.4.0 (code 110), 24 December 2026. The game can be played from an empty shop to the ending.
+
+## New in 1.4.0
+
+- **Saving.** The game saves by itself every 45 seconds, soon after anything important, and when the app is closed or put aside. If a save is damaged, the one before it opens. The menu can go back to an older save.
+- **First day.** A card and an arrow lead a new player from the first tree to the first sale, and on to spirits, research and the guardians.
+- **Early goods.** Torch (wood and sweetgrass) and Lucky Horseshoe (iron and stone) can be made or ordered from the start.
+- **Making and gathering.** You can make one thing at a time by hand. Spirits can bring plain wood, stone or iron.
+- **Research.** Sixteen studies that all do something, with the price, what you have, and what each one changes.
+- **Ending.** Beating all five guardians ends the story, and the shop goes on.
+- **Fixed from the December playtest.** The light has its own button. Use never drops the box you are filling. Shelf numbers go away when you walk off. The day report comes before the choice of a new spirit. A full box says it is full. Helpers stand apart, and only one goes to the counter. Name tags never cover each other. Bare plants say when they grow back.
+- **Words.** The job board, shop trouble, news and buttons say plainly what to do and what happens.
+- **Phone.** Any list can be dragged from anywhere on it. Numbers have big minus and plus buttons. The Back button closes menus. The app went from 330 MB to about 94 MB, and its pictures use far less memory.
+
+Kept on purpose: every spirit who joins gets a job straight away, and E next to the counter spirit greets them.
+
+Saves from older versions open. That was checked with one made by the 5 December version.
+
+## Checked, and not checked
+
+- The three test suites pass.
+- Several shop days, every menu, all five guardian fights, the ending, closing and opening again in the middle of a day, and an older save were played on a computer at phone screen sizes.
+- It has not been tried on a real phone.
+
+## Earlier versions
 
 1.3.6: Stand on the deposit square with the hallowed item and press E. A box of wood, or any other item, stays in your hands, and the square names what it wants. If the box holds more than the consultation needs, the square takes that many and leaves the rest in your hands.
 

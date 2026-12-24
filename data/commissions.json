@@ -17,7 +17,7 @@
     {
       "id": "potion_order",
       "name": "Potion order",
-      "blurb": "A neighbor wants healing potions from the shop, nothing rare.",
+      "blurb": "A neighbor wants healing potions.",
       "category": "basic",
       "difficulty": "easy",
       "days": 1,
@@ -34,7 +34,7 @@
     {
       "id": "charm_order",
       "name": "Doorway charms",
-      "blurb": "Wooden charms for a row of doorways. Ordinary shop work.",
+      "blurb": "Someone wants wooden charms for their doors.",
       "category": "basic",
       "difficulty": "easy",
       "days": 1,
@@ -51,7 +51,7 @@
     {
       "id": "herb_bundle",
       "name": "Herb bundle",
-      "blurb": "A cook wants meadow herbs. Any spirit can pick them.",
+      "blurb": "A cook wants meadow herbs.",
       "category": "basic",
       "difficulty": "easy",
       "days": 1,
@@ -68,7 +68,7 @@
     {
       "id": "rare_herbs",
       "name": "Healer's herbs",
-      "blurb": "Ten meadow herbs, picked by a spirit who knows the patches.",
+      "blurb": "A healer wants a lot of meadow herbs. Only a good gatherer finds the right ones.",
       "category": "resource",
       "difficulty": "moderate",
       "days": 2,
@@ -85,7 +85,7 @@
     {
       "id": "buried_roots",
       "name": "Buried roots",
-      "blurb": "Five gnarled roots, dug up by someone who can read the mud.",
+      "blurb": "Someone needs gnarled roots. Only a good digger can get them out whole.",
       "category": "resource",
       "difficulty": "moderate",
       "days": 2,
@@ -102,7 +102,7 @@
     {
       "id": "crystal_order",
       "name": "Crystal order",
-      "blurb": "Three raw crystals from the outcrops. The buyer wants a miner, not a lucky find.",
+      "blurb": "Someone wants raw crystals. Only a good miner can get them out whole.",
       "category": "resource",
       "difficulty": "difficult",
       "days": 3,
@@ -119,7 +119,7 @@
     {
       "id": "cooked_meals",
       "name": "Five loaves",
-      "blurb": "Pumpkin bread for a road party. The cook has to know the stove.",
+      "blurb": "Travelers want pumpkin bread. Only a good cook can bake enough of it.",
       "category": "resource",
       "difficulty": "moderate",
       "days": 2,
@@ -136,7 +136,7 @@
     {
       "id": "wheat_sheaves",
       "name": "Wheat sheaves",
-      "blurb": "Ten wheat from the plots. A farmer has to have tended ground like this before.",
+      "blurb": "Someone wants wheat from your plots. Only a good farmer can grow it well enough.",
       "category": "resource",
       "difficulty": "moderate",
       "days": 2,
@@ -153,7 +153,7 @@
     {
       "id": "timber_order",
       "name": "Timber order",
-      "blurb": "Eight wood, cut by a spirit who can handle an axe.",
+      "blurb": "A builder wants wood, cut by someone who is good with an axe.",
       "category": "resource",
       "difficulty": "moderate",
       "days": 2,
@@ -170,7 +170,7 @@
     {
       "id": "healer_kit",
       "name": "Healer's kit",
-      "blurb": "Potions and a cushion of herbs. Needs a gatherer and a cook's standard, in one spirit or shared across the order.",
+      "blurb": "A healer wants potions and herbs. The spirit must be good at gathering and cooking.",
       "category": "special",
       "difficulty": "difficult",
       "days": 3,
@@ -188,7 +188,7 @@
     {
       "id": "charm_and_crystal",
       "name": "Charm and crystal",
-      "blurb": "Charms with crystals set in them. Chopping and mining both have to be up to the work.",
+      "blurb": "Someone wants charms and crystals. The spirit must be good at chopping and mining.",
       "category": "special",
       "difficulty": "difficult",
       "days": 3,
@@ -204,8 +204,8 @@
     },
     {
       "id": "patron_crate",
-      "name": "Patron's crate",
-      "blurb": "A patron who has heard of the shop wants ore, timber, and herbs together.",
+      "name": "Rich customer's crate",
+      "blurb": "A rich customer wants iron, wood and herbs. The spirit must be good at mining, chopping and gathering.",
       "category": "special",
       "difficulty": "exceptional",
       "days": 5,

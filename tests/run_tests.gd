@@ -22,6 +22,11 @@ func _run(session_script, camera_script, nav_script) -> void:
 	_edges(session_script)
 	_combat(session_script)
 	_save(session_script)
+	_autosave_safety(session_script)
+	_helpers_apart(session_script)
+	_guide(session_script)
+	_studies(session_script)
+	_hand_work(session_script)
 	_storefront(session_script)
 	_clock_steps(session_script)
 	_shoppers(session_script)
@@ -1610,7 +1615,7 @@ func _foraging(session_script) -> void:
 		for item in shop.product_ingredients(str(product)).keys():
 			if not grown.has(str(item)):
 				uncovered.append(str(item))
-	expect(shop.forage_products().size() == 15 and uncovered.is_empty(), "every product's ingredients grow somewhere (%s)" % str(uncovered))
+	expect(shop.forage_products().size() == 17 and uncovered.is_empty(), "every product's ingredients grow somewhere (%s)" % str(uncovered))
 	expect(shop.product_ingredients("healing_potion").size() == 2, "a healing potion takes two ingredients")
 	var w: Dictionary = shop.get_worker_by_spirit("kitsune")
 	var wid := str(w["id"])
@@ -1848,14 +1853,14 @@ func _harvest_to_sale(session_script) -> void:
 			got += 1
 	var box: Dictionary = shop.get_delivery(shop.carried_box)
 	expect(got == int(tree["max"]) and str(box.get("item", "")) == "wood" and int(box.get("qty", 0)) == got, "chopping fills a box of wood in your hands (%d)" % got)
-	expect(int(tree["amount"]) == 0 and str(shop.player_harvest(str(tree["id"])).get("error", "")).contains("bare"), "a chopped-out tree says it is bare")
+	expect(int(tree["amount"]) == 0 and str(shop.player_harvest(str(tree["id"])).get("error", "")).contains("More in"), "a chopped-out tree says when there is more")
 	var vein: Dictionary = {}
 	for plant in shop.plants:
 		if str(plant["kind"]) == "iron_vein":
 			vein = plant
 			break
 	shop.player_pos = (vein["pos"] as Vector3) + Vector3(1.0, 0, 0)
-	expect(str(shop.player_harvest(str(vein["id"])).get("error", "")).contains("hands are full"), "you cannot mix ore into a box of wood")
+	expect(str(shop.player_harvest(str(vein["id"])).get("error", "")).contains("box is for"), "you cannot mix ore into a box of wood")
 	for _i in 600:
 		shop.tick(0.5)
 	expect(int(tree["amount"]) > 0, "the tree grows back")
@@ -2281,7 +2286,7 @@ func _commission_errand(session_script) -> void:
 	expect(bool(job.get("announced", false)), "the shop hears that they set out")
 	var heard := false
 	for msg in shop.messages:
-		if str(msg).contains("sets out"):
+		if str(msg).contains("went out to get"):
 			heard = true
 	expect(heard, "the log says they set out to fill the bundle")
 	var before: Vector3 = fox["pos"]
@@ -2296,7 +2301,7 @@ func _commission_errand(session_script) -> void:
 	expect(bool(job.get("ready_noted", false)), "the board is told the bundle can be turned in")
 	var noted := false
 	for line in shop.messages:
-		if str(line).contains("can be turned in"):
+		if str(line).contains("ready to hand over"):
 			noted = true
 	expect(noted, "the log says the bundle can be turned in")
 	expect(shop.deliver_commission(cid) == "ok", "the finished bundle can be turned in")
@@ -2343,7 +2348,7 @@ func _farming(session_script) -> void:
 	var sold: Array = shop.seed_kinds()
 	expect(sold.size() >= 7 and sold.has("wheat") and sold.has("pumpkin") and sold.has("herb") and sold.has("mushroom"), "the Seeds tab sells seeds for every crop (%s)" % str(sold))
 	var bare: Dictionary = shop.plant_plot(small_id, "wheat")
-	expect(not bool(bare["ok"]) and str(bare["error"]).contains("Seeds tab") and shop.plot_stage(small) == "empty", "a plot can't be planted with an empty seed tin")
+	expect(not bool(bare["ok"]) and str(bare["error"]).contains("under Seeds") and shop.plot_stage(small) == "empty", "a plot can't be planted with an empty seed tin")
 	var gold: int = shop.ledger.gold
 	var bought: Dictionary = shop.buy_seeds("wheat")
 	expect(bool(bought["ok"]) and shop.ledger.gold == gold - shop.packet_price("wheat") and shop.seed_count("wheat") == shop.SEED_PACKET, "a packet of seeds costs gold and goes into the seed tin")
@@ -2490,7 +2495,7 @@ func _unlocks(session_script) -> void:
 	shop.ledger.earn(100000)
 	var goods: Array = shop.stock_kinds()
 	goods.sort()
-	expect(goods == ["blossom_wreath", "healing_potion"], "only healing potions and blossom wreaths can be ordered at level 1 (%s)" % str(goods))
+	expect(goods == ["blossom_wreath", "healing_potion", "lucky_horseshoe", "torch"], "only the four starter goods can be ordered at level 1 (%s)" % str(goods))
 	var shown: Array = shop.catalog_goods()
 	var shown_later: Array = shown.duplicate()
 	var level_order := true
@@ -2509,7 +2514,7 @@ func _unlocks(session_script) -> void:
 	expect(seed_list.size() == shop.crop_ids().size() and seed_list[0] == "herb" and shop.catalog_seeds() == seed_list, "the seeds list shows every seed in unlock order and does not reshuffle (%s)" % str(seed_list))
 	shop.shop_level = 1
 	expect(shop.cook_recipes() == ["healing_potion"] or (shop.cook_recipes().size() <= 2 and not shop.cook_recipes().has("wooden_charm")), "the stove only offers unlocked goods (%s)" % str(shop.cook_recipes()))
-	expect(shop.craft_recipes() == ["blossom_wreath"], "the crafting table starts with the blossom wreath (%s)" % str(shop.craft_recipes()))
+	expect(shop.craft_recipes() == ["torch", "lucky_horseshoe", "blossom_wreath"], "the crafting table starts with the torch, the horseshoe and the wreath (%s)" % str(shop.craft_recipes()))
 	expect(not shop.forage_products().has("wooden_charm"), "gatherers only gather for unlocked goods")
 	var refused: Dictionary = shop.order_stock_boxes("wooden_charm", 1)
 	expect(not bool(refused["ok"]) and str(refused["error"]).contains("level 2"), "a locked good can't be ordered and says when it unlocks")
@@ -2527,7 +2532,7 @@ func _unlocks(session_script) -> void:
 	for lv in goods_levels.keys():
 		if int(lv) > 1 and int(goods_levels[lv]) != 1:
 			one_each = false
-	expect(int(goods_levels.get(1, 0)) == 2 and one_each, "after level 1 each level unlocks one good (%s)" % str(goods_levels))
+	expect(int(goods_levels.get(1, 0)) == 4 and one_each, "after level 1 each level unlocks one good (%s)" % str(goods_levels))
 	expect(int(seed_levels.get(5, 0)) == 2 and shop.crop_level("herb") == 5 and shop.crop_level("sweetgrass") == 5, "meadow herb and sweetgrass seeds unlock at level 5")
 	var every_third := true
 	for lv in seed_levels.keys():
@@ -2547,7 +2552,7 @@ func _unlocks(session_script) -> void:
 	expect(shop.stock_kinds().has("wooden_charm") and bool(shop.order_stock_boxes("wooden_charm", 1)["ok"]), "reaching level 2 unlocks the wooden charm")
 	var told := false
 	for line in shop.messages:
-		told = told or (str(line).contains("Level 2 unlocks") and str(line).contains("Wooden Charm"))
+		told = told or (str(line).contains("New in Order") and str(line).contains("Wooden Charm"))
 	expect(told, "the level up message names what unlocked")
 	while shop.shop_level < 5:
 		shop.raise_level()
@@ -2865,7 +2870,7 @@ func _kitchen_cooking(session_script) -> void:
 	for product in shop.cook_recipes():
 		if not shop.cook_ready(str(product)):
 			all_ready = false
-	expect(shop.cook_recipes().size() == 5 and shop.craft_recipes().size() == 11 and all_ready, "the stove cooks the food and medicine, and the crafting table makes the other eleven")
+	expect(shop.cook_recipes().size() == 5 and shop.craft_recipes().size() == 13 and all_ready, "the stove cooks the food and medicine, and the crafting table makes the other thirteen")
 	expect(not bool(shop.set_stove_recipe(sid, "plank").get("ok", true)), "something that is not a recipe cannot be set")
 	shop.ledger.add(loc, "herb", 6)
 	shop.ledger.add(loc, "wildflower", 6)
@@ -2887,7 +2892,7 @@ func _kitchen_cooking(session_script) -> void:
 	expect(int(stove["stove"]["made"]) == 6 and int(w["cook"]["made"]) == 6, "the stove and the cook count what they made")
 	var hints := 0
 	for line in shop.messages:
-		if str(line).contains("No shelf holds them yet"):
+		if str(line).contains("put them on a shelf"):
 			hints += 1
 	expect(not shop.shelf_takes("healing_potion") and hints == 1, "cooking for a shop with no potion shelf says so once (%d)" % hints)
 	for _i in 40:
@@ -3472,7 +3477,7 @@ func _walkouts(session_script) -> void:
 	shop._check_sold_out("healing_potion")
 	var told := false
 	for line in shop.messages:
-		if str(line).contains("out of Healing Potion"):
+		if str(line).contains("No more Healing Potion"):
 			told = true
 	expect(told and shop.day_sold_out == ["healing_potion"], "selling the last one on display announces it")
 	board["qty"] = 1
@@ -3915,12 +3920,12 @@ func _shopkeeping(session_script) -> void:
 	expect(till.ring_checkout() == "empty" and till.ledger.gold == paid, "ringing again does not sell the same basket")
 	var low_notes := 0
 	for msg in till.messages:
-		if str(msg).find("down to") >= 0:
+		if str(msg).find("left on your shelves") >= 0:
 			low_notes += 1
 	till._check_low_stock("wooden_charm")
 	var low_again := 0
 	for msg in till.messages:
-		if str(msg).find("down to") >= 0:
+		if str(msg).find("left on your shelves") >= 0:
 			low_again += 1
 	expect(low_notes == 1 and low_again == 1, "the low-stock note is posted once")
 	var line = session_script.new()
@@ -4193,18 +4198,18 @@ func _circle_rite(session_script) -> void:
 	for outer in outers:
 		worth += shop.fair_price(str(outer))
 	expect(shop.price_of(str(recipe["result"])) > worth, "the hallowed item sells for more than its parts")
-	expect(shop.begin_circle_rite() == "The center wants Dried Herb.", "an empty circle names the center")
+	expect(shop.begin_circle_rite() == "Put Dried Herb on the middle stone first.", "an empty circle names the center")
 	var center: Vector3 = spots["center"]
 	_carry_one(shop, "dried_herb")
 	expect(shop.circle_touch(center) == "center", "the dried herb sits on the center rock")
-	expect(shop.begin_circle_rite() == "The stones still want Meadow Herb.", "the rite waits for the outer stones")
+	expect(shop.begin_circle_rite() == "Now put Meadow Herb on one of the stones around it.", "the rite waits for the outer stones")
 	var first: Vector3 = rocks[0]
 	_carry_one(shop, str(outers[0]))
 	expect(shop.circle_touch(first) == "stone", "the first offering sits on a stone")
 	var early: String = shop.begin_circle_rite()
-	expect(early.begins_with("The stones still want"), "one stone is not the whole summon")
+	expect(early.begins_with("Now put"), "one stone is not the whole summon")
 	_carry_one(shop, str(outers[1]))
-	expect(shop.circle_touch(first) == "That stone already holds something.", "a stone holds one item")
+	expect(shop.circle_touch(first) == "That stone already has something on it.", "a stone holds one item")
 	expect(str(shop.circle_outer[0]) == str(outers[0]) and shop.carried_box != "", "the second item stays in hand when the stone is full")
 	var second: Vector3 = rocks[1]
 	expect(shop.circle_touch(second) == "started" and str(shop.circle_phase) == "rite", "the last offering starts the summon")
@@ -4234,14 +4239,14 @@ func _circle_rite(session_script) -> void:
 	expect(str(done.get("state", "")) == "done", "shipping the hallowed item finishes the consultation")
 	expect(int(done.get("paid", 0)) > 0 and shop.ledger.gold == gold_before + int(done["paid"]), "the consultation pays when the relic is deposited")
 	var hold_id: String = _carry_one(shop, "wood")
-	expect(shop.start_ship(pad_at) == "The square has nothing to take.", "the square refuses a box when nothing is waiting")
+	expect(shop.start_ship(pad_at) == "Nobody is waiting for a box right now. Jobs are on the Board.", "the square refuses a box when nothing is waiting")
 	expect(shop.carried_box == hold_id and not shop.get_delivery(hold_id).has("ship"), "a refused box stays in your hands")
 	shop.drop_carried(pad_at + Vector3(3, 0, 0))
 	var cid_ship: String = shop.offer_consultation("quiet_cleanse")
 	expect(shop.accept_commission(cid_ship) == "ok" and shop.assign_commission(cid_ship, str(fox["id"])) == "ok", "another cleansing is waiting on the square")
 	var wanted: String = str(shop.circle_recipe(shop._find_commission(cid_ship)).get("result", ""))
 	var wrong_id: String = _carry_one(shop, "wood")
-	expect(shop.start_ship(pad_at) == "The square wants %s." % shop._item_label(wanted), "the square refuses the wrong item")
+	expect(shop.start_ship(pad_at) == "The square is waiting for %s." % shop._item_label(wanted), "the square refuses the wrong item")
 	expect(shop.carried_box == wrong_id, "the wrong item stays in your hands")
 	shop.drop_carried(pad_at + Vector3(3.4, 0, 0))
 	var stack: Dictionary = shop._stock_box_from(wanted, 3, shop.player_pos)
@@ -4284,7 +4289,7 @@ func _circle_rite(session_script) -> void:
 	_carry_one(shop, str(outers[1]))
 	var third: Vector3 = rocks[2]
 	expect(shop.circle_touch(third) == "stone" and str(shop.circle_phase) == "idle", "the last needed item does not start while an extra sits there")
-	expect(shop.begin_circle_rite().begins_with("The stones should not hold"), "an extra item keeps the circle dark")
+	expect(shop.begin_circle_rite().contains("doesn't belong here"), "an extra item keeps the circle dark")
 	expect(shop.circle_touch(second) == "started" and str(shop.circle_phase) == "rite", "lifting the extra starts the summon")
 	shop.drop_carried(Vector3(4, 0, 4))
 	shop._reset_circle()
@@ -4377,7 +4382,7 @@ func _corrupted_customers(session_script) -> void:
 		if str(cust.get("id", "")) == tid:
 			stole = str(cust.get("phase", "")) == "leave"
 	expect(stole, "they walk out instead of paying")
-	expect(_heard(thief, "leaves with"), "the log says they leave with the goods")
+	expect(_heard(thief, "walked off with"), "the log says they leave with the goods")
 	var cure = session_script.new()
 	cure.new_game("kitsune")
 	cure.ledger.gold = TEST_GOLD
@@ -4402,7 +4407,7 @@ func _corrupted_customers(session_script) -> void:
 	cure.purify_holding = true
 	cure.tick(2.5)
 	expect(bool(cc.get("purified", false)) and not bool(cc.get("corrupted", false)), "a finished hold cures them")
-	expect(_heard(cure, "You purify"), "the log records the purify")
+	expect(_heard(cure, "You broke the spell"), "the log records the purify")
 	expect(int(cure.ledger.gold) == purse, "they have not paid during the hold")
 	cure.purify_holding = false
 	cure.tick(1.2)
@@ -4473,7 +4478,178 @@ func _spread_case(session_script, seed: int, catches: bool) -> void:
 		expect(bool(victim.get("corrupted", false)), "a customer still outside can catch the storm")
 		var vneed: int = int(victim.get("corrupt_need", 0))
 		expect(vneed >= 5 and vneed <= 7, "the caught customer also takes 5 to 7")
-		expect(_heard(shop, "catches someone"), "the log says the storm jumped")
+		expect(_heard(shop, "jumped to another"), "the log says the storm jumped")
 	else:
 		expect(not bool(victim.get("corrupted", false)), "most departures do not spread")
-		expect(not _heard(shop, "catches someone"), "a missed roll stays quiet")
+		expect(not _heard(shop, "jumped to another"), "a missed roll stays quiet")
+
+# What an autosave needs: a small file, no goods left spoken for, and the save
+# before it still opening when the newest one was cut off half written.
+func _autosave_safety(session_script) -> void:
+	var path := "user://autosave_test.json"
+	for old in [path, path + ".bak", path + ".tmp"]:
+		DirAccess.remove_absolute(old)
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	shop.ledger.gold = 40
+	shop.grant("loc:" + shop.shelf_id, "wood", 6)
+	shop.get_piece(shop.shelf_id)["holds"] = {"wood": 4}
+	expect(shop.save_to(path), "the first save writes")
+	var size := FileAccess.get_file_as_string(path).length()
+	expect(size < 120000, "a save stays small enough to write often (%d KB)" % (size / 1000))
+	shop.ledger.gold = 55
+	expect(shop.save_to(path), "the next save writes over it")
+	var back = session_script.new()
+	expect(back.load_from(path) == "ok" and int(back.ledger.gold) == 55, "the newest save opens")
+	expect(not back.get_piece(back.shelf_id).has("holds"), "no goods are left spoken for by customers who are gone")
+	expect(back.plants.size() == shop.plants.size(), "every world's plants are back (%d)" % back.plants.size())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("{\"version\": 2, \"pie")
+	f.close()
+	var rescued = session_script.new()
+	expect(rescued.load_from(path) == "ok" and int(rescued.ledger.gold) == 40, "a save cut off half way opens the one before it")
+	var far: Dictionary = {}
+	for plant in shop.plants:
+		if shop.plant_world(plant) != shop.spirit_world_id:
+			far = plant
+			break
+	far["amount"] = 1
+	shop.save_to(path)
+	var picked = session_script.new()
+	picked.load_from(path)
+	expect(int(picked.get_plant(str(far["id"])).get("amount", -1)) == 1, "a far tree keeps what was picked from it")
+	for old in [path, path + ".bak"]:
+		DirAccess.remove_absolute(old)
+
+func _helpers_apart(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	for id in ["oni", "owl", "kappa", "selkie", "tengu", "phoenix"]:
+		shop.raise_level()
+		expect(shop.choose_spirit(id) == "ok", "%s joins" % id)
+	for _i in 900:
+		shop.tick(0.1)
+	var jobless := 0
+	var crowded := 0
+	var by_switch := 0
+	var standing: Array = []
+	for w in shop.workers:
+		if shop.job_of(w) in ["none", "roam", "harvest"]:
+			jobless += 1
+		if str(w["phase"]) == "mind":
+			standing.append(w)
+	for i in standing.size():
+		if i > 0 and (standing[i]["pos"] as Vector3).distance_to(shop.switch_pos) < 1.75 and standing[i]["post"] != 0:
+			by_switch += 1
+		for j in range(i + 1, standing.size()):
+			if (standing[i]["pos"] as Vector3).distance_to(standing[j]["pos"]) < 1.0:
+				crowded += 1
+	expect(jobless == 0, "every spirit that joins has a job")
+	expect(standing.size() >= 5 and crowded == 0, "helpers stand on spots of their own (%d standing, %d crowded)" % [standing.size(), crowded])
+	expect(by_switch == 0, "nobody waits in reach of the light switch")
+	expect(shop._shopkeeper_near() != null, "someone still minds the counter")
+
+func _guide(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("kitsune")
+	expect(shop.guide_view()["step"] == "door", "a new game starts with the glowing door")
+	shop.cross_door()
+	shop.tick(0.6)
+	expect(shop.guide_view()["step"] == "chop" and shop.guide_view().has("target"), "in the spirit world the guide points at a tree")
+	for _trip in 40:
+		if shop._held_goods() >= 12:
+			break
+		var tree: Dictionary = shop._guide_tree()
+		shop.player_pos = (tree["pos"] as Vector3) + Vector3(1, 0, 0)
+		shop.player_harvest(str(tree["id"]))
+	shop.tick(0.6)
+	expect(shop.guide_view()["step"] == "stock" and str(shop.guide_view()["text"]).contains("Leave"), "a full box is taken home")
+	shop.leave_spirit_world()
+	shop.tick(0.6)
+	expect(shop.guide_view()["step"] == "stock" and shop.guide_view()["target"] == shop.get_piece(shop.shelf_id)["pos"], "at home the guide points at the shelf")
+	var put: Dictionary = shop.stock_board(shop.carried_box, shop.shelf_id, 0)
+	expect(bool(put.get("ok", false)), "the wood goes on the shelf")
+	shop._land_all_air()
+	shop.tick(0.6)
+	expect(shop.guide_view()["step"] == "light", "then the light")
+	shop.start_day()
+	shop.tick(0.6)
+	expect(shop.guide_view()["step"] == "sell", "then the first customer")
+	shop.save_to("user://guide_test.json")
+	var back = session_script.new()
+	back.load_from("user://guide_test.json")
+	expect(back.guide_view().get("step", "") == "sell", "the guide carries on after closing the game")
+	shop.skip_guide()
+	shop.tick(0.6)
+	expect(shop.guide_view().is_empty(), "the tips can be put away")
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("user://guide_test.json"))
+	old.erase("guide")
+	var f := FileAccess.open("user://guide_old.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var older = session_script.new()
+	expect(older.load_from("user://guide_old.json") == "ok" and older.guide_view().is_empty(), "a shop from before the guide is not sent back to school")
+
+func _studies(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("owl")
+	var wild := {}
+	for plant in shop.plants:
+		wild[str(plant["item"])] = true
+	var stuck: Array = []
+	var idle: Array = []
+	var source := FileAccess.get_file_as_string("res://scripts/sim/session.gd")
+	for id in shop.content["research"].keys():
+		var node: Dictionary = shop.content["research"][id]
+		for item in node["cost"].keys():
+			if not wild.has(str(item)) and not shop.cook_recipes().has(str(item)) and not shop.craft_recipes().has(str(item)):
+				stuck.append("%s: %s" % [id, item])
+		var works := false
+		for unlock in node["unlocks"]:
+			works = works or (str(unlock).begins_with("perk:") and source.contains('has("%s"' % str(unlock)) or source.contains('"%s" if' % str(unlock)) or source.contains('else "%s"' % str(unlock)))
+		if not works:
+			idle.append(id)
+	expect(stuck.is_empty(), "every study costs things you can get at level 1 (%s)" % str(stuck))
+	expect(idle.is_empty(), "every study does something (%s)" % str(idle))
+	var store := ""
+	for piece in shop.pieces:
+		if piece.has("storage") and str(piece["area"]) == "shop":
+			store = "loc:" + str(piece["id"])
+	var view: Dictionary = shop.research_view("stone_lore")
+	expect(view["state"] == "open" and not bool(view["payable"]), "a study you cannot pay for says so")
+	expect(shop.research_view("kiln_fire")["state"] == "locked" and shop.research_view("kiln_fire")["first"] == ["Stone Lore"], "a later study names the one it needs")
+	shop.grant(store, "wood", 6)
+	shop.ledger.gold = 20
+	expect(shop.queue_research("stone_lore") == "ok", "it can be started")
+	for _i in 300:
+		shop.tick(0.1)
+	expect(shop.research_view("stone_lore")["state"] == "done", "and finishes")
+	var vein := 0
+	for plant in shop.plants:
+		if str(plant["kind"]) == "iron_vein":
+			vein = int(plant["max"])
+	expect(vein == int(shop.content["plants"]["iron_vein"]["max"]) + 1, "rocks then hold one more (%d)" % vein)
+
+# Making goods yourself, and sending a spirit out for plain wood.
+func _hand_work(session_script) -> void:
+	var shop = session_script.new()
+	shop.new_game("oni")
+	var store := ""
+	for piece in shop.pieces:
+		if piece.has("storage") and str(piece["area"]) == "shop":
+			store = "loc:" + str(piece["id"])
+	expect(not bool(shop.make_by_hand("torch")["ok"]) and str(shop.make_by_hand("torch")["error"]).contains("Sweetgrass"), "a torch says what it needs")
+	shop.grant(store, "wood", 2)
+	shop.grant(store, "sweetgrass", 2)
+	expect(bool(shop.make_by_hand("torch")["ok"]) and bool(shop.make_by_hand("torch")["ok"]), "two torches can be made by hand")
+	var box: Dictionary = shop.get_delivery(shop.carried_box)
+	expect(str(box["item"]) == "torch" and int(box["qty"]) == 2 and shop.ledger.count(store, "wood") == 0, "they land in the box in hand and use up the makings")
+	var w: Dictionary = shop.workers[0]
+	expect(bool(shop.send_forager(str(w["id"]), "wood", 6)["ok"]), "a spirit can be sent for plain wood")
+	for _i in 4000:
+		shop.tick(0.1)
+		if shop.ledger.count(store, "wood") >= 6:
+			break
+	expect(shop.ledger.count(store, "wood") >= 6, "and brings it to the shop chest (%d)" % shop.ledger.count(store, "wood"))
+	expect(shop._dock_columns().all(func(c: Vector2) -> bool: return c.distance_to(Vector2(shop.get_piece(shop.deposit_id)["pos"].x, shop.get_piece(shop.deposit_id)["pos"].z)) > 1.0), "deliveries stay off the deposit square")
+	expect(shop.an("adventurer") == "an adventurer" and shop.an("mage") == "a mage", "an adventurer, a mage")

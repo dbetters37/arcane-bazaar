@@ -365,6 +365,54 @@
         "material"
       ]
     },
+    "torch": {
+      "name": "Torch",
+      "cat": "product",
+      "value": 14,
+      "xp": 10,
+      "tags": [
+        "light",
+        "wood",
+        "merchandise"
+      ],
+      "ingredients": {
+        "wood": 1,
+        "sweetgrass": 1
+      },
+      "look": {
+        "shape": "torch",
+        "color": [
+          0.52,
+          0.36,
+          0.2
+        ]
+      },
+      "level": 1
+    },
+    "lucky_horseshoe": {
+      "name": "Lucky Horseshoe",
+      "cat": "product",
+      "value": 22,
+      "xp": 14,
+      "tags": [
+        "charm",
+        "metal",
+        "merchandise"
+      ],
+      "ingredients": {
+        "iron_ore": 1,
+        "stone": 1
+      },
+      "look": {
+        "shape": "horseshoe",
+        "color": [
+          0.6,
+          0.62,
+          0.66
+        ]
+      },
+      "level": 1
+    },
     "wooden_charm": {
       "name": "Wooden Charm",
       "cat": "product",
@@ -1044,8 +1092,8 @@
   "research": {
     "stone_lore": {
       "name": "Stone Lore",
-      "branch": "Resource Magic",
-      "desc": "Place stone sigils and build a stone cutter.",
+      "branch": "Gathering",
+      "desc": "Rocks give 1 more stone, iron or crystal each time they grow back.",
       "cost": {
         "wood": 6
       },
@@ -1054,13 +1102,14 @@
       "requires": [],
       "unlocks": [
         "sigil:stone",
-        "piece:stonecutter"
+        "piece:stonecutter",
+        "perk:rocks"
       ]
     },
     "herb_drying": {
-      "name": "Herb Drying",
-      "branch": "Manufacturing",
-      "desc": "The bench can dry herbs.",
+      "name": "Plant Lore",
+      "branch": "Gathering",
+      "desc": "Plants give 1 more each time they grow back.",
       "cost": {
         "herb": 4
       },
@@ -1068,13 +1117,50 @@
       "time": 12,
       "requires": [],
       "unlocks": [
-        "recipe:dry_herb"
+        "recipe:dry_herb",
+        "perk:herbs"
+      ]
+    },
+    "deep_woods": {
+      "name": "Deep Woods",
+      "branch": "Gathering",
+      "desc": "Trees give 2 more wood each time they grow back.",
+      "cost": {
+        "wood": 10,
+        "herb": 4
+      },
+      "gold": 40,
+      "time": 20,
+      "requires": [],
+      "unlocks": [
+        "sigil:mushroom",
+        "sigil:rare_wood",
+        "perk:trees"
+      ]
+    },
+    "alchemy": {
+      "name": "Quick Growth",
+      "branch": "Gathering",
+      "desc": "Trees, rocks and plants grow back faster.",
+      "cost": {
+        "herb": 8,
+        "crystal": 2
+      },
+      "gold": 80,
+      "time": 28,
+      "requires": [
+        "herb_drying"
+      ],
+      "unlocks": [
+        "piece:alchemy",
+        "recipe:potion",
+        "perk:regrow"
       ]
     },
     "kiln_fire": {
-      "name": "Kiln Fire",
-      "branch": "Manufacturing",
-      "desc": "Build a kiln for charcoal and iron.",
+      "name": "Hot Stove",
+      "branch": "Making things",
+      "desc": "Food cooks faster in the kitchen.",
       "cost": {
         "stone": 8,
         "wood": 4
@@ -1088,13 +1174,14 @@
         "piece:kiln",
         "sigil:iron",
         "recipe:charcoal",
-        "recipe:iron"
+        "recipe:iron",
+        "perk:cook"
       ]
     },
     "forge_heart": {
-      "name": "Forge Heart",
-      "branch": "Manufacturing",
-      "desc": "A forge for gold and blades. Fire spirits speed it.",
+      "name": "Good Tools",
+      "branch": "Making things",
+      "desc": "Things are made faster in the workshop.",
       "cost": {
         "iron_ore": 4,
         "stone": 6
@@ -1108,102 +1195,16 @@
         "piece:forge",
         "sigil:gold",
         "recipe:gold",
-        "recipe:blade"
-      ]
-    },
-    "alchemy": {
-      "name": "Spirit Alchemy",
-      "branch": "Manufacturing",
-      "desc": "A magical station. It only brews while a spirit attends it.",
-      "cost": {
-        "dried_herb": 2,
-        "crystal_shard": 1
-      },
-      "gold": 80,
-      "time": 28,
-      "requires": [
-        "herb_drying"
-      ],
-      "unlocks": [
-        "piece:alchemy",
-        "recipe:potion"
-      ]
-    },
-    "crystal_cut": {
-      "name": "Crystal Cutting",
-      "branch": "Resource Magic",
-      "desc": "Unlock crystal work once the valley is known. The recipe is learned now; the valley still must be opened.",
-      "cost": {
-        "stone": 6,
-        "herb": 4
-      },
-      "gold": 40,
-      "time": 22,
-      "requires": [
-        "stone_lore"
-      ],
-      "unlocks": [
-        "sigil:crystal",
-        "recipe:shards",
-        "recipe:lantern"
-      ]
-    },
-    "deep_woods": {
-      "name": "Deep Woods",
-      "branch": "Resource Magic",
-      "desc": "Mushroom and whisperwood sigils, after the forest guardian falls.",
-      "cost": {
-        "wood": 10,
-        "herb": 4
-      },
-      "gold": 40,
-      "time": 20,
-      "requires": [],
-      "unlocks": [
-        "sigil:mushroom",
-        "sigil:rare_wood"
-      ]
-    },
-    "moon_garden": {
-      "name": "Moon Garden",
-      "branch": "Resource Magic",
-      "desc": "Moonpetal sigils for the grove.",
-      "cost": {
-        "herb": 8,
-        "crystal": 2
-      },
-      "gold": 90,
-      "time": 30,
-      "requires": [
-        "deep_woods"
-      ],
-      "unlocks": [
-        "sigil:moonpetal"
-      ]
-    },
-    "ember_vein": {
-      "name": "Ember Vein",
-      "branch": "Resource Magic",
-      "desc": "Ember ore sigils for the highlands.",
-      "cost": {
-        "iron_ore": 4,
-        "stone": 4
-      },
-      "gold": 60,
-      "time": 24,
-      "requires": [
-        "kiln_fire"
-      ],
-      "unlocks": [
-        "sigil:ember"
+        "recipe:blade",
+        "perk:craft"
       ]
     },
     "carry_yokes": {
       "name": "Carry Yokes",
-      "branch": "Spirit Mastery",
-      "desc": "Every owned spirit carries two more units.",
+      "branch": "Spirits",
+      "desc": "Every spirit carries 2 more things.",
       "cost": {
-        "plank": 4,
+        "wood": 8,
         "herb": 2
       },
       "gold": 30,
@@ -1215,10 +1216,11 @@
     },
     "quick_hands": {
       "name": "Quick Hands",
-      "branch": "Spirit Mastery",
-      "desc": "Harvesting and mining take less time.",
+      "branch": "Spirits",
+      "desc": "Spirits walk and gather faster.",
       "cost": {
-        "plank": 4
+        "wood": 4,
+        "wildflower": 4
       },
       "gold": 35,
       "time": 18,
@@ -1230,17 +1232,17 @@
       ]
     },
     "delivery_pads": {
-      "name": "Delivery Pads",
-      "branch": "Arcane Logistics",
-      "desc": "Magical pads shorten portal hauls.",
+      "name": "Door Magic",
+      "branch": "Spirits",
+      "desc": "Spirits go through the glowing door almost at once.",
       "cost": {
-        "crystal_shard": 2,
-        "plank": 4
+        "crystal": 2,
+        "wood": 6
       },
       "gold": 80,
       "time": 26,
       "requires": [
-        "crystal_cut"
+        "quick_hands"
       ],
       "unlocks": [
         "piece:pad",
@@ -1248,12 +1250,12 @@
       ]
     },
     "shop_chute": {
-      "name": "Shop Chute",
-      "branch": "Arcane Logistics",
-      "desc": "Finished goods can slide to the shop without a spirit, slowly.",
+      "name": "Magic Chute",
+      "branch": "Shop",
+      "desc": "Things in the spirit world chest move to the shop chest by themselves.",
       "cost": {
-        "plank": 6,
-        "iron_ingot": 1
+        "wood": 6,
+        "iron_ore": 2
       },
       "gold": 60,
       "time": 22,
@@ -1262,48 +1264,12 @@
         "perk:chute"
       ]
     },
-    "enchanting": {
-      "name": "Enchanting Altar",
-      "branch": "Manufacturing",
-      "desc": "A magical altar for component enchantments.",
-      "cost": {
-        "crystal_shard": 2,
-        "moonpetal": 1
-      },
-      "gold": 100,
-      "time": 30,
-      "requires": [
-        "alchemy"
-      ],
-      "unlocks": [
-        "piece:enchant"
-      ]
-    },
-    "artifact_workshop": {
-      "name": "Artifact Workshop",
-      "branch": "Manufacturing",
-      "desc": "Magical workshop for staffs and designed goods.",
-      "cost": {
-        "plank": 6,
-        "crystal_shard": 2,
-        "iron_ingot": 1
-      },
-      "gold": 110,
-      "time": 32,
-      "requires": [
-        "enchanting"
-      ],
-      "unlocks": [
-        "piece:workshop",
-        "recipe:staff_basic"
-      ]
-    },
     "commerce_ledgers": {
-      "name": "Commerce Ledgers",
-      "branch": "Commerce",
-      "desc": "Category markups and clearer contract terms.",
+      "name": "Good Prices",
+      "branch": "Shop",
+      "desc": "Customers pay a little more for everything.",
       "cost": {
-        "wooden_charm": 1
+        "lucky_horseshoe": 1
       },
       "gold": 25,
       "time": 14,
@@ -1313,9 +1279,9 @@
       ]
     },
     "rare_commissions": {
-      "name": "Rare Commissions",
-      "branch": "Commerce",
-      "desc": "Nobles and shamans post quality commissions.",
+      "name": "Busy Street",
+      "branch": "Shop",
+      "desc": "Customers come in more often.",
       "cost": {
         "healing_potion": 1
       },
@@ -1326,6 +1292,78 @@
       ],
       "unlocks": [
         "perk:rare_contracts"
+      ]
+    },
+    "crystal_cut": {
+      "name": "Word of Mouth",
+      "branch": "Shop",
+      "desc": "Your shop levels up faster from sales.",
+      "cost": {
+        "crystal": 3,
+        "stone": 6
+      },
+      "gold": 60,
+      "time": 22,
+      "requires": [
+        "commerce_ledgers"
+      ],
+      "unlocks": [
+        "sigil:crystal",
+        "recipe:shards",
+        "recipe:lantern",
+        "perk:known"
+      ]
+    },
+    "enchanting": {
+      "name": "Better Requests",
+      "branch": "Shop",
+      "desc": "Requests on the Board pay more.",
+      "cost": {
+        "crystal": 4,
+        "iron_ore": 2
+      },
+      "gold": 100,
+      "time": 30,
+      "requires": [
+        "rare_commissions"
+      ],
+      "unlocks": [
+        "piece:enchant",
+        "perk:board"
+      ]
+    },
+    "ember_vein": {
+      "name": "Strong Spirits",
+      "branch": "Fights",
+      "desc": "Your spirits hit harder in fights.",
+      "cost": {
+        "iron_ore": 4,
+        "stone": 4
+      },
+      "gold": 60,
+      "time": 24,
+      "requires": [],
+      "unlocks": [
+        "sigil:ember",
+        "perk:strong"
+      ]
+    },
+    "moon_garden": {
+      "name": "Tough Spirits",
+      "branch": "Fights",
+      "desc": "Your spirits take less damage in fights.",
+      "cost": {
+        "herb": 8,
+        "crystal": 2
+      },
+      "gold": 90,
+      "time": 30,
+      "requires": [
+        "ember_vein"
+      ],
+      "unlocks": [
+        "sigil:moonpetal",
+        "perk:tough"
       ]
     }
   },
@@ -1465,7 +1503,7 @@
       ]
     },
     "storage": {
-      "name": "Storage",
+      "name": "Chest",
       "cost": 18,
       "blocks": true,
       "storage": true,
@@ -2489,6 +2527,16 @@
     }
   },
   "cooking": {
+    "torch": {
+      "time": 4.0,
+      "ready": true,
+      "blurb": "Wrap Sweetgrass around a stick of Meadow Wood."
+    },
+    "lucky_horseshoe": {
+      "time": 5.0,
+      "ready": true,
+      "blurb": "Beat Iron Ore into shape on a Field Stone."
+    },
     "healing_potion": {
       "time": 5.0,
       "ready": true,
