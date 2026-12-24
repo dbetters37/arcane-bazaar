@@ -138,6 +138,8 @@ var visual_loaded: bool = true
 var meadow_gate := Vector3(0, 0, 0)
 var shop_gate := Vector3(0, 0, 4)
 var street_inside := Vector3(0, 0, -3)
+# The first-day guide: which step the player is on, or "done".
+var guide := {"step": "done"}
 var checkpoint := {"area": "shop", "pos": Vector3(0, 0, 0), "floor": 0}
 var bounds := {
 	"shop": {"min": Vector2(-22, -22), "max": Vector2(22, 22)},
@@ -276,17 +278,10 @@ func new_game(spirit_id: String) -> String:
 	helper["dest"] = post
 	helper["dest_area"] = "shop"
 	helper["dest_floor"] = 0
-	goals = [
-		{"item": "plank", "qty": 12, "starter": true},
-		{"item": "wooden_charm", "qty": 4, "starter": true},
-	]
-	rules = [
-		{"id": "keep_wood", "kind": "maintain", "item": "wood", "qty": 36},
-		{"id": "keep_plank", "kind": "maintain", "item": "plank", "qty": 12},
-		{"id": "keep_charm", "kind": "maintain", "item": "wooden_charm", "qty": 4},
-	]
+	goals = []
+	rules = []
 	contracts = [_make_contract("village_charms", "Village charm order", "wooden_charm", 2, "common", 48, 24, 3, false)]
-	_post("The shop is dark. The light switch by the front door opens the day at 8:00 AM and closes it at 9:00 PM.")
+	guide = {"step": "door"}
 	started = true
 	_rebuild_nav()
 	_seed_commissions()
@@ -464,6 +459,7 @@ func _substep(dt: float) -> void:
 	sim_time += dt
 	_rebuild_nav(dt)
 	_advance_clock(dt)
+	_tick_guide(dt)
 	regen_acc += dt
 	if regen_acc >= REGEN_EVERY:
 		_regen(regen_acc)
@@ -1408,7 +1404,7 @@ func _regen(dt: float) -> void:
 		if int(plant["amount"]) >= int(plant["max"]):
 			plant["regen_t"] = 0.0
 			continue
-		plant["regen_t"] = float(plant["regen_t"]) + dt
+		plant["regen_t"] = float(plant["regen_t"]) + dt * _growth_speed()
 		if float(plant["regen_t"]) >= float(plant["regen"]):
 			plant["regen_t"] = 0.0
 			plant["amount"] = int(plant["amount"]) + 1
@@ -3213,12 +3209,84 @@ func _shop_post() -> Vector3:
 		return Vector3(2.0, 0, -3.1)
 	return (reg["pos"] as Vector3) + Vector3(0, 0, -2.1)
 
+# Which waiting spot is this spirit's: the lowest one nobody else is using.
+# Spot 0 is the counter itself.
+func _free_post(w: Dictionary) -> int:
+	var taken := {}
+	for other in workers:
+		if str(other["id"]) == str(w["id"]) or bool(other["suspended"]) or not other.has("post"):
+			continue
+		if str(other["phase"]) == "mind" or str(other.get("task", {}).get("kind", "")) == "mind":
+			taken[int(other["post"])] = true
+	var n := 0
+	while taken.has(n):
+		n += 1
+	w["post"] = n
+	return n
+
+const POST_GAP := 1.5
+const SWITCH_CLEAR := 2.6
+var _post_cache: Array = []
+var _post_cache_t := -1.0
+
+func _post_spot(n: int) -> Vector3:
+	if n <= 0:
+		return _shop_post()
+	# Shelves can move, so the spots are worked out again now and then.
+	if _post_cache_t < 0.0 or absf(sim_time - _post_cache_t) > 5.0:
+		_post_cache_t = sim_time
+		_post_cache = _find_posts()
+	if _post_cache.is_empty():
+		return _shop_post()
+	return _post_cache[(n - 1) % _post_cache.size()]
+
+# Open floor for spirits with nothing to do: near the counter first, never in
+# reach of the light switch, in front of a door or on top of each other.
+func _find_posts() -> Array:
+	var nav := nav_for("shop")
+	var home := _shop_post()
+	var cells: Array = []
+	for x in range(-6, 8):
+		for z in range(-4, 7):
+			if nav.is_blocked(x, z, 0):
+				continue
+			var at := Vector3(x, 0, z)
+			if at.distance_to(switch_pos) < SWITCH_CLEAR or at.distance_to(home) < POST_GAP:
+				continue
+			# The way in from both doors stays clear.
+			if absf(at.x) < 1.6:
+				continue
+			var crowded := false
+			for piece in pieces:
+				if str(piece.get("area", "")) != "shop":
+					continue
+				var kind := str(piece.get("kind", ""))
+				if piece.has("display") or piece.has("storage") or kind in ["register", "deposit", "door", "impossible_door", "fireplace"]:
+					if at.distance_to(piece["pos"]) < 1.7:
+						crowded = true
+						break
+			if not crowded:
+				cells.append(at)
+	cells.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(home) < b.distance_squared_to(home))
+	var out: Array = []
+	for at in cells:
+		var room := true
+		for other in out:
+			if (other as Vector3).distance_to(at) < POST_GAP:
+				room = false
+				break
+		if room:
+			out.append(at)
+	return out
+
 func _mind_counter(w: Dictionary) -> bool:
 	var jobs: Array = spirits[str(w["spirit_id"])]["jobs"]
 	if not jobs.has("shopkeep") and not jobs.has("assist"):
 		return false
-	var spot := _shop_post()
-	if str(w["phase"]) == "mind" and (w["pos"] as Vector3).distance_to(spot) < 1.2:
+	# One spirit stands at the counter; the rest wait their turn on spots of
+	# their own around the shop.
+	var spot := _post_spot(_free_post(w))
+	if str(w["phase"]) == "mind" and (w["pos"] as Vector3).distance_to(spot) < 0.9:
 		w["label"] = "helping"
 		w["job"] = "shopkeep"
 		return true
@@ -3658,7 +3726,7 @@ const CRAFT_MIN := Vector2(8.0, -6.0)
 const CRAFT_MAX := Vector2(16.0, 0.0)
 # Food and medicine stay on the stove. Everything else the shop sells is made at the crafting table.
 const COOKED_GOODS: Array = ["healing_potion", "marsh_salve", "bramble_pie", "forest_stew", "pumpkin_bread"]
-const CRAFTED_GOODS: Array = ["wooden_charm", "orchard_basket", "lantern", "blossom_wreath", "willow_bow", "reed_flute", "spirit_staff", "spirit_totem", "iron_blade", "river_charm", "starglass_incense"]
+const CRAFTED_GOODS: Array = ["torch", "lucky_horseshoe", "wooden_charm", "orchard_basket", "lantern", "blossom_wreath", "willow_bow", "reed_flute", "spirit_staff", "spirit_totem", "iron_blade", "river_charm", "starglass_incense"]
 
 func _build_kitchen() -> void:
 	kitchen_built = true
@@ -4121,7 +4189,56 @@ func _cook_seconds(w: Dictionary, product: String) -> float:
 	var t := float(content.get("cooking", {}).get(product, {}).get("time", 5.0))
 	t /= skill_factor(w, "cooking")
 	t /= _pace(w)
+	if perks.has("perk:cook" if is_cooked(product) else "perk:craft"):
+		t /= 1.25
 	return maxf(1.5, t)
+
+# How many of this the shop's chests have the makings for.
+func can_make(product: String) -> int:
+	if not (cook_ready(product) or craft_ready(product)):
+		return 0
+	return _chest_batches(product)
+
+# The shaman makes one with their own hands at the stove or the table. The
+# makings come out of the shop's chests and the finished good goes into the
+# box in hand.
+func make_by_hand(product: String) -> Dictionary:
+	if not (cook_ready(product) or craft_ready(product)):
+		return {"ok": false, "error": "You can't make that yet."}
+	var name := str(content["items"][product]["name"])
+	var box: Dictionary = {}
+	if carried_box != "":
+		box = get_delivery(carried_box)
+		if str(box.get("kind", "")) != "stock" or str(box.get("item", "")) != product:
+			return {"ok": false, "error": "Put your box down first."}
+		if int(box.get("qty", 0)) >= BOX_LIMIT:
+			return {"ok": false, "error": "The box is full. Put it on a shelf."}
+	var from := ""
+	for piece in pieces:
+		if str(piece.get("area", "")) == "shop" and piece.has("storage") and _cook_batches("loc:" + str(piece["id"]), product) > 0:
+			from = "loc:" + str(piece["id"])
+			break
+	if from == "":
+		return {"ok": false, "error": "The chest needs %s." % makings_text(product)}
+	var need := product_ingredients(product)
+	for item in need.keys():
+		ledger.remove(from, str(item), int(need[item]))
+	if box.is_empty():
+		box = _stock_box_from(product, 1, player_pos + Vector3(0.55, 0.9, 0.15))
+		box["carried"] = true
+		deliveries.append(box)
+		carried_box = str(box["id"])
+	else:
+		box["qty"] = int(box["qty"]) + 1
+	stats["crafted"][product] = int(stats["crafted"].get(product, 0)) + 1
+	return {"ok": true, "qty": int(box["qty"]), "text": "Made 1 %s. %d/%d in the box." % [name, int(box["qty"]), BOX_LIMIT], "error": ""}
+
+func makings_text(product: String) -> String:
+	var bits: Array = []
+	var need := product_ingredients(product)
+	for item in need.keys():
+		bits.append("%d %s" % [int(need[item]), str(content["items"].get(str(item), {}).get("name", item))])
+	return " and ".join(bits)
 
 func _cook_step(w: Dictionary) -> void:
 	var cfg: Dictionary = w["cook"]
@@ -4267,9 +4384,9 @@ func _do_cook(w: Dictionary, dt: float) -> void:
 	if not shelf_takes(product) and not cook_hints.has(product):
 		cook_hints[product] = true
 		if prep_table().is_empty():
-			_post("%s cooked a %s. No shelf holds them yet, so they wait in the chest. Take a box from the chest and stock a shelf board once; the restocker keeps it full after that." % [w["name"], name])
+			_post("%s cooked %s. Take them from the chest and put them on a shelf." % [w["name"], an(name)])
 		else:
-			_post("%s cooked a %s. No shelf holds them yet, so they wait in boxes by the kitchen door. Carry a box to a shelf board once; the restocker keeps it full after that." % [w["name"], name])
+			_post("%s cooked %s. Take the box by the kitchen door and put them on a shelf." % [w["name"], an(name)])
 	if _cook_batches(carry, product) < 1:
 		w["phase"] = "idle"
 		w["task"] = {}
@@ -4800,7 +4917,7 @@ func _do_make(w: Dictionary, dt: float) -> void:
 		table["craft"]["made"] = int(table["craft"].get("made", 0)) + 1
 	if not shelf_takes(product) and not craft_hints.has(product):
 		craft_hints[product] = true
-		_post("%s made a %s. No shelf holds them yet, so they wait in boxes by the craft door. Carry a box to a shelf board once; the restocker keeps it full after that." % [w["name"], name])
+		_post("%s made %s. Take the box by the workshop door and put them on a shelf." % [w["name"], an(name)])
 	if _cook_batches(carry, product) < 1:
 		w["phase"] = "idle"
 		w["task"] = {}
@@ -5564,8 +5681,8 @@ func _add_plant(kind: String, variant: int, pos: Vector3) -> void:
 		"area": "meadow",
 		"world": spirit_world_id,
 		"pos": pos,
-		"amount": int(spec["max"]),
-		"max": int(spec["max"]),
+		"amount": plant_max(kind),
+		"max": plant_max(kind),
 		"regen": float(spec["regen"]),
 		"regen_t": 0.0,
 		"reserved_by": "",
@@ -5606,16 +5723,16 @@ func player_harvest(plant_id: String) -> Dictionary:
 	if Vector2(player_pos.x, player_pos.z).distance_to(Vector2(at.x, at.z)) > HAND_REACH:
 		return {"ok": false, "error": "Walk up to the %s." % str(plant["name"]).to_lower()}
 	if int(plant["amount"]) <= 0:
-		return {"ok": false, "error": "The %s is bare. It grows back." % str(plant["name"]).to_lower()}
+		return {"ok": false, "error": "Nothing left here. More in %d seconds." % regrow_seconds(plant)}
 	var item := str(plant["item"])
 	var name := str(content["items"].get(item, {}).get("name", item))
 	var box: Dictionary = {}
 	if carried_box != "":
 		box = get_delivery(carried_box)
 		if str(box.get("kind", "")) != "stock" or str(box.get("item", "")) != item:
-			return {"ok": false, "error": "Your hands are full. Put the box down first."}
+			return {"ok": false, "error": "Your box is for %s. Step away and press Use to put it down first." % str(box.get("name", "something else"))}
 		if int(box.get("qty", 0)) >= BOX_LIMIT:
-			return {"ok": false, "error": "This box of %s is full." % name}
+			return {"ok": false, "error": "The box is full. Press Leave to take it to the shop."}
 		box["qty"] = int(box["qty"]) + 1
 	else:
 		box = _stock_box_from(item, 1, player_pos + Vector3(0.55, 0.9, 0.15))
@@ -5627,6 +5744,32 @@ func player_harvest(plant_id: String) -> Dictionary:
 	var verb: String = {"chopping": "Chopped", "mining": "Mined", "digging": "Dug up"}.get(str(content["plants"].get(str(plant["kind"]), {}).get("skill", "")), "Picked")
 	return {"ok": true, "item": item, "qty": int(box["qty"]), "box": str(box["id"]), "text": "%s 1 %s. %d/%d in the box." % [verb, name, int(box["qty"]), BOX_LIMIT], "error": ""}
 
+# How long until a picked-bare plant has something on it again.
+func regrow_seconds(plant: Dictionary) -> int:
+	var left := float(plant["regen"]) - float(plant.get("regen_t", 0.0)) - regen_acc
+	return maxi(1, ceili(left / _growth_speed()))
+
+func _growth_speed() -> float:
+	return 1.25 if perks.has("perk:regrow") else 1.0
+
+# How much one plant can hold, with what the shop has studied.
+func plant_max(kind: String) -> int:
+	var spec: Dictionary = content.get("plants", {}).get(kind, {})
+	var most := int(spec.get("max", 3))
+	var skill := str(spec.get("skill", ""))
+	if kind == "timber":
+		most += 2 if perks.has("perk:trees") else 0
+	elif skill == "mining":
+		most += 1 if perks.has("perk:rocks") else 0
+	elif perks.has("perk:herbs"):
+		most += 1
+	return most
+
+func _refresh_plant_max() -> void:
+	for plant in plants:
+		plant["max"] = plant_max(str(plant["kind"]))
+		plant["amount"] = mini(int(plant["amount"]), int(plant["max"]))
+
 func get_plant(id: String) -> Dictionary:
 	for plant in plants:
 		if str(plant["id"]) == id:
@@ -5635,6 +5778,19 @@ func get_plant(id: String) -> Dictionary:
 
 func product_ingredients(product: String) -> Dictionary:
 	return content["items"].get(product, {}).get("ingredients", {})
+
+# Things a spirit can be sent to fetch just as they are.
+const RAW_GATHER: Array = ["wood", "stone", "iron_ore"]
+
+# What a gatherer brings home for this pick: the item itself, or everything
+# one of that product is made from.
+func gather_need(pick: String) -> Dictionary:
+	if RAW_GATHER.has(pick):
+		return {pick: 1}
+	return product_ingredients(pick)
+
+func gather_choices() -> Array:
+	return RAW_GATHER + forage_products()
 
 func forage_products() -> Array:
 	var out: Array = []
@@ -5678,7 +5834,7 @@ func send_forager(worker_id: String, product: String, keep: int = FORAGE_KEEP) -
 		return {"ok": false, "error": "That spirit is not here."}
 	if bool(w["suspended"]):
 		return {"ok": false, "error": "%s is away on an expedition." % w["name"]}
-	if product_ingredients(product).is_empty():
+	if gather_need(product).is_empty():
 		return {"ok": false, "error": "Nothing grows for that."}
 	keep = clampi(keep, 1, 99)
 	if str(w.get("role", "")) == "forage":
@@ -5702,8 +5858,12 @@ func send_forager(worker_id: String, product: String, keep: int = FORAGE_KEEP) -
 	w["path"] = []
 	w["error"] = ""
 	w["retries"] = 0
-	_post("%s heads through the door to gather for %s." % [w["name"], str(content["items"][product]["name"])])
+	_post("%s goes to gather %s." % [w["name"], gather_text(product)])
 	return {"ok": true, "error": ""}
+
+func gather_text(pick: String) -> String:
+	var name := str(content["items"].get(pick, {}).get("name", pick))
+	return name if RAW_GATHER.has(pick) else "for " + name
 
 func recall_forager(worker_id: String) -> Dictionary:
 	var w := get_worker(worker_id)
@@ -5732,7 +5892,7 @@ func _finish_recall(w: Dictionary) -> void:
 
 func forage_wants(w: Dictionary) -> Array:
 	var cfg: Dictionary = w.get("forage", {})
-	var need := product_ingredients(str(cfg.get("product", "")))
+	var need := gather_need(str(cfg.get("product", "")))
 	var keep := int(cfg.get("keep", FORAGE_KEEP))
 	var rows: Array = []
 	for key in need.keys():
@@ -6817,7 +6977,7 @@ func unlocks_at(level: int) -> Array:
 func _post_unlocks(level: int) -> void:
 	var names := unlocks_at(level)
 	if not names.is_empty():
-		_post("Level %d unlocks %s in the Order menu." % [level, " and ".join(names)])
+		_post("New in Order: %s." % " and ".join(names))
 
 func wholesale_price(item: String) -> int:
 	return maxi(1, int(floor(float(fair_price(item)) * 0.5)))
@@ -7375,10 +7535,17 @@ func _check_low_stock(item: String) -> void:
 func _dock_columns() -> Array:
 	# Just inside the front wall, left and right of the door, clear of the sign at the middle.
 	var spots: Array = []
+	# Never on the deposit square, where a box would be in the way.
+	var pad := get_piece(deposit_id)
 	var xs := [-2.3, 2.3, -3.5, 3.5, -4.7, 4.7]
-	var zs := [-4.15, -3.25]
+	var zs := [-4.15, -3.25, -2.35]
 	for z in zs:
 		for x in xs:
+			if not pad.is_empty() and absf(float(x) - (pad["pos"] as Vector3).x) < 1.4 and absf(float(z) - (pad["pos"] as Vector3).z) < 1.4:
+				continue
+			# Nor where the counter and whoever minds it stand.
+			if float(x) > 0.0 and float(x) < 4.0:
+				continue
 			spots.append(Vector2(float(x), float(z)))
 	return spots
 
@@ -7841,7 +8008,8 @@ func spawn_corrupted() -> String:
 
 func _customer_interval() -> float:
 	# 40% more often than the old 18-second reputation curve.
-	return 18.0 * (70.0 / float(reputation + 30)) / 1.4
+	var gap := 18.0 * (70.0 / float(reputation + 30)) / 1.4
+	return gap * 0.8 if perks.has("perk:rare_contracts") else gap
 
 # Customers walk in along the sidewalk in front of the shop, from either end of the street.
 const SIDEWALK_LANES := [-7.9, -8.7, -7.3]
@@ -8841,6 +9009,11 @@ func _rate_visit(c: Dictionary) -> int:
 	var mood := int(c.get("mood", 64))
 	if not (c.get("basket", []) as Array).is_empty():
 		mood += 8
+	# A charming spirit at the counter sends people off happier, and happy
+	# customers tip.
+	var keeper: Variant = _shopkeeper_near()
+	if keeper != null:
+		mood += (skill_level(keeper, "charisma") - 1) / 3
 	var persona := personality_of(c)
 	var over := false
 	var fair_or_less := true
@@ -9471,6 +9644,10 @@ func _complete_sale(c: Dictionary) -> void:
 		return
 	# Each completed checkout earns XP on its own, however small the basket.
 	xp += SALE_XP
+	if perks.has("perk:markup"):
+		total = roundi(float(total) * 1.05)
+	if perks.has("perk:known"):
+		xp = roundi(float(xp) * 1.2)
 	var tip := 0
 	if mood >= 78:
 		tip = int(round(float(total) * 0.15))
@@ -9493,7 +9670,7 @@ func _complete_sale(c: Dictionary) -> void:
 		who = "A spirit"
 	elif not reg.is_empty() and _shopkeeper_near() != null:
 		who = "The counter"
-	_post("%s checked out a %s. They paid %d gold for %s." % [who, str(c["type"]), total, ", ".join(names)])
+	_post("%s bought %s for %d gold." % [an(str(c["type"])).capitalize(), ", ".join(names), total])
 	c["coin"] = COIN_SECONDS
 	c["phase"] = "leave"
 	c["dest"] = _exit_of(c)
@@ -9649,6 +9826,179 @@ func _shopkeeper_near():
 			return w
 	return null
 
+# --- the first-day guide -----------------------------------------------------
+
+# One thing to do at a time, from the first trip through the glowing door to
+# the last guardian. A step the player has already done is skipped.
+const GUIDE_STEPS: Array = ["door", "chop", "stock", "light", "sell", "order", "make", "spirit", "gather", "study", "fight", "all"]
+const GUARDIAN_ORDER: Array = ["meadow", "forest", "crystal", "ember", "grove"]
+var guide_t := 0.0
+
+func _tick_guide(dt: float) -> void:
+	guide_t += dt
+	if guide_t < 0.25:
+		return
+	guide_t = 0.0
+	var at := GUIDE_STEPS.find(str(guide.get("step", "done")))
+	if at < 0:
+		return
+	while at < GUIDE_STEPS.size() and _guide_done(str(GUIDE_STEPS[at])):
+		at += 1
+	guide["step"] = str(GUIDE_STEPS[at]) if at < GUIDE_STEPS.size() else "done"
+
+func skip_guide() -> void:
+	guide["step"] = "done"
+
+func _held_goods() -> int:
+	if carried_box == "":
+		return 0
+	var box := get_delivery(carried_box)
+	return int(box.get("qty", 0)) if str(box.get("kind", "")) == "stock" else 0
+
+func _shelves_stocked() -> bool:
+	for piece in pieces:
+		if piece.has("display"):
+			for board in piece["display"].get("boards", []):
+				if int(board.get("qty", 0)) > 0:
+					return true
+	return false
+
+func _guide_done(step: String) -> bool:
+	match step:
+		"door":
+			return view_area != "shop" or _guide_done("chop")
+		"chop":
+			return _held_goods() >= BOX_LIMIT or (view_area == "shop" and _held_goods() > 0) or _guide_done("stock")
+		"stock":
+			return _shelves_stocked() or _guide_done("sell")
+		"light":
+			return day_running or day_number > 0
+		"sell":
+			return not (stats["sold"] as Dictionary).is_empty()
+		"order":
+			return gold_spent > 0
+		"make":
+			return not (stats["crafted"] as Dictionary).is_empty()
+		"spirit":
+			return owned.size() > 1
+		"gather":
+			return not foragers().is_empty()
+		"study":
+			return not research_done.is_empty() or not research_active.is_empty()
+		"fight":
+			return not defeated.is_empty()
+		"all":
+			return all_guardians_beaten()
+	return true
+
+func all_guardians_beaten() -> bool:
+	for region in GUARDIAN_ORDER:
+		if not bool(defeated.get(region, false)):
+			return false
+	return true
+
+# What the goal card says now, and where its arrow points. "target" is missing
+# when there is nowhere to walk to.
+func guide_view() -> Dictionary:
+	var step := str(guide.get("step", "done"))
+	if GUIDE_STEPS.find(step) < 0:
+		return {}
+	var in_shop := view_area == "shop"
+	var out := {"step": step, "title": "", "text": ""}
+	match step:
+		"door", "chop":
+			if in_shop:
+				out["title"] = "Go through the glowing door"
+				out["text"] = "The spirit world is behind it. Everything you sell starts there."
+				out["target"] = shop_gate
+			else:
+				out["title"] = "Fill your box with wood: %d/%d" % [_held_goods(), BOX_LIMIT]
+				out["text"] = "Stand next to a tree and press Use. One tree runs out, so go on to the next."
+				var tree := _guide_tree()
+				if not tree.is_empty():
+					out["target"] = tree["pos"]
+		"stock":
+			if not in_shop:
+				out["title"] = "Take the box to your shop"
+				out["text"] = "Press Leave on the right."
+			else:
+				out["title"] = "Put the wood on a shelf"
+				out["text"] = "Stand next to the shelf and press Use, then tap a green number."
+				if _held_goods() <= 0:
+					out["title"] = "Pick up your box"
+					out["text"] = "Stand next to it and press Use. Then take it to the shelf."
+				var shelf := get_piece(shelf_id)
+				if not shelf.is_empty():
+					out["target"] = shelf["pos"]
+				if _held_goods() <= 0:
+					var box := nearest_delivery(player_pos, 60.0)
+					if box.is_empty():
+						out["title"] = "Go through the glowing door"
+						out["text"] = "Fill a box with wood to sell."
+						out["target"] = shop_gate
+					else:
+						out["target"] = box["pos"]
+		"light":
+			out["title"] = "Open your shop"
+			out["text"] = "Walk to the light switch by the front door and press Turn light on." if in_shop else "Press Leave, then turn on the light in your shop."
+			if in_shop:
+				out["target"] = switch_pos
+		"sell":
+			out["title"] = "Wait for your first customer"
+			out["text"] = "They take things off the shelf and pay at the counter. Your spirit takes the money."
+			if not day_running:
+				out["text"] = "Turn the light on. Customers only come in while it is on."
+		"order":
+			var cheap := _cheapest_box()
+			out["title"] = "Buy a box of goods: %d/%d gold" % [mini(ledger.gold, box_price(cheap)), box_price(cheap)]
+			out["text"] = "Sell more wood and iron first. Then open Order and buy %s. It sells for more than it costs." % str(content["items"][cheap]["name"])
+		"make":
+			out["title"] = "Make something to sell"
+			out["text"] = "Bring Meadow Wood and Sweetgrass home and put them in the chest. Then open Craft and make a Torch."
+		"spirit":
+			out["title"] = "Reach shop level 2"
+			out["text"] = "Every sale helps your shop level up. At level 2 a second spirit joins you."
+		"gather":
+			out["title"] = "Send a spirit to gather for you"
+			out["text"] = "Open Gather, pick what they should bring, and press Send."
+		"study":
+			out["title"] = "Learn something new"
+			out["text"] = "Open Ledger, then Research. Each study makes your shop better for good."
+		"fight":
+			out["title"] = "Beat the Moss Warden"
+			out["text"] = "Open Map and press Fight. Winning gives gold and opens the next place."
+		"all":
+			out["title"] = "Beat all five guardians: %d/%d" % [_beaten_count(), GUARDIAN_ORDER.size()]
+			out["text"] = "Open Map to see who is next. Train your spirits and bring up to three."
+	return out
+
+func _beaten_count() -> int:
+	var n := 0
+	for region in GUARDIAN_ORDER:
+		n += 1 if bool(defeated.get(region, false)) else 0
+	return n
+
+func _cheapest_box() -> String:
+	var best := ""
+	for item in stock_kinds():
+		if best == "" or box_price(str(item)) < box_price(best):
+			best = str(item)
+	return best
+
+# The nearest tree with wood left in the world the shaman is standing in.
+func _guide_tree() -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 1.0e9
+	var here := current_world_id()
+	for plant in plants:
+		if str(plant["item"]) != "wood" or int(plant["amount"]) <= 0 or plant_world(plant) != here:
+			continue
+		var d := player_pos.distance_to(plant["pos"])
+		if d < best_d:
+			best_d = d
+			best = plant
+	return best
+
 # --- research and contracts ------------------------------------------------
 
 func queue_research(id: String) -> String:
@@ -9689,16 +10039,43 @@ func _tick_research(dt: float) -> void:
 	if float(research_active["progress"]) >= float(research_active["time"]):
 		var id2 := str(research_active["id"])
 		var node2: Dictionary = content["research"][id2]
-		for unlock in node2.get("unlocks", []):
-			unlocked[str(unlock)] = true
-			if str(unlock).begins_with("perk:"):
-				perks[str(unlock)] = true
+		_learn(node2)
 		research_done.append(id2)
 		research_active = {}
+		_refresh_plant_max()
 		if perks.has("perk:carry"):
 			for w in workers:
 				ledger.set_capacity("carry:" + str(w["id"]), _carry_cap(w))
-		_post("Research complete: %s" % node2["name"])
+		_post("You learned %s. %s" % [node2["name"], node2["desc"]])
+
+func _learn(node: Dictionary) -> void:
+	for unlock in node.get("unlocks", []):
+		unlocked[str(unlock)] = true
+		if str(unlock).begins_with("perk:"):
+			perks[str(unlock)] = true
+
+# Everything the Research page says about one study, worked out in one place.
+func research_view(id: String) -> Dictionary:
+	var node: Dictionary = content["research"][id]
+	var state := "open"
+	var share := 0.0
+	if research_done.has(id):
+		state = "done"
+	elif str(research_active.get("id", "")) == id:
+		state = "active"
+		share = float(research_active["progress"]) / maxf(0.01, float(research_active["time"]))
+	elif research_queue.has(id):
+		state = "next"
+	var first: Array = []
+	for req in node.get("requires", []):
+		if not research_done.has(str(req)):
+			first.append(str(content["research"].get(str(req), {}).get("name", req)))
+	if state == "open" and not first.is_empty():
+		state = "locked"
+	var needs: Array = [{"name": "gold", "have": ledger.gold, "need": int(node.get("gold", 0))}]
+	for item in node.get("cost", {}).keys():
+		needs.append({"name": str(content["items"].get(str(item), {}).get("name", item)), "have": _count_base(str(item)), "need": int(node["cost"][item])})
+	return {"id": id, "name": str(node["name"]), "desc": str(node["desc"]), "branch": str(node["branch"]), "state": state, "share": share, "first": first, "needs": needs, "seconds": int(node["time"]), "payable": _can_pay_research(node)}
 
 func _can_pay_research(node: Dictionary) -> bool:
 	if ledger.gold < int(node.get("gold", 0)):
@@ -9793,7 +10170,7 @@ func _tick_chute(dt: float) -> void:
 		for stack in ledger.locations[loc].keys():
 			var spec: Dictionary = content["items"].get(_base(str(stack)), {})
 			var tags: Array = spec.get("tags", [])
-			if not sells_on_shelf(str(stack)) and not tags.has("merchandise"):
+			if not sells_on_shelf(str(stack)) and not tags.has("merchandise") and not tags.has("resource"):
 				continue
 			if ledger.transfer(loc, "loc:" + str(shop_store["id"]), str(stack), 1) > 0:
 				return
@@ -9886,7 +10263,7 @@ func _visitor_label(kind: String) -> String:
 	if names.is_empty():
 		names = ["Hana"]
 	var name := str(names[rng.randi() % names.size()])
-	return "%s, a %s" % [name, kind]
+	return "%s, %s" % [name, an(kind)]
 
 func _commission_customer() -> Dictionary:
 	if not customers.is_empty():
@@ -10057,6 +10434,10 @@ func _note_ready_commissions() -> void:
 		c["ready_noted"] = true
 		_post("%s can be turned in." % str(c.get("name", "A commission")))
 
+# "a villager", "an adventurer".
+static func an(word: String) -> String:
+	return ("an " if word.substr(0, 1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + word
+
 func _item_label(item: String) -> String:
 	if content.get("items", {}).has(item):
 		return str(content["items"][item].get("name", item))
@@ -10164,6 +10545,8 @@ func commission_payout(c: Dictionary) -> Dictionary:
 	elif timing == "expired":
 		mult = 0.0
 		rep = 0
+	if perks.has("perk:board"):
+		mult *= 1.15
 	return {"gold": int(round(float(c.get("gold", 0)) * mult)), "rep": rep, "xp": int(c.get("xp", 0)), "timing": timing}
 
 func accept_commission(id: String) -> String:
@@ -11026,7 +11409,7 @@ func consult_hint(c: Dictionary) -> String:
 	if not reading.is_empty() and not bool(c.get("read_ok", false)):
 		parts.append(str(reading.get("prompt", "Read the signs.")))
 	elif str(c.get("element", "")) != "":
-		parts.append("Needs a %s spirit." % str(c["element"]))
+		parts.append("Needs %s spirit." % an(str(c["element"])))
 	if bool(c.get("fight", false)) and not bool(c.get("fought", false)):
 		parts.append("The entity is still here.")
 	elif bool(c.get("fight", false)):
@@ -11079,7 +11462,7 @@ func _consult_customer() -> Dictionary:
 		var p: Dictionary = patrons[rng.randi() % patrons.size()]
 		var name := str(p.get("name", "Hana"))
 		var kind := str(p.get("type", "villager"))
-		return {"type": kind, "label": "%s, a %s" % [name, kind], "returning": true, "name": name, "helped": int(p.get("helped", 1))}
+		return {"type": kind, "label": "%s, %s" % [name, an(kind)], "returning": true, "name": name, "helped": int(p.get("helped", 1))}
 	return _commission_customer()
 
 func _tick_consults(_dt: float) -> void:
@@ -11243,7 +11626,7 @@ func _offer_referral(name: String, kind: String) -> void:
 			break
 	if tpl.is_empty():
 		return
-	_post_commission(tpl, {"type": kind, "label": "Neighbor of %s, a %s" % [name, kind]})
+	_post_commission(tpl, {"type": kind, "label": "Neighbor of %s, %s" % [name, an(kind)]})
 	_post("%s's recommendation pinned a new commission." % name)
 
 func _tick_omens(_dt: float) -> void:
@@ -11818,7 +12201,7 @@ func _hurt_enemy(foe: Dictionary, amount: int, user) -> void:
 	var dmg := amount
 	if user != null:
 		dmg += _stack_of(user, "buff_damage")
-		dmg = int(round(float(dmg) * (1.0 + float(spirits[str(user["spirit_id"])]["bonuses"].get("combat_damage", 0.0)))))
+		dmg = int(round(float(dmg) * (1.0 + float(spirits[str(user["spirit_id"])]["bonuses"].get("combat_damage", 0.0)) + (0.15 if perks.has("perk:strong") else 0.0))))
 		# Basic attacks and abilities both train Strength. Magic is not its own skill.
 		dmg = int(round(float(dmg) * fighter_factor(str(user["spirit_id"]), "strength")))
 		_train_fighter(str(user["spirit_id"]), "strength", SKILL_XP_HIT)
@@ -11849,6 +12232,8 @@ func _hurt_party(foe: Dictionary) -> void:
 		_hurt_enemy(foe, 8, user)
 		return
 	var dmg := int(foe["damage"])
+	if perks.has("perk:tough"):
+		dmg = maxi(1, roundi(float(dmg) * 0.85))
 	dmg = maxi(1, dmg - _stack_of(foe, "weaken"))
 	dmg = maxi(1, dmg - _stack_of(user, "buff_guard"))
 	var shield := int(user.get("shield", 0))
@@ -12064,7 +12449,7 @@ func add_shop_xp(amount: int) -> void:
 		shop_level += 1
 		grants_pending += 1
 		guard += 1
-		_post("The shop reached level %d. Choose a spirit to join you." % shop_level)
+		_post("The shop reached level %d. Pick a new spirit." % shop_level)
 		_post_unlocks(shop_level)
 
 func _xp_need() -> int:
@@ -12081,7 +12466,7 @@ func choose_spirit(spirit_id: String) -> String:
 	owned.append(spirit_id)
 	grants_pending -= 1
 	var second := owned.size() == 2
-	var w: Dictionary = _add_worker(spirit_id, "shop" if second else "meadow", Vector3(-2.2, 0, 0.4) if second else Vector3(-8, 0, -4))
+	var w: Dictionary = _add_worker(spirit_id, "shop", Vector3(-2.2, 0, 0.4) if second else shop_gate + Vector3(0, 0, -1.6))
 	var name := str(spirits[spirit_id]["name"])
 	if second:
 		w["job"] = "restock"
@@ -12091,9 +12476,9 @@ func choose_spirit(spirit_id: String) -> String:
 		prios.erase("restock")
 		prios.push_front("restock")
 		w["priorities"] = prios
-		_post("%s joins the shop and restocks the displays." % name)
+		_post("%s joined. They carry boxes to the shelves." % name)
 	else:
-		_post("%s joins the spirit world." % name)
+		_post("%s joined and helps at the counter. Change their job in Spirits." % name)
 	return "ok"
 
 func raise_level() -> int:
@@ -12123,7 +12508,7 @@ func _research_gap(node: Dictionary) -> String:
 			bits.append(name)
 	if bits.is_empty():
 		return "Research is waiting on an earlier study."
-	return "Research paused: missing %s." % ", ".join(bits)
+	return "Research is waiting for %s." % ", ".join(bits)
 
 func _refresh_problems() -> void:
 	var rows: Array = planner_problems.duplicate()
@@ -12386,6 +12771,7 @@ func to_dict() -> Dictionary:
 		"meadow_gate": _v3_to(meadow_gate),
 		"spirit_world": spirit_world_id,
 		"world_tile": [world_tile.x, world_tile.y],
+		"guide": guide.duplicate(true),
 	}
 
 func _extra_items() -> Dictionary:
@@ -12410,6 +12796,7 @@ func _pack_pieces() -> Array:
 	for piece in pieces:
 		var row: Dictionary = (piece as Dictionary).duplicate(true)
 		row["pos"] = _v3_to(piece["pos"])
+		row.erase("holds")
 		rows.append(row)
 	return rows
 
@@ -12430,6 +12817,10 @@ func _pack_sigils() -> Array:
 func _pack_plants() -> Array:
 	var rows: Array = []
 	for plant in plants:
+		# Plants of the other worlds are put back from the world list on load,
+		# so only the ones somebody has picked from need a place in the save.
+		if plant_world(plant) != spirit_world_id and int(plant["amount"]) >= int(plant["max"]):
+			continue
 		var row: Dictionary = (plant as Dictionary).duplicate(true)
 		row["pos"] = _v3_to(plant["pos"])
 		rows.append(row)
@@ -12460,7 +12851,11 @@ func _pack_bounds() -> Dictionary:
 	return out
 
 func save_to(path: String) -> bool:
-	var body := JSON.stringify(to_dict())
+	return write_save(path, to_dict())
+
+# Only touches what it is handed, so an autosave can run it on another thread.
+static func write_save(path: String, data: Dictionary) -> bool:
+	var body := JSON.stringify(data)
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
@@ -12473,7 +12868,16 @@ func save_to(path: String) -> bool:
 	var err := DirAccess.rename_absolute(tmp, path)
 	return err == OK
 
+# The save itself, or the one before it when the phone was switched off in the
+# middle of writing.
 func load_from(path: String) -> String:
+	var result := _load_file(path)
+	if result != "ok" and FileAccess.file_exists(path + ".bak"):
+		if _load_file(path + ".bak") == "ok":
+			return "ok"
+	return result
+
+func _load_file(path: String) -> String:
 	if not FileAccess.file_exists(path):
 		return "missing"
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -12504,6 +12908,8 @@ func _apply_save(data: Dictionary) -> void:
 	for row in data.get("pieces", []):
 		var piece: Dictionary = row.duplicate(true)
 		piece["pos"] = _v3(row["pos"])
+		# Customers are not saved, so nothing on a shelf is spoken for.
+		piece.erase("holds")
 		var spec: Dictionary = content["pieces"].get(str(piece.get("kind", "")), {})
 		if piece.has("display") and not spec.is_empty():
 			for key in ["w", "d", "h"]:
@@ -12566,7 +12972,8 @@ func _apply_save(data: Dictionary) -> void:
 		_ensure_skills(w)
 		_ensure_company(w)
 		workers.append(w)
-	goals = data.get("goals", [])
+	# The sawmill's old "keep 12 planks" goals went when building did.
+	goals = (data.get("goals", []) as Array).filter(func(g: Dictionary) -> bool: return not bool(g.get("starter", false)))
 	rules = data.get("rules", [])
 	contracts = data.get("contracts", [])
 	var fresh_board := not data.has("commissions")
@@ -12579,9 +12986,12 @@ func _apply_save(data: Dictionary) -> void:
 	ward_until = float(data.get("ward_until", 0.0))
 	_fresh_board = fresh_board
 	templates = data.get("templates", [])
-	research_queue = data.get("research_queue", [])
+	var known: Dictionary = content["research"]
+	research_queue = (data.get("research_queue", []) as Array).filter(func(id: Variant) -> bool: return known.has(str(id)))
 	research_done = data.get("research_done", [])
 	research_active = data.get("research_active", {})
+	if not known.has(str(research_active.get("id", ""))):
+		research_active = {}
 	unlocked = data.get("unlocked", {})
 	owned = data.get("owned", [])
 	grants_pending = int(data.get("grants_pending", 0))
@@ -12641,6 +13051,11 @@ func _apply_save(data: Dictionary) -> void:
 	price_overrides = data.get("price_overrides", {})
 	markups = data.get("markups", {})
 	perks = data.get("perks", {})
+	# Studies finished before they did anything start working now.
+	for id in research_done:
+		if content["research"].has(str(id)):
+			_learn(content["research"][str(id)])
+	_refresh_plant_max()
 	view_area = str(data.get("view_area", "shop"))
 	var tile: Array = data.get("world_tile", [0, 0])
 	world_tile = Vector2i(int(tile[0]), int(tile[1])) if view_area == "meadow" and tile.size() == 2 and not spirit_world().is_empty() else Vector2i.ZERO
@@ -12705,6 +13120,7 @@ func _apply_save(data: Dictionary) -> void:
 	meadow_gate = _v3(data.get("meadow_gate", {"x": 0, "y": 0, "z": 0}))
 	rng.seed = int(data.get("rng", 1))
 	started = true
+	guide = (data.get("guide", {"step": "done"}) as Dictionary).duplicate(true)
 	_ensure_doors()
 	_ensure_approach()
 	_ensure_fireplace()

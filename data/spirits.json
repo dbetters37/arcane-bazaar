@@ -7,6 +7,7 @@
       "role": "utility",
       "silhouette": "fox",
       "summary": "A fox spirit that uses Foxfire, bewitchment, and hidden retaliation to outwit enemies.",
+      "shop": "A clever fox. Customers like this one.",
       "max_health": 100,
       "attack_range": 3.0,
       "passive": {
@@ -116,6 +117,7 @@
       "role": "support",
       "silhouette": "stag",
       "summary": "An elusive guide that protects allies with lasting shields and rewards them for pursuing its quarry.",
+      "shop": "A calm stag. Takes payment fast and charms customers.",
       "max_health": 100,
       "attack_range": 3.2,
       "passive": {
@@ -229,6 +231,7 @@
       "role": "assassin",
       "silhouette": "hound",
       "summary": "A spectral hunter that marks its prey with Omen and builds toward a stunning attack.",
+      "shop": "A loyal dog. Good at digging up roots and chopping wood.",
       "max_health": 100,
       "attack_range": 2.6,
       "passive": {
@@ -358,6 +361,7 @@
       "role": "damage",
       "silhouette": "bird",
       "summary": "A storm spirit that builds power and punishes enemies for breaking its shield.",
+      "shop": "A storm bird. Fast at the counter and at research.",
       "max_health": 100,
       "attack_range": 9.0,
       "passive": {
@@ -468,6 +472,7 @@
       "role": "support",
       "silhouette": "seal",
       "summary": "A seal shapeshifter that protects allies with healing and lends them its resilient skin.",
+      "shop": "A gentle seal. Good at picking plants and cooking.",
       "max_health": 100,
       "attack_range": 2.8,
       "passive": {
@@ -592,6 +597,7 @@
       "role": "control",
       "silhouette": "serpent",
       "summary": "A venomous king-serpent that gradually petrifies enemies who attack it.",
+      "shop": "A giant snake. Great at mining iron and stone.",
       "max_health": 100,
       "attack_range": 3.0,
       "passive": {
@@ -704,6 +710,7 @@
       "role": "damage",
       "silhouette": "phoenix",
       "summary": "A reborn flame spirit that sacrifices its own health to overwhelm enemies.",
+      "shop": "A bird of fire. A good cook that can also chop wood.",
       "max_health": 80,
       "attack_range": 3.4,
       "passive": {
@@ -816,6 +823,7 @@
       "role": "utility",
       "silhouette": "owl",
       "summary": "A watchful spirit that reveals enemy information and sets hidden traps.",
+      "shop": "A wise owl. The best at research.",
       "max_health": 100,
       "attack_range": 8.0,
       "passive": {
@@ -923,6 +931,7 @@
       "role": "utility",
       "silhouette": "kappa",
       "summary": "A river trickster that stores Water Reserve and manipulates both teams' energy.",
+      "shop": "A river spirit. Good at cooking and farming.",
       "max_health": 100,
       "attack_range": 2.8,
       "passive": {
@@ -1049,6 +1058,7 @@
       "role": "control",
       "silhouette": "maiden",
       "summary": "A snow spirit that builds Chill on enemies and follows it with delayed damage.",
+      "shop": "A snow spirit. Good at cooking and picking plants.",
       "max_health": 100,
       "attack_range": 8.0,
       "passive": {
@@ -1164,6 +1174,7 @@
       "role": "bruiser",
       "silhouette": "oni",
       "summary": "A horned warrior that builds Rage when attacked and unleashes it in a powerful strike.",
+      "shop": "A big, strong ogre. Great at mining, and carries a lot.",
       "max_health": 120,
       "attack_range": 2.8,
       "passive": {
@@ -1288,6 +1299,7 @@
       "role": "strategist",
       "silhouette": "spider",
       "summary": "A spider strategist that predicts enemy moves, sets hidden traps, and drains a chosen victim.",
+      "shop": "A spider spirit. Very good at picking plants.",
       "max_health": 100,
       "attack_range": 7.0,
       "passive": {
@@ -1392,6 +1404,7 @@
       "role": "duelist",
       "silhouette": "tengu",
       "summary": "A mountain duelist whose successful counters build lasting power through Pride.",
+      "shop": "A mountain spirit. Walks fast and is good with customers.",
       "max_health": 100,
       "attack_range": 3.2,
       "passive": {
@@ -1508,6 +1521,7 @@
       "role": "utility",
       "silhouette": "cat",
       "summary": "A vengeful two-tailed cat that turns grudges and fallen spirits against its enemies.",
+      "shop": "A cat with two tails. Picks plants and gets on with customers.",
       "max_health": 100,
       "attack_range": 2.7,
       "passive": {
@@ -1637,6 +1651,7 @@
       "role": "assassin",
       "silhouette": "neck",
       "summary": "A hidden night predator that uses its impossible reach to punish defensive moves.",
+      "shop": "A long-necked spirit. Good at picking plants and chopping wood.",
       "max_health": 100,
       "attack_range": 4.5,
       "passive": {
@@ -1739,6 +1754,7 @@
       "role": "assassin",
       "silhouette": "weasel",
       "summary": "A swift wind-weasel that leaves lasting Cuts and strikes before enemies can react.",
+      "shop": "A wind weasel. The fastest walker, and good at chopping wood.",
       "max_health": 100,
       "attack_range": 3.2,
       "passive": {
@@ -1853,6 +1869,7 @@
       "role": "tank",
       "silhouette": "wall",
       "summary": "A living wall that shields allies, redirects attacks, and prevents enemies from focusing on one target.",
+      "shop": "A living wall. Carries the most, and great at mining.",
       "max_health": 140,
       "attack_range": 2.4,
       "passive": {
@@ -1958,6 +1975,7 @@
       "role": "utility",
       "silhouette": "umbrella",
       "summary": "A living umbrella that startles attackers and redirects danger away from its allies.",
+      "shop": "A living umbrella. The best with customers.",
       "max_health": 90,
       "attack_range": 2.8,
       "passive": {
@@ -2070,6 +2088,7 @@
       "role": "finisher",
       "silhouette": "giant",
       "summary": "A colossal skeleton that weakens enemy healing and grows stronger by consuming fallen spirits.",
+      "shop": "A giant skeleton. Chops, digs, and carries a lot.",
       "max_health": 130,
       "attack_range": 3.4,
       "passive": {
@@ -2182,6 +2201,7 @@
       "role": "utility",
       "silhouette": "slime",
       "summary": "A grime y\u014dkai that contaminates enemies and exploits their negative effects.",
+      "shop": "A bathhouse goblin. The best cook.",
       "max_health": 100,
       "attack_range": 2.8,
       "passive": {
@@ -2290,6 +2310,7 @@
       "role": "protection",
       "silhouette": "cloth",
       "summary": "A flying strip of living cloth that binds enemies and wraps allies in protection.",
+      "shop": "A flying cloth. Walks fast and is good with customers.",
       "max_health": 90,
       "attack_range": 3.0,
       "passive": {
@@ -2398,6 +2419,7 @@
       "role": "bruiser",
       "silhouette": "spider",
       "summary": "A giant spider that builds Brood and fills the battlefield with attacking Spiderlings.",
+      "shop": "A giant spider. Great at mining, and carries a lot.",
       "max_health": 120,
       "attack_range": 3.2,
       "passive": {
@@ -2518,6 +2540,7 @@
       "role": "scaling",
       "silhouette": "phoenix",
       "summary": "An auspicious Fire bird that builds Harmony by cleansing, healing, and protecting allies.",
+      "shop": "A lucky bird of fire. A good cook, polite to customers.",
       "max_health": 100,
       "attack_range": 7.5,
       "passive": {
@@ -2652,6 +2675,7 @@
       "role": "tank",
       "silhouette": "blob",
       "summary": "A sea apparition that builds Tide under pressure and turns it into powerful shields.",
+      "shop": "A sea giant. Good at cooking and picking plants.",
       "max_health": 140,
       "attack_range": 3.2,
       "passive": {

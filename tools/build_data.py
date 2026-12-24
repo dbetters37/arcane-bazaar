@@ -10,6 +10,7 @@ combat is cooldown action combat, so arena energy dice are not spent.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1131,6 +1132,36 @@ JOBS = [
 ]
 
 
+# What a spirit is good for in the shop, in the words the player sees when
+# choosing one. The summary above is about fighting and shows in the profile.
+SHOP_LINES = {
+    "kitsune": "A clever fox. Customers like this one.",
+    "white_stag": "A calm stag. Takes payment fast and charms customers.",
+    "black_dog": "A loyal dog. Good at digging up roots and chopping wood.",
+    "thunderbird": "A storm bird. Fast at the counter and at research.",
+    "selkie": "A gentle seal. Good at picking plants and cooking.",
+    "basilisk": "A giant snake. Great at mining iron and stone.",
+    "phoenix": "A bird of fire. A good cook that can also chop wood.",
+    "owl": "A wise owl. The best at research.",
+    "kappa": "A river spirit. Good at cooking and farming.",
+    "yuki_onna": "A snow spirit. Good at cooking and picking plants.",
+    "oni": "A big, strong ogre. Great at mining, and carries a lot.",
+    "jorogumo": "A spider spirit. Very good at picking plants.",
+    "tengu": "A mountain spirit. Walks fast and is good with customers.",
+    "nekomata": "A cat with two tails. Picks plants and gets on with customers.",
+    "rokurokubi": "A long-necked spirit. Good at picking plants and chopping wood.",
+    "kamaitachi": "A wind weasel. The fastest walker, and good at chopping wood.",
+    "nurikabe": "A living wall. Carries the most, and great at mining.",
+    "karakasa": "A living umbrella. The best with customers.",
+    "gashadokuro": "A giant skeleton. Chops, digs, and carries a lot.",
+    "akaname": "A bathhouse goblin. The best cook.",
+    "ittan_momen": "A flying cloth. Walks fast and is good with customers.",
+    "tsuchigumo": "A giant spider. Great at mining, and carries a lot.",
+    "hoo": "A lucky bird of fire. A good cook, polite to customers.",
+    "umibozu": "A sea giant. Good at cooking and picking plants."
+}
+
+
 def merge_bonus(element, identity):
     out = {"carry_bonus": 0, "combat_damage": 0.0}
     for k, v in ELEMENT_BONUS[element].items():
@@ -1152,6 +1183,7 @@ def build_spirits():
                 "role": s["role"],
                 "silhouette": s["silhouette"],
                 "summary": s["summary"],
+                "shop": SHOP_LINES[s["id"]],
                 "max_health": s["max_health"],
                 "attack_range": s["attack_range"],
                 "passive": s["passive"],
@@ -1600,8 +1632,11 @@ def main():
     spirits = build_spirits()
     (ROOT / "data").mkdir(exist_ok=True)
     (ROOT / "data" / "spirits.json").write_text(json.dumps({"spirits": spirits}, indent=2), encoding="utf-8")
-    (ROOT / "data" / "content.json").write_text(json.dumps(CONTENT, indent=2), encoding="utf-8")
-    print(f"wrote {len(spirits)} spirits and content")
+    # data/content.json has grown past the CONTENT table in this file and is now
+    # edited by hand, so only an explicit --content writes over it.
+    if "--content" in sys.argv:
+        (ROOT / "data" / "content.json").write_text(json.dumps(CONTENT, indent=2), encoding="utf-8")
+    print(f"wrote {len(spirits)} spirits")
 
 
 if __name__ == "__main__":
