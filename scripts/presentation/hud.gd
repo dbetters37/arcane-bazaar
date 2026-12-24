@@ -658,7 +658,7 @@ func _gather_panel() -> void:
 	title.add_theme_color_override("font_color", Color(0.95, 0.91, 0.84))
 	gather_panel.add_child(title)
 	var blurb := Label.new()
-	blurb.text = "Pick what a spirit should bring, then press Send. They put it in the shop chest."
+	blurb.text = "Choose what a spirit brings, then press Send. They put it in your shop chest."
 	blurb.position = Vector2(16, 44)
 	blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	blurb.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
@@ -671,6 +671,7 @@ func _gather_panel() -> void:
 	close.offset_bottom = 56
 	gather_panel.add_child(close)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 12
 	scroll.offset_top = 76
@@ -706,7 +707,7 @@ func refresh_gather() -> void:
 	if gather_panel == null or not gather_panel.visible:
 		return
 	var width := get_viewport().get_visible_rect().size.x
-	gather_grid.columns = 2 if width < 1100.0 else 3
+	gather_grid.columns = maxi(1, int((width - MoveStick.WIDE - 80.0) / (GATHER_CARD + 12.0)))
 	var bits: Array = []
 	for w in session.workers:
 		var cfg: Dictionary = w.get("forage", {})
@@ -754,24 +755,34 @@ func _gather_needs_text(w: Dictionary) -> String:
 		lines.append("%s: %d of %d in the chest" % [str(spec.get("name", item)), session.chest_count(str(item)), keep * int(need[item])])
 	return "\n".join(lines)
 
-func _gather_card(w: Dictionary) -> Panel:
+const GATHER_CARD := 420.0
+# The spirit whose list of things to bring is open.
+var gather_open := ""
+
+func _open_gather_choices(wid: String) -> void:
+	gather_open = wid
+	gather_sig = ""
+	refresh_gather()
+
+func _gather_name(product: String) -> String:
+	var name := str(session.content["items"].get(product, {}).get("name", product))
+	return name if session.RAW_GATHER.has(product) else "what %s needs" % session.an(name)
+
+func _gather_card(w: Dictionary) -> PanelContainer:
 	var wid := str(w["id"])
 	var out := str(w.get("role", "")) == "forage"
 	var defn: Dictionary = session.spirits[str(w["spirit_id"])]
-	var card := Panel.new()
-	card.custom_minimum_size = Vector2(440, 430)
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(GATHER_CARD, 0)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.2, 0.16, 0.12, 1) if out else Color(0.16, 0.13, 0.11, 1)
 	style.border_color = Color(0.55, 0.78, 0.45) if out else Color(0.42, 0.34, 0.26)
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(8)
+	style.set_content_margin_all(12)
 	card.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 12
-	box.offset_top = 10
-	box.offset_right = -12
-	box.offset_bottom = -10
 	box.add_theme_constant_override("separation", 6)
 	card.add_child(box)
 	var name_label := Label.new()
@@ -786,30 +797,36 @@ func _gather_card(w: Dictionary) -> Panel:
 	status.text = session.forage_status(w)
 	box.add_child(status)
 	gather_status[wid] = status
-	var picks := HFlowContainer.new()
-	picks.add_theme_constant_override("h_separation", 6)
-	picks.add_theme_constant_override("v_separation", 6)
 	var current := _gather_product(w)
-	box.add_child(_caption("Bring"))
-	box.add_child(picks)
-	for product in session.gather_choices():
-		var pid := str(product)
-		var raw: bool = session.RAW_GATHER.has(pid)
-		if not raw and picks.get_child_count() == session.RAW_GATHER.size():
-			box.add_child(_caption("Or bring what is needed to make"))
-			picks = HFlowContainer.new()
-			picks.add_theme_constant_override("h_separation", 6)
-			picks.add_theme_constant_override("v_separation", 6)
-			box.add_child(picks)
-		var label := str(session.content["items"][pid]["name"])
-		var b := _small(label, _pick_gather.bind(wid, pid))
-		b.custom_minimum_size = Vector2(0, 44)
-		b.toggle_mode = true
-		b.set_pressed_no_signal(pid == current)
-		b.modulate = Color(1.0, 0.94, 0.7) if pid == current else Color(0.86, 0.82, 0.76)
-		b.tooltip_text = label
-		b.disabled = bool(w["suspended"])
-		picks.add_child(b)
+	var choosing := gather_open == wid
+	var bring := HBoxContainer.new()
+	bring.add_theme_constant_override("separation", 10)
+	var what := _line("Bring: " + _gather_name(current))
+	what.add_theme_font_size_override("font_size", 18)
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bring.add_child(what)
+	var change := _small("Keep it" if choosing else "Change", _open_gather_choices.bind("" if choosing else wid))
+	change.disabled = bool(w["suspended"])
+	bring.add_child(change)
+	box.add_child(bring)
+	if choosing:
+		var picks: HFlowContainer = null
+		var last_raw := false
+		for product in session.gather_choices():
+			var pid := str(product)
+			var raw: bool = session.RAW_GATHER.has(pid)
+			if picks == null or raw != last_raw:
+				box.add_child(_caption("One thing" if raw else "Everything needed to make"))
+				picks = HFlowContainer.new()
+				picks.add_theme_constant_override("h_separation", 6)
+				picks.add_theme_constant_override("v_separation", 6)
+				box.add_child(picks)
+				last_raw = raw
+			var b := _small(str(session.content["items"][pid]["name"]), _pick_gather.bind(wid, pid))
+			b.custom_minimum_size = Vector2(0, 46)
+			b.toggle_mode = true
+			b.set_pressed_no_signal(pid == current)
+			picks.add_child(b)
 	var needs := Label.new()
 	needs.add_theme_font_size_override("font_size", 15)
 	needs.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
@@ -831,10 +848,10 @@ func _gather_card(w: Dictionary) -> Panel:
 	box.add_child(spacer)
 	var act: Button
 	if bool(w["suspended"]):
-		act = _small("Away on an expedition", func() -> void: pass)
+		act = _small("Away fighting with you", func() -> void: pass)
 		act.disabled = true
 	elif out and bool(w["forage"].get("recall", false)):
-		act = _small("Heading home…", func() -> void: pass)
+		act = _small("On the way home", func() -> void: pass)
 		act.disabled = true
 	elif out:
 		act = _small("Call back", _recall_gatherer.bind(wid))
@@ -850,6 +867,7 @@ func _pick_gather(wid: String, product: String) -> void:
 	if w.is_empty():
 		return
 	gather_pick[wid] = product
+	gather_open = ""
 	if str(w.get("role", "")) == "forage":
 		session.send_forager(wid, product, _gather_keep(w))
 		toast("%s will bring %s now." % [w["name"], session.gather_text(product)])
@@ -895,6 +913,7 @@ func _stove_panel() -> void:
 	stove_panel.add_theme_stylebox_override("panel", style)
 	add_child(stove_panel)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 16
 	scroll.offset_top = 10
@@ -996,7 +1015,7 @@ func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:
 	stove_box.add_child(stove_status)
 	stove_box.add_child(_caption("What to cook"))
 	var grid := GridContainer.new()
-	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1400.0 else (2 if get_viewport().get_visible_rect().size.x >= 900.0 else 1)
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	stove_box.add_child(grid)
@@ -1097,6 +1116,8 @@ func _hand_row(into: VBoxContainer) -> Dictionary:
 	b.custom_minimum_size = Vector2(250, 56)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	row.add_child(b)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(note)
 	return {"button": b, "note": note}
 
@@ -1132,6 +1153,7 @@ func _craft_panel() -> void:
 	_dark_panel(craft_panel)
 	add_child(craft_panel)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 16
 	scroll.offset_top = 10
@@ -1234,7 +1256,7 @@ func _build_craft_panel(table: Dictionary, maker: Dictionary) -> void:
 	craft_box.add_child(craft_status)
 	craft_box.add_child(_caption("What to make"))
 	var grid := GridContainer.new()
-	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1400.0 else (2 if get_viewport().get_visible_rect().size.x >= 900.0 else 1)
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	craft_box.add_child(grid)
@@ -1339,6 +1361,7 @@ func _farm_panel() -> void:
 	farm_panel.add_theme_stylebox_override("panel", style)
 	add_child(farm_panel)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 16
 	scroll.offset_top = 10
@@ -1472,7 +1495,7 @@ func _build_plot_panel(plot: Dictionary) -> void:
 	farm_box.add_child(farm_status)
 	farm_box.add_child(_caption("Crop"))
 	var grid := GridContainer.new()
-	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+	grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1400.0 else (2 if get_viewport().get_visible_rect().size.x >= 900.0 else 1)
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	farm_box.add_child(grid)
@@ -1680,6 +1703,7 @@ func _spirit_picker() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	spirit_picker.add_child(scroll)
 	spirit_grid = HFlowContainer.new()
+	spirit_grid.alignment = FlowContainer.ALIGNMENT_CENTER
 	spirit_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spirit_grid.add_theme_constant_override("h_separation", 14)
 	spirit_grid.add_theme_constant_override("v_separation", 14)
@@ -1760,6 +1784,7 @@ func _profile_panel() -> void:
 	profile_panel.add_theme_stylebox_override("panel", style)
 	add_child(profile_panel)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 16
 	scroll.offset_top = 10
@@ -1969,7 +1994,7 @@ func _build_profiles() -> void:
 	profile_box.add_child(job_row)
 	if job_menu_open:
 		var grid := GridContainer.new()
-		grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1100.0 else 2
+		grid.columns = 3 if get_viewport().get_visible_rect().size.x >= 1400.0 else (2 if get_viewport().get_visible_rect().size.x >= 900.0 else 1)
 		grid.add_theme_constant_override("h_separation", 8)
 		grid.add_theme_constant_override("v_separation", 8)
 		var current: String = session.job_of(w)
@@ -3003,6 +3028,7 @@ func _refresh_ending() -> void:
 	on.add_theme_font_size_override("font_size", 22)
 	box.add_child(on)
 	ending_panel.visible = true
+	spirit_picker.visible = false
 	ending_panel.move_to_front()
 
 func _refresh_purify() -> void:
@@ -4440,8 +4466,13 @@ func _catalog() -> void:
 	catalog.add_theme_stylebox_override("panel", panel_style)
 	add_child(catalog)
 	catalog_blurb = Label.new()
-	catalog_blurb.position = Vector2(16, 8)
-	catalog_blurb.size = Vector2(980, 28)
+	catalog_blurb.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	catalog_blurb.offset_left = 16
+	catalog_blurb.offset_top = 8
+	catalog_blurb.offset_right = -16
+	catalog_blurb.offset_bottom = 36
+	catalog_blurb.clip_text = true
+	catalog_blurb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	catalog_blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	catalog_blurb.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	catalog.add_child(catalog_blurb)
@@ -4462,6 +4493,7 @@ func _catalog() -> void:
 	close.offset_bottom = 84
 	catalog.add_child(close)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_left = 12
 	scroll.offset_top = PANEL_TOP
@@ -4859,6 +4891,8 @@ func _refresh_fight_result() -> void:
 
 func _show_note(title: String, lines: Array, button: String, done: Callable) -> void:
 	close_menus()
+	# It comes back by itself once this is closed.
+	spirit_picker.visible = false
 	close_shelf_numbers()
 	for child in report_panel.get_children():
 		child.queue_free()

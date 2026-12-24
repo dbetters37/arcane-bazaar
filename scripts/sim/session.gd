@@ -6066,7 +6066,7 @@ func _do_forage(w: Dictionary, dt: float) -> void:
 
 func forage_status(w: Dictionary) -> String:
 	if bool(w["suspended"]):
-		return "Away on an expedition"
+		return "Away fighting with you"
 	var held := ledger.total("carry:" + str(w["id"]))
 	var where := "In the spirit world" if str(w["area"]) == "meadow" else ("In the shop" if str(w["area"]) == "shop" else str(w["area"]).capitalize())
 	if str(w["area"]) == "shop" and in_kitchen(w["pos"]):

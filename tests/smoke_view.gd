@@ -465,6 +465,11 @@ func _go() -> void:
 		return
 	var first_card: Node = world.hud.gather_grid.get_child(0)
 	var gatherer: Dictionary = game.session.workers[0]
+	if not await _press_in(first_card, "Change"):
+		print("SMOKE_FAIL gather change button")
+		quit(1)
+		return
+	first_card = world.hud.gather_grid.get_child(0)
 	if not await _press_in(first_card, "Crystal Lantern"):
 		print("SMOKE_FAIL gather product button")
 		quit(1)
