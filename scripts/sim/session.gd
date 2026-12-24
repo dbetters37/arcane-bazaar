@@ -12330,12 +12330,14 @@ func _victory() -> void:
 	defeated[region] = true
 	var reg: Dictionary = content["regions"][region]
 	ledger.earn(int(reg.get("reward_gold", 20)))
+	combat["won_gold"] = int(reg.get("reward_gold", 20))
 	add_shop_xp(int(reg.get("reward_xp", 20)))
 	var order := ["meadow", "forest", "crystal", "ember", "grove"]
 	var idx := order.find(region)
 	if idx >= 0 and idx + 1 < order.size():
 		regions_state[order[idx + 1]]["unlocked"] = true
-		_post("%s is open." % content["regions"][order[idx + 1]]["name"])
+		combat["opened"] = str(content["regions"][order[idx + 1]]["name"])
+		_post("%s is open." % combat["opened"])
 	for member in combat["party"]:
 		var w := get_worker_by_spirit(str(member["spirit_id"]))
 		if w.is_empty():

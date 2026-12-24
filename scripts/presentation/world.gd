@@ -4325,6 +4325,8 @@ func _tag_name(piece: Dictionary) -> String:
 	match name:
 		"Storage":
 			return "Chest"
+		"Spirit Sanctuary":
+			return "Ring of stones"
 		"Impossible Door":
 			return "Door to the spirit world"
 		"Shop door":

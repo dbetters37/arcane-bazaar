@@ -28,6 +28,9 @@ var guide_title: Label
 var guide_text: Label
 var guide_arrow: GuideArrow
 var ending_panel: PanelContainer
+var fight_result_up := false
+var top_row: HBoxContainer
+var menu_button: Button
 var pause_box: VBoxContainer
 var fight_party: Array = []
 var news_sig := ""
@@ -217,6 +220,7 @@ func _bar() -> void:
 	bar.add_theme_color_override("font_color", CREAM)
 	add_child(bar)
 	var row := HBoxContainer.new()
+	top_row = row
 	row.name = "TopRow"
 	row.position = Vector2(8, 58)
 	row.add_theme_constant_override("separation", 6)
@@ -252,7 +256,8 @@ func _bar() -> void:
 	row.add_child(_top("Map", func() -> void: toggle_map()))
 	edit_button = _top("Edit", func() -> void: world.toggle_edit())
 	row.add_child(edit_button)
-	row.add_child(_top("Menu", func() -> void: show_pause(true)))
+	menu_button = _top("Menu", func() -> void: show_pause(true))
+	row.add_child(menu_button)
 
 func _top(text: String, cb: Callable) -> Button:
 	var b := _small(text, cb)
@@ -2821,7 +2826,8 @@ func _touch() -> void:
 	fight_pad.add_child(moves)
 	for i in 3:
 		var b := _hold(str(i + 1), "ability_%d" % (i + 1), Vector2(168, 74))
-		b.clip_text = true
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.add_theme_font_size_override("font_size", 17)
 		moves.add_child(b)
 		move_buttons.append(b)
 	var hits := HBoxContainer.new()
@@ -3217,7 +3223,7 @@ func _area_name(area: String) -> String:
 	if area == "shop":
 		return "Shop"
 	if area == "expedition":
-		return "Expedition"
+		return "Fight"
 	return str(session.content.get("regions", {}).get(area, {}).get("name", area.capitalize()))
 
 func refresh() -> void:
@@ -3237,6 +3243,9 @@ func refresh() -> void:
 		clock_label.add_theme_color_override("font_color", GOLD if session.light_on else CREAM)
 	if edit_button != null:
 		edit_button.modulate = Color(1.0, 0.78, 0.28) if world.edit_mode else Color(1, 1, 1)
+	# Shop business waits while a fight is on.
+	for b in top_row.get_children():
+		(b as Control).visible = not fighting or b == menu_button
 	_refresh_board_badge()
 	_refresh_purify()
 	_refresh_news()
@@ -3245,6 +3254,7 @@ func refresh() -> void:
 	_refresh_combat()
 	_refresh_catalog()
 	_refresh_report()
+	_refresh_fight_result()
 	_refresh_ending()
 	_refresh_guide()
 	_layout_shelf_numbers()
@@ -3278,8 +3288,6 @@ func _refresh_news() -> void:
 			lines.append("Hold Purify to help this customer.")
 		if session.shop_mess > 0:
 			lines.append("The floor needs a sweep. Stand at the register and press Use.")
-	if str(session.combat.get("result", "")) != "":
-		lines.append("The fight is over. Press Use to go on.")
 	if str(session.omen.get("state", "")) == "open":
 		lines.append("Something strange: %s. Open the Board." % str(session.omen.get("name", "in the shop")))
 	var last: String = str(session.messages.back()) if not session.messages.is_empty() else ""
@@ -4808,18 +4816,6 @@ func _refresh_report() -> void:
 		return
 	seen_reports = session.day_reports.size()
 	var report: Dictionary = session.day_reports.back()
-	close_menus()
-	close_shelf_numbers()
-	for child in report_panel.get_children():
-		child.queue_free()
-	var box := VBoxContainer.new()
-	box.position = Vector2(26, 18)
-	box.custom_minimum_size = Vector2(468, 0)
-	box.add_theme_constant_override("separation", 8)
-	report_panel.add_child(box)
-	var head := _caption("Day %d is over" % int(report["day"]))
-	head.add_theme_font_size_override("font_size", 30)
-	box.add_child(head)
 	var lines: Array = ["You earned %d gold." % int(report["earned"])]
 	if int(report["spent"]) > 0:
 		lines.append("You spent %d gold." % int(report["spent"]))
@@ -4834,12 +4830,52 @@ func _refresh_report() -> void:
 			names.append(str(session.content["items"].get(str(item), {}).get("name", item)))
 		lines.append("Sold out: %s." % ", ".join(names))
 	lines.append("Fill your shelves, then turn the light on for the next day.")
+	_show_note("Day %d is over" % int(report["day"]), lines, "Close", func() -> void: report_panel.visible = false)
+
+# Says how a fight went, once, until it is closed.
+func _refresh_fight_result() -> void:
+	var result := str(session.combat.get("result", ""))
+	if result == "":
+		if fight_result_up:
+			fight_result_up = false
+			report_panel.visible = false
+		return
+	if fight_result_up:
+		return
+	fight_result_up = true
+	var lines: Array = []
+	if result == "victory":
+		if int(session.combat.get("won_gold", 0)) > 0:
+			lines.append("You won %d gold." % int(session.combat["won_gold"]))
+		if str(session.combat.get("opened", "")) != "":
+			lines.append("The next guardian waits in %s. Open Map to fight it." % str(session.combat["opened"]))
+		if bool(session.combat.get("skirmish", false)):
+			lines.append("The bad spirit is gone.")
+		lines.append("Your spirits got stronger.")
+	else:
+		lines.append("You lost nothing. Your shop is fine.")
+		lines.append("Bring more spirits, press Dodge when an enemy glows, and try again.")
+	_show_note("You won!" if result == "victory" else "You lost this fight", lines, "OK", func() -> void: session.dismiss_combat())
+
+func _show_note(title: String, lines: Array, button: String, done: Callable) -> void:
+	close_menus()
+	close_shelf_numbers()
+	for child in report_panel.get_children():
+		child.queue_free()
+	var box := VBoxContainer.new()
+	box.position = Vector2(26, 18)
+	box.custom_minimum_size = Vector2(468, 0)
+	box.add_theme_constant_override("separation", 8)
+	report_panel.add_child(box)
+	var head := _caption(title)
+	head.add_theme_font_size_override("font_size", 30)
+	box.add_child(head)
 	for text in lines:
 		var row := _line(str(text))
 		row.add_theme_font_size_override("font_size", 20)
 		row.custom_minimum_size = Vector2(468, 0)
 		box.add_child(row)
-	var shut := _small("Close", func() -> void: report_panel.visible = false)
+	var shut := _small(button, done)
 	shut.custom_minimum_size = Vector2(0, 58)
 	shut.add_theme_font_size_override("font_size", 21)
 	box.add_child(shut)
