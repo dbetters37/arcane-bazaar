@@ -3238,7 +3238,7 @@ func _free_post(w: Dictionary) -> int:
 	w["post"] = n
 	return n
 
-const POST_GAP := 1.5
+const POST_GAP := 2.2
 const SWITCH_CLEAR := 2.6
 var _post_cache: Array = []
 var _post_cache_t := -1.0
@@ -3271,6 +3271,10 @@ func _find_posts() -> Array:
 			if absf(at.x) < 1.6:
 				continue
 			var crowded := false
+			# Customers line up on their side of the counter.
+			for i in 4:
+				if at.distance_to(_line_spot(i)) < 1.4:
+					crowded = true
 			for piece in pieces:
 				if str(piece.get("area", "")) != "shop":
 					continue
@@ -3315,6 +3319,11 @@ func _mind_counter(w: Dictionary) -> bool:
 	return true
 
 func _try_shop_task(w: Dictionary) -> bool:
+	# One spirit takes the money. The others stay where they are, so the
+	# counter never fills up with helpers.
+	for other in workers:
+		if str(other["id"]) != str(w["id"]) and not bool(other["suspended"]) and str(other.get("task", {}).get("kind", "")) == "shop":
+			return false
 	for c in customers:
 		if str(c["phase"]) == "checkout":
 			var reg := _first_kind("register")
@@ -8944,6 +8953,13 @@ func _queue_index(c: Dictionary) -> int:
 			n += 1
 	return n
 
+# Where the customer who is number i in line stands.
+func _line_spot(i: int) -> Vector3:
+	var reg := _first_kind("register")
+	if reg.is_empty():
+		return Vector3(2.0, 0, -0.9)
+	return (reg["pos"] as Vector3) + Vector3(0.75 * float(i), 0, 1.1 + 0.15 * float(i))
+
 func _arrange_queue() -> void:
 	var reg := _first_kind("register")
 	if reg.is_empty():
@@ -8953,9 +8969,8 @@ func _arrange_queue() -> void:
 		if str(c.get("phase", "")) == "checkout":
 			line.append(c)
 	line.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("queue", 0)) < int(b.get("queue", 0)))
-	var base: Vector3 = reg["pos"] + Vector3(0, 0, 1.1)
 	for i in line.size():
-		var spot := base + Vector3(0.75 * float(i), 0, 0.15 * float(i))
+		var spot := _line_spot(i)
 		var c: Dictionary = line[i]
 		var dest: Vector3 = c.get("dest", spot)
 		if dest.distance_to(spot) > 0.2:
