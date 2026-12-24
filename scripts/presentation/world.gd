@@ -1164,7 +1164,7 @@ func _piece_node(piece: Dictionary) -> Node3D:
 			shape.position = mesh.position
 			body.add_child(shape)
 			root.add_child(body)
-	if not ["floor", "wall", "road", "stairs", "balcony", "roof"].has(kind):
+	if not PLAIN_PIECES.has(kind):
 		var label := Label3D.new()
 		label.text = _tag_name(piece)
 		if piece.has("plot"):
@@ -4300,6 +4300,8 @@ func _thumb(key: String, build: Callable) -> Texture2D:
 	return tex
 
 const PROP_TAG_FONT := 40
+# Things that need no name: nothing happens when you walk up to them.
+const PLAIN_PIECES := ["floor", "wall", "road", "stairs", "balcony", "roof", "window", "counter", "light", "furniture", "decor", "sign", "fireplace", "fence", "scarecrow"]
 const PEOPLE_TAG_FONT := 38
 const PROP_TAG_REACH := 3.6
 const PEOPLE_TAG_REACH := 11.0

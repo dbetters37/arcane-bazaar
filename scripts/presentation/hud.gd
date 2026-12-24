@@ -96,8 +96,6 @@ var board_sig := ""
 var board_time_sig := ""
 var board_scroll_keep := -1
 var board_scroll_hold := 0
-var board_drag := false
-var board_drag_accum := 0.0
 var board_focus := ""
 var board_button: Button
 var board_badge_panel: Panel
@@ -248,7 +246,7 @@ func _bar() -> void:
 	board_badge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	board_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	board_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	board_badge.add_theme_font_size_override("font_size", 14)
+	board_badge.add_theme_font_size_override("font_size", 15)
 	board_badge.add_theme_color_override("font_color", Color.WHITE)
 	board_badge_panel.add_child(board_badge)
 	row.add_child(_top("Map", func() -> void: toggle_map()))
@@ -538,7 +536,7 @@ func _chest_section(title: String, rows: Array, accent: Color, hint: String) -> 
 	line.add_child(name_label)
 	var about := Label.new()
 	about.text = hint
-	about.add_theme_font_size_override("font_size", 13)
+	about.add_theme_font_size_override("font_size", 15)
 	about.add_theme_color_override("font_color", Color(0.62, 0.58, 0.53))
 	about.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(about)
@@ -808,7 +806,7 @@ func _gather_card(w: Dictionary) -> Panel:
 		b.disabled = bool(w["suspended"])
 		picks.add_child(b)
 	var needs := Label.new()
-	needs.add_theme_font_size_override("font_size", 13)
+	needs.add_theme_font_size_override("font_size", 15)
 	needs.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
 	needs.text = _gather_needs_text(w)
 	box.add_child(needs)
@@ -819,11 +817,7 @@ func _gather_card(w: Dictionary) -> Panel:
 	keep_label.text = "Stop when the chest has"
 	keep_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
 	keep_row.add_child(keep_label)
-	var keep := SpinBox.new()
-	keep.min_value = 1
-	keep.max_value = 48
-	keep.value = _gather_keep(w)
-	keep.custom_minimum_size = Vector2(96, 36)
+	var keep := Stepper.new(1, 48, _gather_keep(w))
 	keep.value_changed.connect(_set_gather_keep.bind(wid))
 	keep_row.add_child(keep)
 	box.add_child(keep_row)
@@ -1024,11 +1018,7 @@ func _build_stove_panel(stove: Dictionary, cook: Dictionary) -> void:
 	keep_label.text = "A cook stops when there are"
 	keep_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
 	keep_row.add_child(keep_label)
-	var keep := SpinBox.new()
-	keep.min_value = 1
-	keep.max_value = 96
-	keep.value = int(stove["stove"].get("keep", session.COOK_KEEP))
-	keep.custom_minimum_size = Vector2(100, 36)
+	var keep := Stepper.new(1, 96, int(stove["stove"].get("keep", session.COOK_KEEP)))
 	keep.value_changed.connect(func(v: float) -> void:
 		var st: Dictionary = session.get_piece(stove_id)
 		if not st.is_empty():
@@ -1266,11 +1256,7 @@ func _build_craft_panel(table: Dictionary, maker: Dictionary) -> void:
 	keep_label.text = "A maker stops when there are"
 	keep_label.add_theme_color_override("font_color", Color(0.86, 0.8, 0.7))
 	keep_row.add_child(keep_label)
-	var keep := SpinBox.new()
-	keep.min_value = 1
-	keep.max_value = 96
-	keep.value = int(table["craft"].get("keep", session.COOK_KEEP))
-	keep.custom_minimum_size = Vector2(100, 36)
+	var keep := Stepper.new(1, 96, int(table["craft"].get("keep", session.COOK_KEEP)))
 	keep.value_changed.connect(func(v: float) -> void:
 		var st: Dictionary = session.get_piece(craft_id)
 		if not st.is_empty():
@@ -2018,7 +2004,7 @@ func _build_profiles() -> void:
 		var blurb := Label.new()
 		blurb.text = str(row["blurb"])
 		blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		blurb.add_theme_font_size_override("font_size", 13)
+		blurb.add_theme_font_size_override("font_size", 15)
 		blurb.add_theme_color_override("font_color", Color(0.7, 0.66, 0.6))
 		left.add_child(blurb)
 		grid.add_child(left)
@@ -2044,7 +2030,7 @@ func _build_profiles() -> void:
 		bar.add_theme_stylebox_override("background", back)
 		mid.add_child(bar)
 		var xp := Label.new()
-		xp.add_theme_font_size_override("font_size", 13)
+		xp.add_theme_font_size_override("font_size", 15)
 		xp.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
 		mid.add_child(xp)
 		grid.add_child(mid)
@@ -2605,14 +2591,14 @@ func _alerts() -> void:
 	# The log sits on a dark backdrop that grows with the text, so it reads over a bright floor.
 	alerts_box = PanelContainer.new()
 	alerts_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	alerts_box.offset_left = -300
+	alerts_box.offset_left = -340
 	alerts_box.offset_top = 100
 	alerts_box.offset_right = -12
 	alerts_box.offset_bottom = 100
 	alerts_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	alerts_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var alert_style := StyleBoxFlat.new()
-	alert_style.bg_color = Color(0.11, 0.09, 0.08, 0.55)
+	alert_style.bg_color = Color(0.09, 0.07, 0.06, 0.8)
 	alert_style.set_corner_radius_all(6)
 	alert_style.content_margin_left = 8
 	alert_style.content_margin_right = 8
@@ -2621,11 +2607,10 @@ func _alerts() -> void:
 	alerts_box.add_theme_stylebox_override("panel", alert_style)
 	add_child(alerts_box)
 	alerts = Label.new()
-	alerts.custom_minimum_size.x = 272
-	alerts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	alerts.custom_minimum_size.x = 316
 	alerts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	alerts.max_lines_visible = 8
-	alerts.add_theme_font_size_override("font_size", 15)
+	alerts.add_theme_font_size_override("font_size", 17)
 	alerts.add_theme_constant_override("outline_size", 5)
 	alerts.add_theme_color_override("font_outline_color", Color(0.12, 0.08, 0.05, 0.9))
 	alerts.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3435,11 +3420,7 @@ func _page_stock() -> void:
 			pick.set_item_metadata(i, str(goods[i]))
 			if str(goods[i]) == current:
 				pick.select(i)
-		var qty := SpinBox.new()
-		qty.min_value = 0
-		qty.max_value = 24
-		qty.value = float(piece["display"].get("target", 0))
-		qty.custom_minimum_size = Vector2(120, 48)
+		var qty := Stepper.new(0, 24, float(piece["display"].get("target", 0)))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		row.add_child(_plain("Fill with"))
@@ -3579,7 +3560,6 @@ func _board_panel() -> void:
 	bar.add_theme_stylebox_override("grabber", grab)
 	bar.add_theme_stylebox_override("grabber_highlight", grab)
 	bar.add_theme_stylebox_override("grabber_pressed", grab)
-	scroll.gui_input.connect(_board_drag)
 	board_panel.add_child(scroll)
 	board_box = VBoxContainer.new()
 	board_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3710,29 +3690,6 @@ func _board_caption(text: String) -> Label:
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return cap
-
-func _board_drag(event: InputEvent) -> void:
-	# Godot only drags a ScrollContainer when the device reports a touchscreen, and it skips the drag if a card eats the press.
-	var scroller := board_box.get_parent() as ScrollContainer
-	if scroller == null:
-		return
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index != MOUSE_BUTTON_LEFT:
-			return
-		board_drag = mb.pressed
-		board_drag_accum = 0.0
-		if mb.pressed:
-			scroller.accept_event()
-		return
-	if not board_drag or not (event is InputEventMouseMotion):
-		return
-	var motion := event as InputEventMouseMotion
-	board_drag_accum += motion.relative.y
-	if absf(board_drag_accum) < 6.0:
-		return
-	scroller.scroll_vertical -= motion.relative.y
-	scroller.accept_event()
 
 func _apply_board_scroll() -> void:
 	if board_scroll_keep < 0 or board_box == null:
@@ -4295,11 +4252,7 @@ func _page_prices() -> void:
 		if not session.content["items"].has(item_id):
 			continue
 		var iid: String = str(item_id)
-		var edit := SpinBox.new()
-		edit.min_value = 1
-		edit.max_value = 999
-		edit.value = float(session.price_of(iid))
-		edit.custom_minimum_size = Vector2(130, 48)
+		var edit := Stepper.new(1, 999, float(session.price_of(iid)))
 		var row := _labelled("%s   fair price %d" % [session.content["items"][iid]["name"], session.fair_price(iid)], edit)
 		row.add_child(_small("Set price", _set_item_price.bind(iid, edit)))
 		page_box.add_child(row)
@@ -4592,7 +4545,7 @@ func _refresh_catalog() -> void:
 	if catalog == null or not catalog.visible:
 		return
 	var width := get_viewport().get_visible_rect().size.x
-	catalog_grid.columns = 2 if width < 900.0 else 4
+	catalog_grid.columns = maxi(2, int((width - 24.0 - MoveStick.WIDE - 72.0) / (ORDER_CARD + 12.0)))
 	var sig := "%s:%d:%d:%d:%s" % [catalog_tab, session.ledger.gold, session.unlocked.size(), session.shop_level, str(session.seeds) if catalog_tab == "seeds" else ""]
 	if sig == catalog_sig:
 		return
@@ -4625,10 +4578,9 @@ func _refresh_catalog() -> void:
 func _catalog_card(kind: String) -> Panel:
 	var spec: Dictionary = session.content["pieces"][kind]
 	var card := _order_card()
-	card.custom_minimum_size = Vector2(176, 256)
+	card.custom_minimum_size = Vector2(ORDER_CARD, 276)
 	var box := VBoxContainer.new()
-	box.position = Vector2(8, 6)
-	box.custom_minimum_size = Vector2(160, 244)
+	_fill_card(box)
 	card.add_child(box)
 	box.add_child(_thumb_frame(world.piece_thumb(kind)))
 	var title_label := Label.new()
@@ -4642,20 +4594,15 @@ func _catalog_card(kind: String) -> Panel:
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
 	if spec.has("blurb"):
-		card.custom_minimum_size = Vector2(176, 296)
-		box.custom_minimum_size = Vector2(160, 284)
+		card.custom_minimum_size = Vector2(ORDER_CARD, 322)
 		var about := Label.new()
 		about.text = str(spec["blurb"])
 		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		about.custom_minimum_size = Vector2(160, 0)
-		about.add_theme_font_size_override("font_size", 13)
+		about.add_theme_font_size_override("font_size", 15)
 		about.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
 		box.add_child(about)
-	var qty := SpinBox.new()
-	qty.min_value = 1
-	qty.max_value = 20
-	qty.value = 1
-	qty.custom_minimum_size = Vector2(140, 28)
+	var qty := Stepper.new(1, 20, 1)
 	box.add_child(qty)
 	box.add_child(_small("Buy", _buy_fixture.bind(kind, qty)))
 	return card
@@ -4677,10 +4624,9 @@ func _next_unlock_text(kind: String) -> String:
 func _seed_card(crop: String) -> Panel:
 	var spec: Dictionary = session.crop_spec(crop)
 	var card := _order_card()
-	card.custom_minimum_size = Vector2(176, 296)
+	card.custom_minimum_size = Vector2(ORDER_CARD, 322)
 	var box := VBoxContainer.new()
-	box.position = Vector2(8, 6)
-	box.custom_minimum_size = Vector2(160, 284)
+	_fill_card(box)
 	card.add_child(box)
 	box.add_child(_thumb_frame(world.crop_thumb(crop)))
 	var title_label := Label.new()
@@ -4698,14 +4644,10 @@ func _seed_card(crop: String) -> Panel:
 	about.text = "In the tin: %d\n%d a square  ·  ripe in %s" % [session.seed_count(crop), int(spec.get("yield", 1)), _days_text(session.crop_days(crop))]
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.custom_minimum_size = Vector2(160, 0)
-	about.add_theme_font_size_override("font_size", 13)
+	about.add_theme_font_size_override("font_size", 15)
 	about.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
 	box.add_child(about)
-	var qty := SpinBox.new()
-	qty.min_value = 1
-	qty.max_value = 20
-	qty.value = 1
-	qty.custom_minimum_size = Vector2(140, 28)
+	var qty := Stepper.new(1, 20, 1)
 	box.add_child(qty)
 	var buy := _small("Buy", _buy_seeds.bind(crop, qty))
 	box.add_child(buy)
@@ -4726,14 +4668,14 @@ func _mark_order_locked(card: Panel, faded: Array, status: Label, level: int) ->
 		var item := node as CanvasItem
 		if item != null:
 			item.modulate = Color(1, 1, 1, 0.18)
-		var spin := node as SpinBox
+		var spin := node as Stepper
 		if spin != null:
 			spin.editable = false
 	var buy := faded.back() as Button
 	if buy != null:
 		buy.disabled = true
 
-func _buy_seeds(crop: String, qty: SpinBox) -> void:
+func _buy_seeds(crop: String, qty: Stepper) -> void:
 	var res: Dictionary = session.buy_seeds(crop, int(qty.value))
 	if bool(res.get("ok", false)):
 		toast("Bought %d %s seeds for %d gold. They are in the seed tin." % [int(res["qty"]), session.crop_spec(crop)["name"], int(res["cost"])])
@@ -4759,8 +4701,18 @@ func _thumb_frame(tex: Texture2D) -> PanelContainer:
 	frame.add_child(pic)
 	return frame
 
+const ORDER_CARD := 204.0
+
+func _fill_card(box: VBoxContainer) -> void:
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 8
+	box.offset_top = 6
+	box.offset_right = -8
+	box.offset_bottom = -8
+
 func _order_card() -> Panel:
 	var card := Panel.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.2, 0.17, 0.15, 1)
 	style.set_corner_radius_all(6)
@@ -4770,10 +4722,9 @@ func _order_card() -> Panel:
 func _stock_card(item: String) -> Panel:
 	var spec: Dictionary = session.content["items"][item]
 	var card := _order_card()
-	card.custom_minimum_size = Vector2(176, 256)
+	card.custom_minimum_size = Vector2(ORDER_CARD, 322)
 	var box := VBoxContainer.new()
-	box.position = Vector2(8, 6)
-	box.custom_minimum_size = Vector2(160, 244)
+	_fill_card(box)
 	card.add_child(box)
 	box.add_child(_thumb_frame(world.good_thumb(item)))
 	var title_label := Label.new()
@@ -4787,11 +4738,12 @@ func _stock_card(item: String) -> Panel:
 	price.custom_minimum_size = Vector2(160, 24)
 	price.add_theme_color_override("font_color", Color(0.93, 0.76, 0.38))
 	box.add_child(price)
-	var qty := SpinBox.new()
-	qty.min_value = 1
-	qty.max_value = 20
-	qty.value = 1
-	qty.custom_minimum_size = Vector2(140, 28)
+	var about := Label.new()
+	about.text = "%d in a box\nEach sells for %d" % [session.BOX_LIMIT, session.price_of(item)]
+	about.add_theme_font_size_override("font_size", 15)
+	about.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68))
+	box.add_child(about)
+	var qty := Stepper.new(1, 20, 1)
 	box.add_child(qty)
 	var buy := _small("Buy", _buy_stock.bind(item, qty))
 	box.add_child(buy)
@@ -4799,10 +4751,10 @@ func _stock_card(item: String) -> Panel:
 	if session.goods_unlocked(item):
 		price.text = "%d gold a box" % session.box_price(item)
 	else:
-		_mark_order_locked(card, [thumb, title_label, qty, buy], price, session.goods_level(item))
+		_mark_order_locked(card, [thumb, title_label, about, qty, buy], price, session.goods_level(item))
 	return card
 
-func _buy_fixture(kind: String, qty: SpinBox) -> void:
+func _buy_fixture(kind: String, qty: Stepper) -> void:
 	var res: Dictionary = session.order_box(kind, int(qty.value))
 	var spec: Dictionary = session.content["pieces"][kind]
 	if bool(res.get("ok", false)):
@@ -4817,7 +4769,7 @@ func _buy_fixture(kind: String, qty: SpinBox) -> void:
 	else:
 		toast(str(res.get("error", "cannot buy")))
 
-func _buy_stock(item: String, qty: SpinBox) -> void:
+func _buy_stock(item: String, qty: Stepper) -> void:
 	var boxes := int(qty.value)
 	var res: Dictionary = session.order_stock_boxes(item, boxes)
 	var spec: Dictionary = session.content["items"][item]
@@ -4833,7 +4785,7 @@ func _buy_stock(item: String, qty: SpinBox) -> void:
 func _pick_build(kind: String) -> void:
 	world.build_kind = kind
 
-func _apply_shelf(id: String, pick: OptionButton, qty: SpinBox) -> void:
+func _apply_shelf(id: String, pick: OptionButton, qty: Stepper) -> void:
 	if pick.selected < 0:
 		return
 	var res: String = session.set_display(id, str(pick.get_item_metadata(pick.selected)), int(qty.value))
@@ -4857,7 +4809,7 @@ func _queue_research(rid: String) -> void:
 		toast("Studying %s." % str(session.content["research"][rid]["name"]))
 	_show_page("research")
 
-func _set_item_price(item_id: String, edit: SpinBox) -> void:
+func _set_item_price(item_id: String, edit: Stepper) -> void:
 	var name := str(session.content["items"][item_id]["name"])
 	if session.set_price(item_id, int(edit.value)) == "ok":
 		toast("%s now sells for %d gold." % [name, int(edit.value)])

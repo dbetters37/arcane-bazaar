@@ -30,6 +30,7 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	# Goes into the default look, so every screen picks it up wherever it hangs.
 	ThemeDB.get_default_theme().merge_with(UiTheme.build())
+	add_child(FingerScroll.new())
 	session = _session_script().new()
 	load_settings()
 	_bind_actions()

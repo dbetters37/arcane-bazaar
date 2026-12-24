@@ -244,8 +244,7 @@ func _go() -> void:
 		print("SMOKE_FAIL return door ", game.session.view_area)
 		quit(1)
 		return
-	var spin := SpinBox.new()
-	spin.value = 2
+	var spin := Stepper.new(1, 20, 2)
 	world.hud._buy_stock("healing_potion", spin)
 	spin.free()
 	if game.session.deliveries.is_empty():
@@ -709,25 +708,27 @@ func _board_scroll(world, game) -> bool:
 	if int(scroll.scroll_vertical) < placed - 4:
 		print("SMOKE_FAIL rebuilding the board reset the scroll ", scroll.scroll_vertical, " ", placed)
 		return false
+	# A finger can drag the board from a card, and the card's button does not fire.
+	world.hud.spirit_picker.visible = false
+	var middle := scroll.get_global_rect().get_center()
 	var down := InputEventMouseButton.new()
 	down.button_index = MOUSE_BUTTON_LEFT
 	down.pressed = true
-	down.position = Vector2(48, 90)
-	scroll.gui_input.emit(down)
-	var motion := InputEventMouseMotion.new()
-	motion.relative = Vector2(0, -160)
-	motion.position = Vector2(48, -70)
-	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
-	scroll.gui_input.emit(motion)
+	down.position = middle
+	root.push_input(down, true)
+	for lift in [20.0, 180.0]:
+		var motion := InputEventMouseMotion.new()
+		motion.position = middle - Vector2(0, lift)
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(motion, true)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = middle - Vector2(0, 180)
+	root.push_input(up, true)
 	await process_frame
 	if int(scroll.scroll_vertical) <= placed + 20:
 		print("SMOKE_FAIL dragging the board did not scroll ", scroll.scroll_vertical, " ", placed)
 		return false
-	var up := InputEventMouseButton.new()
-	up.button_index = MOUSE_BUTTON_LEFT
-	up.pressed = false
-	up.position = Vector2(48, -70)
-	scroll.gui_input.emit(up)
 	var cid: String = game.session.offer_consultation("quiet_cleanse")
 	if cid == "":
 		print("SMOKE_FAIL no cleansing to open")

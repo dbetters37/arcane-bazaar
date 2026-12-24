@@ -535,7 +535,7 @@ func _spawn(kind: String, area: String, pos: Vector3, rot: int, floor: int, free
 	if spec.has("stove"):
 		piece["stove"] = {"recipe": "healing_potion", "keep": COOK_KEEP, "made": 0}
 	if spec.has("craft"):
-		piece["craft"] = {"recipe": "blossom_wreath", "keep": COOK_KEEP, "made": 0}
+		piece["craft"] = {"recipe": "torch", "keep": COOK_KEEP, "made": 0}
 	if spec.has("plot"):
 		piece["plot"] = {"slots": int(spec.get("slots", 2)), "crop": _default_crop(), "planted": "", "days": 0, "tended": false, "dry": 0, "ripe": false, "left": 0, "fert": false}
 	if spec.has("compost"):
@@ -9320,31 +9320,29 @@ func _personality_for(kind: String) -> String:
 		_:
 			return "bargain"
 
+# What hangs over a customer: who they are, and what they are doing in plain words.
 func customer_blurb(c: Dictionary) -> String:
-	var kind := str(c.get("type", "customer"))
+	var who := str(c.get("type", "customer")).capitalize()
 	var phase := str(c.get("phase", ""))
-	var who := "%s · %s" % [kind, personality_of(c)]
-	if bool(c.get("corrupted", false)) and not bool(c.get("purified", false)) and phase != "leave":
-		return "%s\ncorrupted" % who
-	if bool(c.get("thief", false)) and phase != "leave":
-		return "%s\nshopping" % who
-	if float(c.get("coin", 0.0)) > 0.0:
-		return "%s\npaid" % who
-	if phase == "approach":
-		return "%s\nwalking up" % who
-	if phase == "enter":
-		return "%s\nentering" % who
-	if phase == "pickup":
-		return "%s\nlooking" % who
-	if phase == "checkout":
-		var spot := _queue_index(c)
-		if spot > 0:
-			return "%s\nin line" % who
-		return "%s\npay %dg" % [who, _basket_cost(c)]
 	if phase == "leave" or phase == "sulk":
 		return "%s\nleaving" % who
-	if phase == "to_shelf":
-		return "%s\nto the shelf" % who
+	if bool(c.get("corrupted", false)) and not bool(c.get("purified", false)):
+		return "%s\nunder a dark spell" % who
+	if bool(c.get("thief", false)):
+		return "%s\nlooking around" % who
+	if float(c.get("coin", 0.0)) > 0.0:
+		return "%s\npaid" % who
+	match phase:
+		"approach":
+			return "%s\non the way" % who
+		"enter":
+			return "%s\ncoming in" % who
+		"to_shelf", "pickup":
+			return "%s\nlooking around" % who
+		"checkout":
+			if _queue_index(c) > 0:
+				return "%s\nin line" % who
+			return "%s\npaying %d gold" % [who, _basket_cost(c)]
 	return who
 
 func _available(piece: Dictionary, item: String) -> int:
