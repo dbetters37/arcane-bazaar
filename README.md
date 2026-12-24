@@ -78,9 +78,11 @@ Each world is 2 by 2 pieces of 36 m, laid side by side like tiles, so walking of
 
 Package `com.shamanshop.meadow`, version 1.4.0 (code 110). It is for 64-bit Android phones held sideways, and it never goes online.
 
+Download: [ShamanShop-1.4.0.apk](https://github.com/dbetters37/arcane-bazaar/raw/apk-builds/ShamanShop-1.4.0.apk)
+
 ```bash
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=... GODOT_ANDROID_KEYSTORE_RELEASE_USER=... GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=...
 godot --headless --path . --export-release Android export/ShamanShop.apk
 ```
 
-This uses Godot's ready-made Android template, so it needs no Android Studio project. The signing key is **not** in this repository and must never be. A phone only installs a new version over an old one when both were signed with the same key.
+This uses Godot's ready-made Android template, so it needs no Android Studio project. The signing key is **not** in this repository and must never be. A phone only installs a new version over an old one when both were signed with the same key. Version 1.4.0 uses a new key, so versions before it have to be uninstalled first, and that erases their save.
