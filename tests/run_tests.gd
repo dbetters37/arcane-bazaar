@@ -2286,7 +2286,7 @@ func _commission_errand(session_script) -> void:
 	expect(bool(job.get("announced", false)), "the shop hears that they set out")
 	var heard := false
 	for msg in shop.messages:
-		if str(msg).contains("sets out"):
+		if str(msg).contains("went out to get"):
 			heard = true
 	expect(heard, "the log says they set out to fill the bundle")
 	var before: Vector3 = fox["pos"]
@@ -2301,7 +2301,7 @@ func _commission_errand(session_script) -> void:
 	expect(bool(job.get("ready_noted", false)), "the board is told the bundle can be turned in")
 	var noted := false
 	for line in shop.messages:
-		if str(line).contains("can be turned in"):
+		if str(line).contains("ready to hand over"):
 			noted = true
 	expect(noted, "the log says the bundle can be turned in")
 	expect(shop.deliver_commission(cid) == "ok", "the finished bundle can be turned in")
@@ -2348,7 +2348,7 @@ func _farming(session_script) -> void:
 	var sold: Array = shop.seed_kinds()
 	expect(sold.size() >= 7 and sold.has("wheat") and sold.has("pumpkin") and sold.has("herb") and sold.has("mushroom"), "the Seeds tab sells seeds for every crop (%s)" % str(sold))
 	var bare: Dictionary = shop.plant_plot(small_id, "wheat")
-	expect(not bool(bare["ok"]) and str(bare["error"]).contains("Seeds tab") and shop.plot_stage(small) == "empty", "a plot can't be planted with an empty seed tin")
+	expect(not bool(bare["ok"]) and str(bare["error"]).contains("under Seeds") and shop.plot_stage(small) == "empty", "a plot can't be planted with an empty seed tin")
 	var gold: int = shop.ledger.gold
 	var bought: Dictionary = shop.buy_seeds("wheat")
 	expect(bool(bought["ok"]) and shop.ledger.gold == gold - shop.packet_price("wheat") and shop.seed_count("wheat") == shop.SEED_PACKET, "a packet of seeds costs gold and goes into the seed tin")
@@ -3477,7 +3477,7 @@ func _walkouts(session_script) -> void:
 	shop._check_sold_out("healing_potion")
 	var told := false
 	for line in shop.messages:
-		if str(line).contains("out of Healing Potion"):
+		if str(line).contains("No more Healing Potion"):
 			told = true
 	expect(told and shop.day_sold_out == ["healing_potion"], "selling the last one on display announces it")
 	board["qty"] = 1
@@ -3920,12 +3920,12 @@ func _shopkeeping(session_script) -> void:
 	expect(till.ring_checkout() == "empty" and till.ledger.gold == paid, "ringing again does not sell the same basket")
 	var low_notes := 0
 	for msg in till.messages:
-		if str(msg).find("down to") >= 0:
+		if str(msg).find("left on your shelves") >= 0:
 			low_notes += 1
 	till._check_low_stock("wooden_charm")
 	var low_again := 0
 	for msg in till.messages:
-		if str(msg).find("down to") >= 0:
+		if str(msg).find("left on your shelves") >= 0:
 			low_again += 1
 	expect(low_notes == 1 and low_again == 1, "the low-stock note is posted once")
 	var line = session_script.new()
@@ -4198,18 +4198,18 @@ func _circle_rite(session_script) -> void:
 	for outer in outers:
 		worth += shop.fair_price(str(outer))
 	expect(shop.price_of(str(recipe["result"])) > worth, "the hallowed item sells for more than its parts")
-	expect(shop.begin_circle_rite() == "The center wants Dried Herb.", "an empty circle names the center")
+	expect(shop.begin_circle_rite() == "Put Dried Herb on the middle stone first.", "an empty circle names the center")
 	var center: Vector3 = spots["center"]
 	_carry_one(shop, "dried_herb")
 	expect(shop.circle_touch(center) == "center", "the dried herb sits on the center rock")
-	expect(shop.begin_circle_rite() == "The stones still want Meadow Herb.", "the rite waits for the outer stones")
+	expect(shop.begin_circle_rite() == "Now put Meadow Herb on one of the stones around it.", "the rite waits for the outer stones")
 	var first: Vector3 = rocks[0]
 	_carry_one(shop, str(outers[0]))
 	expect(shop.circle_touch(first) == "stone", "the first offering sits on a stone")
 	var early: String = shop.begin_circle_rite()
-	expect(early.begins_with("The stones still want"), "one stone is not the whole summon")
+	expect(early.begins_with("Now put"), "one stone is not the whole summon")
 	_carry_one(shop, str(outers[1]))
-	expect(shop.circle_touch(first) == "That stone already holds something.", "a stone holds one item")
+	expect(shop.circle_touch(first) == "That stone already has something on it.", "a stone holds one item")
 	expect(str(shop.circle_outer[0]) == str(outers[0]) and shop.carried_box != "", "the second item stays in hand when the stone is full")
 	var second: Vector3 = rocks[1]
 	expect(shop.circle_touch(second) == "started" and str(shop.circle_phase) == "rite", "the last offering starts the summon")
@@ -4239,14 +4239,14 @@ func _circle_rite(session_script) -> void:
 	expect(str(done.get("state", "")) == "done", "shipping the hallowed item finishes the consultation")
 	expect(int(done.get("paid", 0)) > 0 and shop.ledger.gold == gold_before + int(done["paid"]), "the consultation pays when the relic is deposited")
 	var hold_id: String = _carry_one(shop, "wood")
-	expect(shop.start_ship(pad_at) == "The square has nothing to take.", "the square refuses a box when nothing is waiting")
+	expect(shop.start_ship(pad_at) == "Nobody is waiting for a box right now. Jobs are on the Board.", "the square refuses a box when nothing is waiting")
 	expect(shop.carried_box == hold_id and not shop.get_delivery(hold_id).has("ship"), "a refused box stays in your hands")
 	shop.drop_carried(pad_at + Vector3(3, 0, 0))
 	var cid_ship: String = shop.offer_consultation("quiet_cleanse")
 	expect(shop.accept_commission(cid_ship) == "ok" and shop.assign_commission(cid_ship, str(fox["id"])) == "ok", "another cleansing is waiting on the square")
 	var wanted: String = str(shop.circle_recipe(shop._find_commission(cid_ship)).get("result", ""))
 	var wrong_id: String = _carry_one(shop, "wood")
-	expect(shop.start_ship(pad_at) == "The square wants %s." % shop._item_label(wanted), "the square refuses the wrong item")
+	expect(shop.start_ship(pad_at) == "The square is waiting for %s." % shop._item_label(wanted), "the square refuses the wrong item")
 	expect(shop.carried_box == wrong_id, "the wrong item stays in your hands")
 	shop.drop_carried(pad_at + Vector3(3.4, 0, 0))
 	var stack: Dictionary = shop._stock_box_from(wanted, 3, shop.player_pos)
@@ -4289,7 +4289,7 @@ func _circle_rite(session_script) -> void:
 	_carry_one(shop, str(outers[1]))
 	var third: Vector3 = rocks[2]
 	expect(shop.circle_touch(third) == "stone" and str(shop.circle_phase) == "idle", "the last needed item does not start while an extra sits there")
-	expect(shop.begin_circle_rite().begins_with("The stones should not hold"), "an extra item keeps the circle dark")
+	expect(shop.begin_circle_rite().contains("doesn't belong here"), "an extra item keeps the circle dark")
 	expect(shop.circle_touch(second) == "started" and str(shop.circle_phase) == "rite", "lifting the extra starts the summon")
 	shop.drop_carried(Vector3(4, 0, 4))
 	shop._reset_circle()
@@ -4382,7 +4382,7 @@ func _corrupted_customers(session_script) -> void:
 		if str(cust.get("id", "")) == tid:
 			stole = str(cust.get("phase", "")) == "leave"
 	expect(stole, "they walk out instead of paying")
-	expect(_heard(thief, "leaves with"), "the log says they leave with the goods")
+	expect(_heard(thief, "walked off with"), "the log says they leave with the goods")
 	var cure = session_script.new()
 	cure.new_game("kitsune")
 	cure.ledger.gold = TEST_GOLD
@@ -4407,7 +4407,7 @@ func _corrupted_customers(session_script) -> void:
 	cure.purify_holding = true
 	cure.tick(2.5)
 	expect(bool(cc.get("purified", false)) and not bool(cc.get("corrupted", false)), "a finished hold cures them")
-	expect(_heard(cure, "You purify"), "the log records the purify")
+	expect(_heard(cure, "You broke the spell"), "the log records the purify")
 	expect(int(cure.ledger.gold) == purse, "they have not paid during the hold")
 	cure.purify_holding = false
 	cure.tick(1.2)
@@ -4478,10 +4478,10 @@ func _spread_case(session_script, seed: int, catches: bool) -> void:
 		expect(bool(victim.get("corrupted", false)), "a customer still outside can catch the storm")
 		var vneed: int = int(victim.get("corrupt_need", 0))
 		expect(vneed >= 5 and vneed <= 7, "the caught customer also takes 5 to 7")
-		expect(_heard(shop, "catches someone"), "the log says the storm jumped")
+		expect(_heard(shop, "jumped to another"), "the log says the storm jumped")
 	else:
 		expect(not bool(victim.get("corrupted", false)), "most departures do not spread")
-		expect(not _heard(shop, "catches someone"), "a missed roll stays quiet")
+		expect(not _heard(shop, "jumped to another"), "a missed roll stays quiet")
 
 # What an autosave needs: a small file, no goods left spoken for, and the save
 # before it still opening when the newest one was cut off half written.

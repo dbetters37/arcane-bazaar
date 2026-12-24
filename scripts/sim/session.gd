@@ -585,7 +585,7 @@ func place_piece(kind: String, area: String, pos: Vector3, rot: int = 0, floor: 
 	var areas: Array = spec.get("areas", [])
 	if not areas.has(area):
 		if bool(spec.get("farm", false)):
-			return {"ok": false, "error": "%s goes outside. Carry it through the otherworld door into the spirit world." % str(spec["name"])}
+			return {"ok": false, "error": "%s goes outside. Carry it through the glowing door into the spirit world." % str(spec["name"])}
 		return {"ok": false, "error": "wrong area"}
 	if not _in_bounds(area, pos):
 		return {"ok": false, "error": "outside territory"}
@@ -603,7 +603,7 @@ func place_piece(kind: String, area: String, pos: Vector3, rot: int = 0, floor: 
 			return {"ok": false, "error": under}
 	var buried := _front_blocker(kind, area, pos, rot, floor, "")
 	if buried != "":
-		return {"ok": false, "error": "that would block the front of the %s" % buried}
+		return {"ok": false, "error": "That would block the front of the %s." % buried}
 	var cost := int(spec.get("cost", 0)) if charge else 0
 	if charge and ledger.gold < cost:
 		return {"ok": false, "error": "not enough gold"}
@@ -623,11 +623,11 @@ func delete_piece(id: String, refund_ratio: float = 0.5) -> Dictionary:
 	if piece.is_empty():
 		return {"ok": false, "error": "missing"}
 	if str(piece["kind"]) == "impossible_door":
-		return {"ok": false, "error": "the spirit world door can only be moved"}
+		return {"ok": false, "error": "You can move the glowing door, but not sell it."}
 	if str(piece["kind"]) == "sanctuary" and _count_kind("sanctuary") <= 1:
-		return {"ok": false, "error": "the sanctuary stays"}
+		return {"ok": false, "error": "The ring of stones stays here."}
 	if str(piece["kind"]) == "deposit" and _count_kind("deposit") <= 1:
-		return {"ok": false, "error": "the deposit square stays"}
+		return {"ok": false, "error": "The yellow square stays here."}
 	var snapshot := _snapshot_piece(piece)
 	_relocate_contents(piece)
 	_remove_piece(piece)
@@ -664,7 +664,7 @@ func move_piece(id: String, pos: Vector3, rot: int = -1, floor: int = -1) -> Dic
 			return {"ok": false, "error": under}
 	var buried := _front_blocker(str(piece["kind"]), str(piece["area"]), pos, rot_use, floor_use, id)
 	if buried != "":
-		return {"ok": false, "error": "that would block the front of the %s" % buried}
+		return {"ok": false, "error": "That would block the front of the %s." % buried}
 	var delta: Vector3 = pos - piece["pos"]
 	piece["pos"] = pos
 	piece["rot"] = rot_use
@@ -745,7 +745,7 @@ func edit_place_shelf(id: String, pos: Vector3) -> Dictionary:
 		return {"ok": false, "error": under}
 	var buried := _front_blocker(str(piece["kind"]), "shop", pos, int(piece["rot"]), int(piece["floor"]), id)
 	if buried != "":
-		return {"ok": false, "error": "that would block the front of the %s" % buried}
+		return {"ok": false, "error": "That would block the front of the %s." % buried}
 	piece["pos"] = pos
 	_retarget_display(id)
 	_rebuild_nav()
@@ -1048,7 +1048,7 @@ func expand_territory(area: String) -> Dictionary:
 	var mn: Vector2 = b["min"]
 	var mx: Vector2 = b["max"]
 	bounds[area] = {"min": mn - Vector2(8, 8), "max": mx + Vector2(8, 8)}
-	_post("Territory expanded.")
+	_post("You opened up new land.")
 	return {"ok": true, "error": ""}
 
 func get_piece(id: String) -> Dictionary:
@@ -1495,13 +1495,13 @@ func assign_job(worker_id: String, job: String, target_id: String = "") -> Dicti
 const JOB_MENU := [
 	{"id": "shopkeep", "name": "Counter", "hint": "Minds the register and helps around the shop between customers."},
 	{"id": "restock", "name": "Restocker", "hint": "Carries boxes to shelves that need stock."},
-	{"id": "forage", "name": "Gatherer", "hint": "Gathers ingredients through the otherworld door."},
-	{"id": "cook", "name": "Cook", "hint": "Cooks what is on the prep counter and boxes it."},
-	{"id": "maker", "name": "Workshop", "hint": "Crafts at the crafting table from the bench and boxes it."},
+	{"id": "forage", "name": "Gatherer", "hint": "Gathers materials in the spirit world."},
+	{"id": "cook", "name": "Cook", "hint": "Cooks food in the kitchen and boxes it."},
+	{"id": "maker", "name": "Workshop", "hint": "Makes things in the workshop and boxes them."},
 	{"id": "farm", "name": "Farmer", "hint": "Tends the crop plots in the spirit world every day so they grow, and plants, fertilizes and harvests them."},
 	{"id": "harvest", "name": "Harvester", "hint": "Harvests wood and herbs in the spirit world."},
 	{"id": "mine", "name": "Miner", "hint": "Mines stone and ore in the spirit world."},
-	{"id": "haul", "name": "Hauler", "hint": "Brings ingredients to the prep counter and the craft bench."},
+	{"id": "haul", "name": "Hauler", "hint": "Brings materials to the kitchen and the workshop."},
 	{"id": "craft", "name": "Crafter", "hint": "Works the crafting stations."},
 	{"id": "research", "name": "Researcher", "hint": "Studies at the research desk."},
 	{"id": "none", "name": "No job", "hint": "Rests in the shop or a sanctuary spot, and wanders only now and then."},
@@ -2346,7 +2346,7 @@ func _announce_order(w: Dictionary, c: Dictionary) -> void:
 	if bool(c.get("announced", false)):
 		return
 	c["announced"] = true
-	_post("%s sets out to fill %s." % [str(w.get("name", "A spirit")), str(c.get("name", "the order"))])
+	_post("%s went out to get what %s needs." % [str(w.get("name", "A spirit")), str(c.get("name", "the order"))])
 
 func _stop_commission_worker(worker_id: String, order_id: String) -> void:
 	if worker_id == "":
@@ -2873,7 +2873,7 @@ func _arrive_stock_box(w: Dictionary) -> void:
 	var name := str(box.get("name", "goods"))
 	var moved := _unload_carried_box(w, piece)
 	if moved > 0:
-		_post("%s stocked %d %s onto the shelf." % [str(w["name"]), moved, name])
+		_post("%s put %d %s on the shelf." % [str(w["name"]), moved, name])
 	if str(w.get("box_id", "")) == "":
 		w["phase"] = "idle"
 		w["task"] = {}
@@ -2979,7 +2979,7 @@ func _arrive_store_box(w: Dictionary) -> void:
 	var added := ledger.add("loc:" + str(chest["id"]), item, int(box.get("qty", 0)))
 	if added > 0:
 		box["qty"] = int(box["qty"]) - added
-		_post("%s stored %d %s in the chest." % [str(w["name"]), added, str(box.get("name", item))])
+		_post("%s put %d %s in the chest." % [str(w["name"]), added, str(box.get("name", item))])
 	if int(box.get("qty", 0)) <= 0:
 		w["box_id"] = ""
 		_remove_delivery(str(box["id"]))
@@ -4163,7 +4163,7 @@ func assign_cook(worker_id: String, stove_id: String) -> Dictionary:
 	w["task"] = {}
 	w["path"] = []
 	w["error"] = ""
-	_post("%s takes the stove in the kitchen." % w["name"])
+	_post("%s is cooking in the kitchen now." % w["name"])
 	return {"ok": true, "error": ""}
 
 func dismiss_cook(worker_id: String) -> Dictionary:
@@ -4657,7 +4657,7 @@ func assign_maker(worker_id: String, table_id: String) -> Dictionary:
 	w["task"] = {}
 	w["path"] = []
 	w["error"] = ""
-	_post("%s takes the crafting table." % w["name"])
+	_post("%s is working in the workshop now." % w["name"])
 	return {"ok": true, "error": ""}
 
 func dismiss_maker(worker_id: String) -> Dictionary:
@@ -5022,7 +5022,7 @@ func buy_seeds(crop: String, packets: int = 1) -> Dictionary:
 		day_spent += cost
 	var qty := packets * SEED_PACKET
 	seeds[crop] = seed_count(crop) + qty
-	_post("%d %s seeds went into the seed tin." % [qty, str(crop_spec(crop)["name"])])
+	_post("You got %d %s seeds." % [qty, str(crop_spec(crop)["name"])])
 	return {"ok": true, "qty": qty, "cost": cost, "error": ""}
 
 func plot_stage(plot: Dictionary) -> String:
@@ -5091,7 +5091,7 @@ func plant_plot(plot_id: String, crop: String = "") -> Dictionary:
 		return {"ok": false, "error": "Something is already growing there."}
 	var need := seeds_needed(plot)
 	if seed_count(crop) < need:
-		return {"ok": false, "error": "This plot takes %d %s seeds and the tin has %d. Buy more on the Seeds tab." % [need, str(crop_spec(crop)["name"]), seed_count(crop)]}
+		return {"ok": false, "error": "This plot needs %d %s seeds and you have %d. Buy more in Order, under Seeds." % [need, str(crop_spec(crop)["name"]), seed_count(crop)]}
 	seeds[crop] = seed_count(crop) - need
 	bed["crop"] = crop
 	bed["planted"] = crop
@@ -5160,7 +5160,7 @@ func fertilize_plot(plot_id: String) -> Dictionary:
 		return {"ok": false, "error": "Fertilize before the crop ripens."}
 	var src := _fertilizer_source()
 	if src == "" or not ledger.remove(src, "fertilizer", 1):
-		return {"ok": false, "error": "There is no fertilizer. Fill a compost bin and leave it overnight."}
+		return {"ok": false, "error": "You have no fertilizer. Fill a compost bin and wait until morning."}
 	plot["plot"]["fert"] = true
 	return {"ok": true, "error": ""}
 
@@ -5184,7 +5184,7 @@ func compost_add(bin_id: String, item: String, qty: int = -1) -> Dictionary:
 	if bin.is_empty() or not bin.has("compost"):
 		return {"ok": false, "error": "That is not a compost bin.", "moved": 0}
 	if not is_organic(item):
-		return {"ok": false, "error": "Only plants and food rot down.", "moved": 0}
+		return {"ok": false, "error": "Only plants and food can go in.", "moved": 0}
 	var dst := "loc:" + bin_id
 	var want := qty if qty > 0 else 100000
 	var moved := 0
@@ -5210,7 +5210,7 @@ func compost_add_carried(bin_id: String) -> Dictionary:
 		return {"ok": false, "error": "Carry a box of food here to compost it.", "moved": 0}
 	var item := str(box.get("item", ""))
 	if not is_organic(item):
-		return {"ok": false, "error": "Only plants and food rot down.", "moved": 0}
+		return {"ok": false, "error": "Only plants and food can go in.", "moved": 0}
 	var added := ledger.add("loc:" + bin_id, item, int(box.get("qty", 0)))
 	if added <= 0:
 		return {"ok": false, "error": "The bin is full.", "moved": 0}
@@ -5284,7 +5284,7 @@ func _farm_overnight() -> void:
 		rotted += batches * per
 		made += batches
 	if made > 0:
-		_post("Overnight the compost rotted %d scraps into %d fertilizer." % [rotted, made])
+		_post("Overnight, %d scraps in the compost bin became %d fertilizer." % [rotted, made])
 	if ripened > 0:
 		_post("%d crop plot%s ripened overnight." % [ripened, "" if ripened == 1 else "s"])
 	if not wilted.is_empty():
@@ -5325,7 +5325,7 @@ func assign_farmer(worker_id: String) -> Dictionary:
 	w["task"] = {}
 	w["path"] = []
 	w["error"] = ""
-	_post("%s heads out to tend the crop plots." % w["name"])
+	_post("%s went to look after the crops." % w["name"])
 	return {"ok": true, "error": ""}
 
 func dismiss_farmer(worker_id: String) -> Dictionary:
@@ -5902,7 +5902,7 @@ func _finish_recall(w: Dictionary) -> void:
 	w["phase"] = "idle"
 	w["task"] = {}
 	w["path"] = []
-	_post("%s is back from the otherworld." % w["name"])
+	_post("%s is back from the spirit world." % w["name"])
 
 func forage_wants(w: Dictionary) -> Array:
 	var cfg: Dictionary = w.get("forage", {})
@@ -6068,7 +6068,7 @@ func forage_status(w: Dictionary) -> String:
 	if bool(w["suspended"]):
 		return "Away on an expedition"
 	var held := ledger.total("carry:" + str(w["id"]))
-	var where := "In the otherworld" if str(w["area"]) == "meadow" else ("In the shop" if str(w["area"]) == "shop" else str(w["area"]).capitalize())
+	var where := "In the spirit world" if str(w["area"]) == "meadow" else ("In the shop" if str(w["area"]) == "shop" else str(w["area"]).capitalize())
 	if str(w["area"]) == "shop" and in_kitchen(w["pos"]):
 		where = "In the kitchen"
 	elif str(w["area"]) == "shop" and in_craft(w["pos"]):
@@ -6816,7 +6816,7 @@ func _post_cartons(label: String, qty: int, received: Dictionary) -> void:
 	if int(received.get("cartons", 1)) > 1:
 		_post("%s arrived in %d boxes by the front door." % [label, int(received["cartons"])])
 	elif bool(received.get("stacked", false)):
-		_post("%d more %s stacked on the box by the door." % [qty, label])
+		_post("%d more %s went into the box by the front door." % [qty, label])
 	else:
 		_post("%s arrived in a box by the front door." % label)
 
@@ -6877,9 +6877,9 @@ func order_box(kind: String, qty: int = 1) -> Dictionary:
 		if float((made["rest"] as Vector3).y) > DOCK_FLOOR + 0.01:
 			stacked = true
 	if qty > 1:
-		_post("%d boxes of %s drop into a stack by the front door." % [qty, spec["name"]])
+		_post("%d boxes of %s arrived by the front door." % [qty, spec["name"]])
 	elif stacked:
-		_post("%s drops onto the stack by the front door." % str(spec["name"]))
+		_post("%s arrived by the front door." % str(spec["name"]))
 	else:
 		_post("%s arrived in a box by the front door." % str(spec["name"]))
 	return {"ok": true, "id": first_id, "stacked": stacked, "qty": qty, "error": ""}
@@ -7055,7 +7055,7 @@ func order_stock_boxes(item: String, boxes: int = 1) -> Dictionary:
 		if first_id == "":
 			first_id = str(made["id"])
 	if boxes == 1:
-		_post("%s arrived full, %d/%d, by the front door." % [spec["name"], BOX_LIMIT, BOX_LIMIT])
+		_post("A full box of %s arrived by the front door." % str(spec["name"]))
 	else:
 		_post("%d full boxes of %s arrived by the front door." % [boxes, spec["name"]])
 	return {"ok": true, "id": first_id, "stacked": false, "qty": BOX_LIMIT, "boxes": boxes, "error": ""}
@@ -7083,7 +7083,7 @@ func restock_shelf(box_id: String, shelf_id: String) -> Dictionary:
 	var left := int(box["qty"])
 	if left <= 0:
 		_remove_delivery(box_id)
-	_post("Unloaded %d %s onto the shelf." % [moved, box["name"]])
+	_post("You put %d %s on the shelf." % [moved, box["name"]])
 	return {"ok": true, "moved": moved, "left": left, "error": ""}
 
 func stock_one(box_id: String, shelf_id: String) -> Dictionary:
@@ -7208,7 +7208,7 @@ func return_board(shelf_id: String, board_i: int) -> Dictionary:
 	}
 	deliveries.append(box)
 	carried_box = str(box["id"])
-	_post("Boxed %d %s from shelf %d." % [qty, name, board_i + 1])
+	_post("You took %d %s off shelf %d." % [qty, name, board_i + 1])
 	return {"ok": true, "id": str(box["id"]), "item": item, "qty": qty, "error": ""}
 
 func nearest_storage(at: Vector3, area: String, radius: float) -> Dictionary:
@@ -7263,7 +7263,7 @@ func store_carried(piece_id: String) -> Dictionary:
 	var left := int(box["qty"])
 	if left <= 0:
 		_remove_delivery(str(box["id"]))
-	_post("Stored %d %s in the chest." % [added, str(box.get("name", item))])
+	_post("You put %d %s in the chest." % [added, str(box.get("name", item))])
 	return {"ok": true, "moved": added, "left": left, "item": item, "error": ""}
 
 func take_from_storage(piece_id: String, item: String) -> Dictionary:
@@ -7534,7 +7534,7 @@ func _check_sold_out(item: String) -> void:
 		return
 	day_sold_out.append(item)
 	var name := str(content["items"].get(_base(item), {}).get("name", item))
-	_post("The shelves are out of %s. Order a box, or have a spirit restock it." % name)
+	_post("No more %s on your shelves. Fill them again." % name)
 
 func _check_low_stock(item: String) -> void:
 	if not day_running or day_low.has(item):
@@ -7544,7 +7544,7 @@ func _check_low_stock(item: String) -> void:
 		return
 	day_low.append(item)
 	var name := str(content["items"].get(_base(item), {}).get("name", item))
-	_post("%s is down to %d on the shelves." % [name, n])
+	_post("Only %d %s left on your shelves." % [n, name])
 
 func _dock_columns() -> Array:
 	# Just inside the front wall, left and right of the door, clear of the sign at the middle.
@@ -8006,7 +8006,7 @@ func spawn_corrupted() -> String:
 		"gone": false,
 		"extra_chance": 0.0,
 		"coin": 0.0,
-		"say": "A purple storm hangs over them.",
+		"say": "A purple cloud hangs over them.",
 		"say_t": 3.0,
 	}
 	_choose_good(c)
@@ -8017,7 +8017,7 @@ func spawn_corrupted() -> String:
 	c["path_i"] = 0
 	c["home"] = c["pos"]
 	customers.append(c)
-	_post("A corrupted customer is coming up the street.")
+	_post("A customer under a dark spell is coming. Press Purify when you are next to them.")
 	return str(c["id"])
 
 func _customer_interval() -> float:
@@ -8331,18 +8331,18 @@ func circle_recipe(c: Dictionary) -> Dictionary:
 	var value := maxi(48, worth * 3)
 	var tid := str(c.get("template", c.get("id", "rite")))
 	var id := "rite_" + tid
-	var made := "Hallowed %s" % str(c.get("name", "work"))
+	var made := "Finished work: %s" % str(c.get("name", "work"))
 	_register_rite_item(id, made, value)
 	return {"center": center, "outers": outers, "result": id, "name": made, "value": value}
 
 func circle_hint(c: Dictionary) -> String:
 	var recipe := circle_recipe(c)
 	if recipe.is_empty():
-		return "Meet them in the shop. This one is not worked at the circle."
+		return "This one is a fight in your shop."
 	var stones: Array = []
 	for outer in recipe["outers"]:
 		stones.append(_item_label(str(outer)))
-	return "At the sanctuary, set %s on the center rock and %s on the stones. The circle starts on its own when the last item is set. The deposit square takes only the hallowed item, and only as many as that consultation needs." % [_item_label(str(recipe["center"])), ", ".join(stones)]
+	return "Or do it by hand at the ring of stones in the spirit world. Put %s on the middle stone and %s on the stones around it. Then bring what it makes to the yellow square in your shop." % [_item_label(str(recipe["center"])), ", ".join(stones)]
 
 func circle_spots() -> Dictionary:
 	var piece := get_piece(sanctuary_id)
@@ -8420,15 +8420,15 @@ func _circle_job() -> Dictionary:
 func _circle_block_line(blocked: String) -> String:
 	match blocked:
 		"unread":
-			return "Read the signs first."
+			return "Open the Board and answer the question first."
 		"unassigned":
-			return "Assign a spirit first."
+			return "Open the Board and pick a spirit for this job first."
 		"element":
-			return "That spirit does not match."
+			return "This job needs another kind of spirit."
 		"unfought":
-			return "Meet them before you hand the work over."
+			return "Win the fight first."
 		"unfinished":
-			return "Finish the rite first."
+			return "This isn't finished yet."
 		_:
 			return blocked
 
@@ -8445,15 +8445,15 @@ func begin_circle_rite() -> String:
 		return "The circle is already working."
 	var job := _circle_job()
 	if job.is_empty():
-		return "Accept a consultation first. The circle is for that work."
+		return "Take a spirit trouble job from the Board first."
 	var blocked := _consult_block(job)
 	if blocked != "":
 		return _circle_block_line(blocked)
 	var recipe := circle_recipe(job)
 	if recipe.is_empty():
-		return "Meet them in the shop. This one is not worked at the circle."
+		return "This one is a fight in your shop."
 	if circle_center != str(recipe["center"]):
-		return "The center wants %s." % _item_label(str(recipe["center"]))
+		return "Put %s on the middle stone first." % _item_label(str(recipe["center"]))
 	var need: Array = recipe["outers"]
 	var have: Array = []
 	for stone in circle_outer:
@@ -8461,10 +8461,10 @@ func begin_circle_rite() -> String:
 			have.append(str(stone))
 	var missing := _multiset_diff(need, have)
 	if not missing.is_empty():
-		return "The stones still want %s." % _item_label(str(missing[0]))
+		return "Now put %s on one of the stones around it." % _item_label(str(missing[0]))
 	var extra := _multiset_diff(have, need)
 	if not extra.is_empty():
-		return "The stones should not hold %s." % _item_label(str(extra[0]))
+		return "%s doesn't belong here. Pick it up again." % _item_label(str(extra[0]))
 	circle_phase = "rite"
 	circle_t = RITE_SECONDS
 	circle_job = str(job["id"])
@@ -8499,7 +8499,7 @@ func circle_touch(at: Vector3) -> String:
 		return "working"
 	if circle_phase == "ready":
 		if slot != -1:
-			return "Take the hallowed item from the center first."
+			return "Take the finished item off the middle stone first."
 		if carried_box != "":
 			return "hands"
 		return take_circle_result()
@@ -8529,8 +8529,8 @@ func circle_touch(at: Vector3) -> String:
 		return ""
 	if _circle_item_at(slot) != "":
 		if slot == -1:
-			return "The center rock is already set."
-		return "That stone already holds something."
+			return "The middle stone already has something on it."
+		return "That stone already has something on it."
 	_set_circle_item(slot, item)
 	_spend_circle_item(box)
 	circle_pop = slot
@@ -8657,12 +8657,12 @@ func start_ship(at: Vector3) -> String:
 	if box.is_empty():
 		return ""
 	if str(box.get("kind", "")) != "stock":
-		return "The square does not take that."
+		return "Only boxes of goods can go here."
 	var item := str(box.get("item", ""))
 	var have := int(box.get("qty", 0))
 	var rows := _open_shipments()
 	if rows.is_empty():
-		return "The square has nothing to take."
+		return "Nobody is waiting for a box right now. Jobs are on the Board."
 	var chosen: Dictionary = {}
 	var blocked_line := ""
 	var wanted := ""
@@ -8680,10 +8680,10 @@ func start_ship(at: Vector3) -> String:
 	if chosen.is_empty():
 		if blocked_line != "":
 			return blocked_line
-		return "The square wants %s." % _item_label(wanted)
+		return "The square is waiting for %s." % _item_label(wanted)
 	var need := int(chosen["need"])
 	if have < need:
-		return "The square still wants %d %s." % [need - have, _item_label(item)]
+		return "This job needs %d more %s." % [need - have, _item_label(item)]
 	var land := origin + Vector3(0, 0.2, 0)
 	var shipping: Dictionary = box
 	if have > need:
@@ -8734,8 +8734,8 @@ func _pay_shipped_consult(c: Dictionary) -> void:
 	_remember_patron(c)
 	if bool(c.get("ward", false)):
 		ward_until = game_seconds + float(_spirit_cfg().get("ward_hours", 24)) * 3600.0
-		_post("A ward settles over the shop.")
-	_post("Shipped %s. +%d gold." % [str(c.get("name", "the work")), int(pay["gold"])])
+		_post("Your shop is safe from bad spirits for a day.")
+	_post("Sent off %s. +%d gold." % [str(c.get("name", "the work")), int(pay["gold"])])
 
 func _complete_ship(box: Dictionary) -> void:
 	var item := str(box.get("item", ""))
@@ -8747,7 +8747,7 @@ func _complete_ship(box: Dictionary) -> void:
 	if not job.is_empty() and str(job.get("state", "")) == "accepted" and not bool(job.get("claimed", false)) and _consult_block(job) == "":
 		_pay_shipped_consult(job)
 		return
-	_post("The deposit sends the box on.")
+	_post("The box was sent.")
 
 func _footprint_clear(area: String, at: Vector3, half: Vector2) -> bool:
 	for piece in pieces:
@@ -9117,7 +9117,7 @@ func clean_shop() -> String:
 	if shop_mess <= 0:
 		return "clean"
 	shop_mess -= 1
-	_post("You tidy the shop.")
+	_post("You swept the floor.")
 	return "ok"
 
 func _tick_tidying(dt: float) -> void:
@@ -9132,7 +9132,7 @@ func _tick_tidying(dt: float) -> void:
 		return
 	tidy_t = 0.0
 	shop_mess -= 1
-	_post("A spirit tidies the shop.")
+	_post("A spirit swept the floor.")
 
 func _slip_out(c: Dictionary) -> void:
 	c["phase"] = "leave"
@@ -9140,7 +9140,7 @@ func _slip_out(c: Dictionary) -> void:
 	c["path"] = []
 	c["path_i"] = 0
 	c["wait"] = 0.0
-	c["say"] = "They tuck the goods under a coat."
+	c["say"] = "They hide something under their coat."
 	c["say_t"] = 2.0
 
 func _arm_thief() -> void:
@@ -9176,7 +9176,7 @@ func stop_thief(id: String = "") -> String:
 	if str(omen.get("kind", "")) == "shoplift" and str(omen.get("state", "")) == "open":
 		_finish_omen(true)
 	else:
-		_post("You stop a shoplifter.")
+		_post("You stopped a thief.")
 	return "ok"
 
 func _thief_escaped(c: Dictionary) -> void:
@@ -9198,9 +9198,9 @@ func _thief_escaped(c: Dictionary) -> void:
 			_ensure_boards(piece)
 	_release_hold(c)
 	if names.is_empty():
-		_post("A shoplifter slips out empty-handed.")
+		_post("A thief ran off with nothing.")
 	else:
-		_post("A shoplifter gets out with %s." % ", ".join(names))
+		_post("A thief got away with %s." % ", ".join(names))
 	if str(omen.get("kind", "")) == "shoplift" and str(omen.get("state", "")) == "open":
 		_finish_omen(false)
 
@@ -9283,11 +9283,11 @@ func _tick_purify(dt: float) -> void:
 func _finish_purify(c: Dictionary) -> void:
 	c["purified"] = true
 	c["corrupted"] = false
-	c["say"] = "The weight lifts."
+	c["say"] = "I feel better!"
 	c["say_t"] = 2.2
 	purify_id = ""
 	purify_t = 0.0
-	_post("You purify the corrupted customer.")
+	_post("You broke the spell on that customer.")
 
 func nearest_question() -> String:
 	var best := ""
@@ -9558,7 +9558,7 @@ func _mark_corrupted(c: Dictionary) -> void:
 	c["corrupt_need"] = 5 + event_rng.randi_range(0, 2)
 	c["budget"] = maxi(int(c.get("budget", 0)), 999)
 	c["spread_rolled"] = false
-	c["say"] = "The storm jumps to them."
+	c["say"] = "The dark spell jumps to them."
 	c["say_t"] = 2.4
 	var item := str(c.get("item", ""))
 	var piece := get_piece(str(c.get("display_id", "")))
@@ -9670,12 +9670,12 @@ func _complete_sale(c: Dictionary) -> void:
 	add_shop_xp(xp)
 	shop_mood = int(round(lerpf(float(shop_mood), float(mood), 0.25)))
 	if mood < 42:
-		_post("The %s leaves unhappy." % str(c.get("type", "customer")))
+		_post("The %s left unhappy." % str(c.get("type", "customer")))
 	else:
 		reputation = mini(100, reputation + 1)
 	if mood >= 88:
 		shop_favor += 1
-		_post("They leave pleased and say a neighbor should visit.")
+		_post("A happy customer will tell a neighbor about your shop.")
 	var who := "The shaman"
 	var reg := _first_kind("register")
 	if not reg.is_empty() and _shopkeeper_near() != null and not _shaman_at(reg):
@@ -9795,9 +9795,9 @@ func _corrupt_leave(c: Dictionary) -> void:
 	c["say"] = "They walk out with the goods."
 	c["say_t"] = 2.4
 	if names.is_empty():
-		_post("A corrupted customer leaves without paying.")
+		_post("The customer under a spell left without paying.")
 	else:
-		_post("A corrupted customer leaves with %s." % ", ".join(names))
+		_post("The customer under a spell walked off with %s." % ", ".join(names))
 
 func _spread_corruption(source: Dictionary) -> void:
 	if bool(source.get("spread_rolled", false)):
@@ -9816,7 +9816,7 @@ func _spread_corruption(source: Dictionary) -> void:
 		if bool(other.get("corrupted", false)) or bool(other.get("purified", false)):
 			continue
 		_mark_corrupted(other)
-		_post("The corruption catches someone still on their way in.")
+		_post("The dark spell jumped to another customer.")
 		return
 
 func _drop_gone() -> void:
@@ -10134,7 +10134,7 @@ func deliver_contract(id: String) -> String:
 		ledger.earn(int(c["gold"]))
 		add_shop_xp(int(c["xp"]))
 		reputation = mini(100, reputation + int(c["rep"]))
-		_post("Contract complete: %s" % c["title"])
+		_post("Job done: %s" % c["title"])
 		if bool(c.get("recurring", false)):
 			var nxt := _make_contract(str(c["id"]) + "b", str(c["title"]), str(c["item"]), int(c["qty"]), str(c["quality"]), int(c["gold"]), int(c["xp"]), int(c["rep"]), true)
 			nxt["state"] = "accepted"
@@ -10192,7 +10192,7 @@ func _tick_contracts(_dt: float) -> void:
 		if str(c["state"]) == "accepted" and game_seconds > float(c["deadline"]):
 			c["state"] = "failed"
 			reputation = maxi(0, reputation - 2)
-			_post("Contract failed: %s" % c["title"])
+			_post("Job lost: %s" % c["title"])
 
 # --- commission board ------------------------------------------------------
 
@@ -10340,7 +10340,7 @@ func _post_commission(tpl: Dictionary, who: Dictionary, quiet: bool = false) -> 
 		if line != "":
 			commissions[commissions.size() - 1]["blurb"] = line + " " + str(commissions[commissions.size() - 1]["blurb"])
 	if not quiet:
-		_post("%s pinned %s on the board." % [who.get("label", "A customer"), tpl.get("name", "a commission")])
+		_post("%s has a new job for you: %s. See the Board." % [who.get("label", "A customer"), tpl.get("name", "a commission")])
 	return cid
 
 func _seed_commissions() -> void:
@@ -10378,13 +10378,12 @@ func _settle_commissions() -> void:
 		var state := str(c["state"])
 		if state == "offered" and game_seconds > float(c.get("offer_until", 0.0)):
 			c["state"] = "expired_offer"
-			_post("The offer for %s came down off the board." % c["name"])
+			_post("The job %s is gone from the Board." % c["name"])
 		elif state == "accepted" and not bool(c.get("claimed", false)) and game_seconds > float(c.get("grace_until", 0.0)):
 			c["state"] = "failed"
 			c["timing"] = "expired"
 			reputation = maxi(0, reputation - penalty)
-			var kind := "Consultation" if is_consultation(c) else "Commission"
-			_post("%s failed: %s" % [kind, c["name"]])
+			_post("You ran out of time for %s. It cost you some fame." % c["name"])
 
 func _find_commission(id: String) -> Dictionary:
 	for c in commissions:
@@ -10444,7 +10443,7 @@ func _note_ready_commissions() -> void:
 		if bool(c.get("ready_noted", false)):
 			continue
 		c["ready_noted"] = true
-		_post("%s can be turned in." % str(c.get("name", "A commission")))
+		_post("%s is ready to hand over. Open the Board." % str(c.get("name", "A commission")))
 
 # "a villager", "an adventurer".
 static func an(word: String) -> String:
@@ -10493,17 +10492,17 @@ func commission_remaining(c: Dictionary) -> float:
 func commission_time_text(c: Dictionary) -> String:
 	var state := str(c.get("state", ""))
 	if state == "offered":
-		return "On the board for %s. The job runs %s once accepted." % [_span_text(commission_remaining(c)), _day_word(int(c.get("days", 1)))]
+		return "Open for %s. You get %s to do it." % [_span_text(commission_remaining(c)), _day_word(int(c.get("days", 1)))]
 	if state == "accepted":
 		if game_seconds <= float(c.get("deadline", 0.0)):
 			return "%s left" % _span_text(float(c["deadline"]) - game_seconds)
 		if game_seconds <= float(c.get("grace_until", 0.0)):
-			return "Late. %s left before it fails." % _span_text(float(c["grace_until"]) - game_seconds)
-		return "Expired"
+			return "Late, so it pays less. %s until it is lost." % _span_text(float(c["grace_until"]) - game_seconds)
+		return "Out of time"
 	if state == "done":
-		return str(c.get("timing", "done")).capitalize()
+		return {"early": "done early", "late": "done late"}.get(str(c.get("timing", "")), "done")
 	if state == "failed":
-		return "Failed"
+		return "ran out of time"
 	return state.capitalize()
 
 func _day_word(days: int) -> String:
@@ -10577,7 +10576,7 @@ func accept_commission(id: String) -> String:
 	c["accepted_at"] = game_seconds
 	c["deadline"] = game_seconds + float(days) * 86400.0
 	c["grace_until"] = float(c["deadline"]) + float(_board_cfg().get("late_grace_hours", 6)) * 3600.0
-	_post("Accepted %s. %s." % [c["name"], commission_time_text(c)])
+	_post("You took the job %s. %s." % [c["name"], commission_time_text(c)])
 	if str(c.get("worker_id", "")) != "":
 		_wake_commission(str(c["worker_id"]))
 	return "ok"
@@ -10590,7 +10589,7 @@ func decline_commission(id: String) -> String:
 		return "not offered"
 	c["state"] = "declined"
 	c["worker_id"] = ""
-	_post("Declined %s." % c["name"])
+	_post("You said no to %s." % c["name"])
 	return "ok"
 
 func assign_commission(id: String, worker_id: String) -> String:
@@ -10675,12 +10674,12 @@ func deliver_commission(id: String) -> String:
 		_remember_patron(c)
 		if bool(c.get("ward", false)):
 			ward_until = game_seconds + float(_spirit_cfg().get("ward_hours", 24)) * 3600.0
-			_post("A ward settles over the shop.")
-	var word := "Helped" if is_consultation(c) else "Turned in"
+			_post("Your shop is safe from bad spirits for a day.")
+	var word := "Helped with" if is_consultation(c) else "Job done"
 	if str(c["timing"]) == "early":
-		word = "Helped early" if is_consultation(c) else "Turned in early"
+		word = "Helped early with" if is_consultation(c) else "Job done early"
 	elif str(c["timing"]) == "late":
-		word = "Helped late" if is_consultation(c) else "Turned in late"
+		word = "Helped late with" if is_consultation(c) else "Job done late"
 	_post("%s: %s. +%d gold." % [word, c["name"], int(pay["gold"])])
 	return "ok"
 
@@ -10849,7 +10848,7 @@ func _tend_wellbeing(w: Dictionary, dt: float) -> void:
 	var low := int(cfg.get("well_low", 35))
 	if int(value) < low and before >= low and not bool(w.get("worn_note", false)):
 		w["worn_note"] = true
-		_post("%s is worn out and should rest." % str(w.get("name", "A spirit")))
+		_post("%s is tired and needs a rest." % str(w.get("name", "A spirit")))
 	elif int(value) >= 60 and bool(w.get("worn_note", false)):
 		w["worn_note"] = false
 
@@ -11361,7 +11360,7 @@ func spark_company_event(kind: String) -> String:
 				continue
 			_add_bond(w, 1)
 			_spirit_say(w, "There is something odd just past the usual path.")
-			_post("%s noticed something unusual nearby." % str(w["name"]))
+			_post("%s saw something strange." % str(w["name"]))
 			return kind
 		return "quiet"
 	if kind == "customer":
@@ -11369,7 +11368,7 @@ func spark_company_event(kind: String) -> String:
 			if spirit_temper(w) != "helpful" or str(w.get("area", "")) != "shop" or customers.is_empty():
 				continue
 			_spirit_say(w, "That customer is looking for something.")
-			_post("%s takes an interest in a customer." % str(w["name"]))
+			_post("%s likes one of the customers." % str(w["name"]))
 			return "customer"
 		return "quiet"
 	if kind == "omen":
@@ -11379,7 +11378,7 @@ func spark_company_event(kind: String) -> String:
 			if bool(w.get("suspended", false)):
 				continue
 			_spirit_say(w, "Something in the shop is wrong.")
-			_post("%s feels the disturbance." % str(w["name"]))
+			_post("%s feels that something is wrong." % str(w["name"]))
 			return "omen"
 		return "quiet"
 	return "unknown"
@@ -11415,17 +11414,17 @@ func consult_hint(c: Dictionary) -> String:
 	if not is_consultation(c):
 		return ""
 	if str(c.get("state", "")) == "offered":
-		return "A consultation. Accept it, then work it yourself with a fitting spirit."
+		return "Take this job, then pick a spirit to help."
 	var parts: Array = []
 	var reading: Dictionary = c.get("reading", {}) if c.get("reading", {}) is Dictionary else {}
 	if not reading.is_empty() and not bool(c.get("read_ok", false)):
-		parts.append(str(reading.get("prompt", "Read the signs.")))
+		parts.append(str(reading.get("prompt", "Answer the question.")))
 	elif str(c.get("element", "")) != "":
 		parts.append("Needs %s spirit." % an(str(c["element"])))
 	if bool(c.get("fight", false)) and not bool(c.get("fought", false)):
-		parts.append("The entity is still here.")
+		parts.append("The bad spirit is still here.")
 	elif bool(c.get("fight", false)):
-		parts.append("The entity has yielded.")
+		parts.append("You won the fight.")
 	return " ".join(parts)
 
 func _consult_block(c: Dictionary) -> String:
@@ -11512,15 +11511,13 @@ func read_consultation(id: String, choice_id: String) -> String:
 	if found.is_empty():
 		return "unknown"
 	if not bool(found.get("correct", false)):
-		_post("That sign is a false trail.")
+		_post("That is not it.")
 		return "wrong"
 	c["read_ok"] = true
 	if str(found.get("element", "")) != "":
 		c["element"] = str(found["element"])
 	var named := str(c.get("element", ""))
-	if named == "":
-		named = "clear"
-	_post("The reading holds. It is %s." % named)
+	_post("You worked it out." if named == "" else "You worked it out. This needs %s spirit." % an(named))
 	return "ok"
 
 func perform_ritual(id: String, gesture: String) -> String:
@@ -11549,11 +11546,11 @@ func perform_ritual(id: String, gesture: String) -> String:
 		expect = str(steps[i].get("id", ""))
 	if gesture != expect:
 		c["step_i"] = 0
-		_post("The gesture slips. %s begins again." % c["name"])
+		_post("That didn't work. %s starts again." % c["name"])
 		return "slip"
 	c["step_i"] = i + 1
 	if int(c["step_i"]) >= steps.size():
-		_post("The rite holds.")
+		_post("It worked.")
 	return "ok"
 
 func begin_consult_fight(id: String) -> String:
@@ -11639,7 +11636,7 @@ func _offer_referral(name: String, kind: String) -> void:
 	if tpl.is_empty():
 		return
 	_post_commission(tpl, {"type": kind, "label": "Neighbor of %s, %s" % [name, an(kind)]})
-	_post("%s's recommendation pinned a new commission." % name)
+	_post("%s told a friend about you, and they have a job for you." % name)
 
 func _tick_omens(_dt: float) -> void:
 	if not day_running:
@@ -11677,7 +11674,7 @@ func _roll_omen() -> void:
 	if tpl.is_empty():
 		return
 	if str(tpl.get("kind", "")) == "invasion" and game_seconds < ward_until:
-		_post("The ward hums, and a hostile spirit turns aside.")
+		_post("A bad spirit tried to get in, but your shop is protected.")
 		return
 	_open_omen(tpl)
 
@@ -11694,7 +11691,7 @@ func _open_omen(tpl: Dictionary) -> void:
 		"prompt": str(tpl.get("prompt", "")),
 		"choices": choices,
 		"gesture": str(tpl.get("gesture", "")),
-		"gesture_label": str(tpl.get("gesture_label", "Finish the rite")),
+		"gesture_label": str(tpl.get("gesture_label", "Finish it")),
 		"state": "open",
 		"picked": false,
 		"misses": 0,
@@ -11709,6 +11706,25 @@ func _open_omen(tpl: Dictionary) -> void:
 	elif str(omen["kind"]) == "shoplift":
 		_arm_thief()
 	_post(str(omen["blurb"]))
+
+# A save keeps the words a job was written with. Newer ones read better.
+func _refresh_words() -> void:
+	var by_id := {}
+	for tpl in content.get("commission_board", {}).get("templates", []) + _spirit_cfg().get("consultations", []):
+		by_id[str(tpl["id"])] = tpl
+	for c in commissions:
+		var tpl: Dictionary = by_id.get(str(c.get("template", "")), {})
+		if tpl.is_empty():
+			continue
+		c["name"] = str(tpl["name"])
+		c["blurb"] = str(tpl["blurb"])
+		if not bool(c.get("read_ok", false)):
+			c["reading"] = _reading_copy(tpl)
+	for tpl in _spirit_cfg().get("omens", []):
+		if str(tpl.get("kind", "")) == str(omen.get("kind", "-")):
+			for key in ["name", "blurb", "prompt", "choices", "gesture_label"]:
+				if tpl.has(key):
+					omen[key] = tpl[key].duplicate(true) if tpl[key] is Array else tpl[key]
 
 func force_omen(kind: String) -> String:
 	if str(omen.get("state", "")) == "open":
@@ -11743,7 +11759,7 @@ func answer_omen(choice_id: String) -> String:
 			var cost := mini(int(_spirit_cfg().get("accident_cost", 8)), ledger.gold)
 			if cost > 0:
 				ledger.spend(cost)
-			_post("That was not the source. Something spills.")
+			_post("That's not it, and something broke.")
 		else:
 			_post("That is not it.")
 		return "wrong"
@@ -11800,11 +11816,11 @@ func _finish_omen(ok: bool) -> void:
 		if gold > 0:
 			ledger.earn(gold)
 		reputation = mini(100, reputation + rep)
-		_post("The disturbance settles. +%d gold." % gold)
+		_post("The trouble in your shop is over. +%d gold." % gold)
 	else:
 		var pen := int(_spirit_cfg().get("omen_fail_rep", 1))
 		reputation = maxi(0, reputation - pen)
-		_post("The disturbance ran its course.")
+		_post("The trouble in your shop is over, but it cost you some fame.")
 	omen_next = game_seconds + float(_spirit_cfg().get("omen_every_hours", 16)) * 3600.0
 
 func _spook_customers() -> void:
@@ -11826,9 +11842,9 @@ func _note_skirmish(won: bool) -> void:
 		var c := _find_commission(cid)
 		if not c.is_empty() and won:
 			c["fought"] = true
-			_post("The entity yields. The consultation can be completed.")
+			_post("You won. Go to the Board to finish the job.")
 		elif not won:
-			_post("The entity remains. You can try again.")
+			_post("You lost this time. You can try again.")
 	var oid := str(combat.get("omen_id", ""))
 	if oid == "" or str(omen.get("id", "")) != oid:
 		return
@@ -12328,7 +12344,7 @@ func _victory() -> void:
 	_restore_party()
 	view_area = "meadow"
 	player_pos = checkpoint["pos"]
-	_post("The %s yields." % reg["guardian"])
+	_post("You beat the %s." % reg["guardian"])
 
 func _defeat() -> void:
 	if bool(combat.get("skirmish", false)):
@@ -12346,7 +12362,7 @@ func _defeat() -> void:
 	_restore_party()
 	view_area = str(checkpoint["area"])
 	player_pos = checkpoint["pos"]
-	_post("You wake at the last sanctuary. Nothing in the shop was lost.")
+	_post("You woke up safe at home. Your shop is fine.")
 
 func _restore_party() -> void:
 	for member in combat.get("party", []):
@@ -12519,8 +12535,8 @@ func _research_gap(node: Dictionary) -> String:
 				name = str(content["items"][str(item)]["name"])
 			bits.append(name)
 	if bits.is_empty():
-		return "Research is waiting on an earlier study."
-	return "Research is waiting for %s." % ", ".join(bits)
+		return "You need to finish another study first."
+	return "Research needs more %s." % ", ".join(bits)
 
 func _refresh_problems() -> void:
 	var rows: Array = planner_problems.duplicate()
@@ -12544,7 +12560,7 @@ func _refresh_problems() -> void:
 		var nav := nav_for("shop")
 		var path: Dictionary = nav.find_path(street_inside, reg["pos"], 0, int(reg["floor"]))
 		if not bool(path.get("ok", false)):
-			var line3 := "The register is unreachable from the street door."
+			var line3 := "Customers can't get from the front door to the register. Move something out of the way."
 			if not rows.has(line3):
 				rows.append(line3)
 	if rows.size() > 12:
@@ -12996,6 +13012,7 @@ func _apply_save(data: Dictionary) -> void:
 	omen = data.get("omen", {}) if data.get("omen", {}) is Dictionary else {}
 	omen_seq = int(data.get("omen_seq", 1))
 	ward_until = float(data.get("ward_until", 0.0))
+	_refresh_words()
 	_fresh_board = fresh_board
 	templates = data.get("templates", [])
 	var known: Dictionary = content["research"]

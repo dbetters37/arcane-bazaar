@@ -41,11 +41,11 @@
       "shadow": ["mushroom", "dried_herb"]
     },
     "requests": [
-      {"id": "offer_herb", "kind": "item", "item": "dried_herb", "line": "A dried herb would settle me.", "bond": 12},
-      {"id": "offer_shard", "kind": "item", "item": "crystal_shard", "line": "I keep thinking of a crystal shard.", "bond": 14},
-      {"id": "visit_meadow", "kind": "visit", "area": "meadow", "line": "Walk with me in the meadow.", "bond": 10},
-      {"id": "rest_shrine", "kind": "rest", "haven": "shrine", "line": "I want to rest beside a shrine.", "bond": 10},
-      {"id": "greet_other", "kind": "greet", "line": "Someone else has been quiet. Speak with them.", "bond": 8}
+      {"id": "offer_herb", "kind": "item", "item": "dried_herb", "line": "I'd love a dried herb.", "bond": 12},
+      {"id": "offer_shard", "kind": "item", "item": "crystal_shard", "line": "I'd love a crystal shard.", "bond": 14},
+      {"id": "visit_meadow", "kind": "visit", "area": "meadow", "line": "Let's go for a walk in the spirit world.", "bond": 10},
+      {"id": "rest_shrine", "kind": "rest", "haven": "shrine", "line": "I want to rest by a shrine.", "bond": 10},
+      {"id": "greet_other", "kind": "greet", "line": "One of the others seems sad. Go say hello.", "bond": 8}
     ],
     "places": [
       {"id": "rest_mat", "name": "Resting mat", "cost": 8, "blocks": false, "haven": "rest", "w": 1.4, "d": 1.4, "h": 0.08, "blurb": "A quiet mat. An unassigned spirit rests here and recovers.", "areas": ["shop", "meadow"]},
@@ -57,9 +57,9 @@
     ]
   },
   "followups": [
-    "%s comes back to say the trouble has gone quiet.",
-    "%s trusts the shop with another problem.",
-    "%s stops in like a regular now."
+    "%s came back to say it worked.",
+    "%s has another problem for you.",
+    "%s is a regular now."
   ],
   "rituals": {
     "cleanse": {
@@ -103,18 +103,18 @@
     {
       "id": "foxfire_follow",
       "name": "Followed home",
-      "blurb": "A customer is sure something followed them from the lane. It smells faintly of smoke.",
+      "blurb": "A customer thinks something followed them home. They smell smoke.",
       "category": "consultation",
       "difficulty": "moderate",
       "days": 2,
       "ritual": "appease",
       "element": "",
       "reading": {
-        "prompt": "Which sign do you trust?",
+        "prompt": "What is following them?",
         "choices": [
-          {"id": "foxfire", "label": "Foxfire with no fox", "element": "fire", "correct": true},
-          {"id": "damp", "label": "Damp prints facing the door", "element": "water", "correct": false},
-          {"id": "cold", "label": "A cold draft that avoids the lantern", "element": "shadow", "correct": false}
+          {"id": "foxfire", "label": "A fire spirit: small flames with nobody there", "element": "fire", "correct": true},
+          {"id": "damp", "label": "A water spirit: wet footprints by the door", "element": "water", "correct": false},
+          {"id": "cold", "label": "A shadow spirit: cold air near the lamp", "element": "shadow", "correct": false}
         ]
       },
       "skills": [{"skill": "charisma", "level": 5}],
@@ -128,19 +128,19 @@
     },
     {
       "id": "cursed_charm",
-      "name": "A charm that will not hang",
-      "blurb": "The customer brought a charm that swings back to the floor. They want it read and cleaned.",
+      "name": "A bad charm",
+      "blurb": "A customer's charm keeps falling off the wall. They want it fixed.",
       "category": "consultation",
       "difficulty": "easy",
       "days": 1,
       "ritual": "cleanse",
       "element": "",
       "reading": {
-        "prompt": "What is wrong with the charm?",
+        "prompt": "What is wrong with it?",
         "choices": [
-          {"id": "soot", "label": "Soot that reforms after wiping", "correct": true},
-          {"id": "crack", "label": "A crack through the grain", "correct": false},
-          {"id": "dampwood", "label": "Wood that is only wet", "correct": false}
+          {"id": "soot", "label": "Black soot that comes back when you wipe it", "correct": true},
+          {"id": "crack", "label": "A crack in the wood", "correct": false},
+          {"id": "dampwood", "label": "The wood is wet", "correct": false}
         ]
       },
       "skills": [],
@@ -154,19 +154,19 @@
     },
     {
       "id": "house_stir",
-      "name": "Strange at the hearth",
-      "blurb": "Pots shift at night and the hearth ticks when no fire is lit. The customer will not stay there until you name it.",
+      "name": "Noises at home",
+      "blurb": "Pots move at night in a customer's house, and the fireplace makes noises. They are scared to sleep there.",
       "category": "consultation",
       "difficulty": "easy",
       "days": 2,
       "ritual": "cleanse",
       "element": "",
       "reading": {
-        "prompt": "What does the hearth story point to?",
+        "prompt": "What is causing it?",
         "choices": [
-          {"id": "ash", "label": "Ash rings with no one sweeping", "correct": true},
-          {"id": "mice", "label": "Ordinary mice in the wall", "correct": false},
-          {"id": "wind", "label": "A loose window and nothing more", "correct": false}
+          {"id": "ash", "label": "A spirit: rings in the ash that nobody made", "correct": true},
+          {"id": "mice", "label": "Mice in the wall", "correct": false},
+          {"id": "wind", "label": "A loose window", "correct": false}
         ]
       },
       "skills": [],
@@ -180,8 +180,8 @@
     },
     {
       "id": "missing_light",
-      "name": "A missing pale spirit",
-      "blurb": "A pale spirit that used to walk the lane has not been seen for three nights. The customer wants it found and calmed.",
+      "name": "A lost spirit",
+      "blurb": "A friendly glowing spirit has been missing for three nights. A light spirit can find it.",
       "category": "consultation",
       "difficulty": "moderate",
       "days": 2,
@@ -198,8 +198,8 @@
     },
     {
       "id": "door_ward",
-      "name": "Protection for a doorway",
-      "blurb": "The customer wants a ward on their door, and will pay if the same peace sits on the shop for a while.",
+      "name": "A safe door",
+      "blurb": "A customer wants their door kept safe from bad spirits. Your shop will be kept safe too, for a day.",
       "category": "consultation",
       "difficulty": "moderate",
       "days": 2,
@@ -217,8 +217,8 @@
     },
     {
       "id": "buried_bell",
-      "name": "Something under the step",
-      "blurb": "The customer hears a bell under the doorstep. An earth spirit may be able to wake what is buried.",
+      "name": "A bell underground",
+      "blurb": "A customer hears a bell under their doorstep. An earth spirit can dig it up.",
       "category": "consultation",
       "difficulty": "difficult",
       "days": 3,
@@ -236,7 +236,7 @@
     {
       "id": "door_shade",
       "name": "A shade at the door",
-      "blurb": "A hostile shade is standing in the doorway. It will not take an offering. Meet it with a fire spirit.",
+      "blurb": "A bad spirit is standing in a customer's doorway. Beat it with a fire spirit.",
       "category": "consultation",
       "difficulty": "difficult",
       "days": 1,
@@ -257,8 +257,8 @@
     },
     {
       "id": "quiet_cleanse",
-      "name": "A simple cleansing",
-      "blurb": "The customer feels heavy and wants a cleansing in the shop. No travel, no fight.",
+      "name": "A heavy feeling",
+      "blurb": "A customer feels unwell and wants a spirit to help them feel better.",
       "category": "consultation",
       "difficulty": "easy",
       "days": 1,
@@ -278,49 +278,49 @@
     {
       "id": "invasion",
       "kind": "invasion",
-      "name": "Hostile spirit",
-      "blurb": "A hostile spirit has come into the shop. Customers are leaving. Summon a spirit and drive it out.",
+      "name": "a bad spirit",
+      "blurb": "A bad spirit is in your shop and customers are leaving.",
       "weight": 2
     },
     {
       "id": "possession",
       "kind": "possession",
-      "name": "A still customer",
-      "blurb": "One customer has gone still in the aisle. Something else is wearing their posture.",
-      "prompt": "What gives the possession away?",
+      "name": "a strange customer",
+      "blurb": "A customer has stopped moving. A spirit has got into them.",
+      "prompt": "How can you tell?",
       "choices": [
-        {"id": "voice", "label": "Their voice answers before the question ends", "correct": true},
+        {"id": "voice", "label": "They answer before you finish asking", "correct": true},
         {"id": "coin", "label": "They are counting coins", "correct": false},
         {"id": "yawn", "label": "They look tired", "correct": false}
       ],
       "gesture": "name",
-      "gesture_label": "Speak their name",
+      "gesture_label": "Call them by name",
       "weight": 3
     },
     {
       "id": "cursed_goods",
       "kind": "cursed",
-      "name": "Cursed merchandise",
-      "blurb": "A product on the shelves has gone wrong. Find it and cleanse it before the feeling spreads.",
-      "prompt": "Which goods feel corrupted?",
+      "name": "cursed goods",
+      "blurb": "Something on your shelves is cursed.",
+      "prompt": "Which goods are cursed?",
       "choices": [
-        {"id": "charms", "label": "The wooden charms feel heavier than wood", "correct": true},
-        {"id": "potions", "label": "The healing potions are only cloudy", "correct": false},
-        {"id": "planks", "label": "The planks are dusty", "correct": false}
+        {"id": "charms", "label": "The wooden charms: they are far too heavy", "correct": true},
+        {"id": "potions", "label": "The healing potions: they look cloudy", "correct": false},
+        {"id": "planks", "label": "The planks: they are dusty", "correct": false}
       ],
       "gesture": "cleanse",
-      "gesture_label": "Cleanse the charms",
+      "gesture_label": "Clean the charms",
       "weight": 3
     },
     {
       "id": "accident",
       "kind": "accident",
-      "name": "Magical accident",
-      "blurb": "A crack of light jumped from the counter and something in the shop is humming. Find the source.",
+      "name": "something is humming",
+      "blurb": "There was a flash at the counter, and now something is humming.",
       "prompt": "Where do you look first?",
       "choices": [
-        {"id": "register", "label": "The register drawer, which is warm", "correct": true},
-        {"id": "lantern", "label": "The street lantern", "correct": false},
+        {"id": "register", "label": "The register: its drawer is warm", "correct": true},
+        {"id": "lantern", "label": "The lamp in the street", "correct": false},
         {"id": "mat", "label": "The door mat", "correct": false}
       ],
       "weight": 3
@@ -328,8 +328,8 @@
     {
       "id": "shoplift",
       "kind": "shoplift",
-      "name": "Shoplifter",
-      "blurb": "Someone is trying to walk out with merchandise. Stop them before they reach the street.",
+      "name": "a thief",
+      "blurb": "Someone is leaving without paying. Stop them before they reach the street.",
       "weight": 2
     }
   ]

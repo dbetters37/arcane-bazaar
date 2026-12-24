@@ -4512,7 +4512,7 @@ func _use_interact() -> void:
 		stock_shelf = ""
 		stock_board = -1
 		session.drop_carried(here)
-		hud.toast("Box set down.")
+		hud.toast("You put the box down.")
 		return
 	if session.view_area == "shop":
 		var box: Dictionary = session.nearest_delivery(here, 1.7)
@@ -4631,19 +4631,19 @@ func _circle_interact() -> bool:
 	if touch == "":
 		return false
 	if touch == "working":
-		hud.toast("The summoning is still moving.")
+		hud.toast("The circle is still working.")
 	elif touch == "center":
-		hud.toast("Set in the center.")
+		hud.toast("You put it on the middle stone.")
 	elif touch == "stone":
-		hud.toast("Set on the stone.")
+		hud.toast("You put it on a stone.")
 	elif touch == "took":
-		hud.toast("The hallowed item is in the box.")
+		hud.toast("It is in your box. Take it to the yellow square in your shop.")
 	elif touch == "started":
-		hud.toast("The circle wakes.")
+		hud.toast("The circle starts to work.")
 	elif touch == "hands":
-		hud.toast("Set the box down first.")
+		hud.toast("Put the box down first.")
 	elif touch == "lifted":
-		hud.toast("Picked back up.")
+		hud.toast("You picked it up again.")
 	else:
 		hud.toast(touch)
 	return true
@@ -4659,9 +4659,9 @@ func _deposit_interact() -> bool:
 		return true
 	if session.carried_box != "":
 		var left: Dictionary = session.get_delivery(session.carried_box)
-		hud.toast("The square takes what it needs. %d stays in your hands." % int(left.get("qty", 0)))
+		hud.toast("Sent. You still have %d in your box." % int(left.get("qty", 0)))
 	else:
-		hud.toast("The box settles onto the square.")
+		hud.toast("Your box is on its way.")
 	return true
 
 func _shop_service() -> bool:
@@ -4694,7 +4694,7 @@ func _shop_service() -> bool:
 		var reg: Dictionary = session._first_kind("register")
 		if not reg.is_empty() and player.global_position.distance_to(reg["pos"]) <= 1.8:
 			session.clean_shop()
-			hud.toast("You tidy the shop.")
+			hud.toast("You swept the floor.")
 			return true
 	return false
 
@@ -4718,9 +4718,9 @@ func _spirit_interact() -> bool:
 	if turned == "":
 		return false
 	if str(haven.get("haven", "")) == "shrine":
-		hud.toast("The shrine turns toward %s." % turned)
+		hud.toast("The shrine now helps with %s." % turned)
 	else:
-		hud.toast("Practice is set to %s." % session.skill_name(turned))
+		hud.toast("They will train %s now." % session.skill_name(turned))
 	return true
 
 func use_storage(chest: Dictionary) -> void:
@@ -4742,7 +4742,7 @@ func use_storage(chest: Dictionary) -> void:
 		elif int(res.get("left", 0)) > 0:
 			hud.toast("Stored %d. The chest is full, so %d stay in the box." % [int(res["moved"]), int(res["left"])])
 		else:
-			hud.toast("Stored %d %s in the chest." % [int(res["moved"]), str(held.get("name", "goods"))])
+			hud.toast("You put %d %s in the chest." % [int(res["moved"]), str(held.get("name", "goods"))])
 		hud.refresh_storage()
 		return
 	hud.open_storage(str(chest["id"]))
@@ -4776,7 +4776,7 @@ func stock_chosen_board(shelf_id: String, board_i: int) -> void:
 	if session.carried_box == "":
 		return
 	if stock_shelf != shelf_id or stock_board != board_i:
-		hud.toast("Stocking shelf %d." % (board_i + 1))
+		hud.toast("Filling shelf %d." % (board_i + 1))
 	stock_shelf = shelf_id
 	stock_board = board_i
 	stock_gap = 0.0

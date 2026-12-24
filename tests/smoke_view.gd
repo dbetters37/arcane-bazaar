@@ -650,7 +650,7 @@ func _board_scroll(world, game) -> bool:
 	var session = game.session
 	var posted := 0
 	for tpl in session.content["commission_board"]["templates"]:
-		if posted >= 4:
+		if posted >= 8:
 			break
 		session._post_commission(tpl, {"type": "villager", "label": "Hana, a villager"}, true)
 		posted += 1
@@ -751,7 +751,7 @@ func _board_scroll(world, game) -> bool:
 	if later.has("The rite") or later.has("Then  ·  Lay the salt"):
 		print("SMOKE_FAIL the rite section is still showing ", later)
 		return false
-	var held := _button_named(world.hud.board_box, "The chest is short of Dried Herb.")
+	var held := _button_named(world.hud.board_box, "Put 1 more Dried Herb in a chest")
 	if held == null or not held.disabled:
 		print("SMOKE_FAIL the hand-over does not wait on the herb ", _button_texts(world.hud.board_box))
 		return false
